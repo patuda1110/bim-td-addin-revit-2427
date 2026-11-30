@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {once} from 'node:events';
+async function fixture(t,handler) {
+  const runtimeDir=await mkdtemp(path.join(tmpdir(),'bimtd-test-')); const sockets=new Set();
+  const server=net.createServer(s=>{sockets.add(s);s.on('close',()=>sockets.delete(s));let b='';s.on('data',d=>{b+=d.toString();if(b.includes('\n'))handler(s,JSON.parse(b.split('\n')[0]));});});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(async()=>{for(const s of sockets)s.destroy();server.close();await rm(runtimeDir,{recursive:true,force:true});});
+  const {readProcessStart}=await import('../server/bridge.mjs');
+  const endpoint={protocol:1,version:'0.3.0',pid:process.pid,processStartedUtc:await readProcessStart(process.pid),year:'2023',session:'one',token:'a'.repeat(64),port:server.address().port};
+  await writeFile(path.join(runtimeDir,`revit-${process.pid}.json`),JSON.stringify(endpoint));return {runtimeDir,endpoint};
+}
+test('authenticated TCP request returns actual peer data',async t=>{
+  let captured; const f=await fixture(t,(s,r)=>{captured=r;s.end(JSON.stringify({id:r.id,ok:true,result:{title:'TCP document',connection:{pid:f.endpoint.pid,session:f.endpoint.session,year:f.endpoint.year,processStartedUtc:f.endpoint.processStartedUtc}}})+'\n');});
+  const {callBridge}=await import('../server/bridge.mjs');const r=await callBridge('document',{}, {runtimeDir:f.runtimeDir});
+  assert.equal(r.title,'TCP document');assert.equal(captured.token,f.endpoint.token);assert.equal(captured.session,'one');assert.equal(captured.operation,'document');
+});
+test('write transport loss reports unknown outcome and missing dryRun defaults true',async t=>{
+  const f=await fixture(t,s=>s.end());
+  const {callBridge}=await import('../server/bridge.mjs');
+  await assert.rejects(callBridge('rename_floor_plans',{documentKey:'x',changes:[],dryRun:false},{runtimeDir:f.runtimeDir}),/chưa xác định.*Đọc lại/);
+  let observed;
+  const preview=await fixture(t,(s,r)=>{observed=r;s.end(JSON.stringify({id:r.id,ok:true,result:{connection:{pid:preview.endpoint.pid,year:'2023',session:'one',processStartedUtc:preview.endpoint.processStartedUtc}}})+'\n');});
+  await callBridge('rename_floor_plans',{documentKey:'x',changes:[]},{runtimeDir:preview.runtimeDir});
+  assert.equal(observed.dryRun,true);
+});
+test('ambiguous live endpoints require PID, stale or corrupt endpoints ignored',async t=>{
+  const f=await fixture(t,()=>{});await writeFile(path.join(f.runtimeDir,'revit-999999.json'),JSON.stringify({...f.endpoint,pid:999999}));
+  const {discoverEndpoint}=await import('../server/bridge.mjs');
+  await assert.rejects(discoverEndpoint({runtimeDir:f.runtimeDir,isAlive:()=>true,getStart:()=>f.endpoint.processStartedUtc}),/nhiều|Nhiều/);
+  assert.equal((await discoverEndpoint({runtimeDir:f.runtimeDir,pid:process.pid})).pid,process.pid);
+  await writeFile(path.join(f.runtimeDir,'revit-corrupt.json'),'{');
+  assert.equal((await discoverEndpoint({runtimeDir:f.runtimeDir})).pid,process.pid);
+});
+test('stale process start is excluded and success without identity is rejected',async t=>{
+  const f=await fixture(t,(s,r)=>s.end(JSON.stringify({id:r.id,ok:true,result:{title:'Unverified'}})+'\n'));
+  const {discoverEndpoint,callBridge}=await import('../server/bridge.mjs');
+  await assert.rejects(discoverEndpoint({runtimeDir:f.runtimeDir,getStart:()=>new Date(0).toISOString()}),/chưa|Chưa/);
+  await assert.rejects(callBridge('document',{}, {runtimeDir:f.runtimeDir}),/danh tính|Danh tính/);
+});
+test('wrong response ID rejected and silent peer times out',async t=>{
+  const f=await fixture(t,(s,r)=>s.end(JSON.stringify({id:'wrong',ok:true,result:{}})+'\n'));
+  const {callBridge}=await import('../server/bridge.mjs');
+  await assert.rejects(callBridge('document',{}, {runtimeDir:f.runtimeDir}),/khớp|ID/);
+  const silent=await fixture(t,()=>{});
+  await assert.rejects(callBridge('document',{}, {runtimeDir:silent.runtimeDir,timeoutMs:80}),/hạn|timeout/i);
+});
+test('explicit disconnection and authentication errors',async t=>{
+  const f=await fixture(t,(s,r)=>s.end(JSON.stringify({id:r.id,ok:false,error:{code:'AUTH',message:'Không được phép'}})+'\n'));
+  const {callBridge}=await import('../server/bridge.mjs');
+  await assert.rejects(callBridge('document',{}, {runtimeDir:f.runtimeDir}),/Không được phép/);
+  await assert.rejects(callBridge('status',{}, {runtimeDir:path.join(f.runtimeDir,'missing')}),/chưa|Chưa/);
+});

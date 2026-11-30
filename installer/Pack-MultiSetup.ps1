@@ -1,0 +1,50 @@
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$output = Join-Path $root 'Cai-BTD-Revit-2024-2027.exe'
+$projectRoot = Split-Path $root -Parent
+$exporter = Join-Path $projectRoot 'scripts\Export-Package.ps1'
+$portableNode = Join-Path $projectRoot 'PortableNode'
+$refs = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$variants = @(
+    '2024/net48',
+    '2025/net8.0-windows',
+    '2025/net10.0-windows',
+    '2026/net8.0-windows',
+    '2026/net10.0-windows',
+    '2027/net10.0-windows'
+)
+
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+$payloadRoot = Join-Path $root ([Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $payloadRoot | Out-Null
+$options = @('/nologo', '/codepage:65001', '/noconfig', '/nostdlib+', '/target:winexe', '/optimize+', '/platform:x64', "/out:$output")
+$nodeArchive = Join-Path $payloadRoot 'node.zip'
+$nodeZip = [IO.Compression.ZipFile]::Open($nodeArchive, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in @('node.exe','LICENSE')) {
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($nodeZip, (Join-Path $portableNode $file),
+            "node/$file", [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+} finally { $nodeZip.Dispose() }
+$options += "/resource:$nodeArchive,BimTd.Node.WindowsX64"
+foreach ($frameworkAssembly in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.IO.Compression.dll',
+    'System.Web.Extensions.dll', 'System.Windows.Forms.dll', 'System.Drawing.dll')) {
+    $options += "/reference:$(Join-Path $refs $frameworkAssembly)"
+}
+foreach ($variant in $variants) {
+    $year, $runtime = $variant.Split('/')
+    $payloadName = "BimTd.Revit.$year.$runtime"
+    $folder = Join-Path $payloadRoot $payloadName
+    $archive = "$folder.zip"
+    & $exporter -Year ([int]$year) -Runtime $runtime -Destination $folder -IncludeMcp
+    Copy-Item -LiteralPath (Join-Path $root 'KET-NOI-MCP.txt') -Destination $folder
+    [IO.Compression.ZipFile]::CreateFromDirectory($folder, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $options += "/resource:$archive,$payloadName"
+}
+& $csc @options (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs')
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) {
+    throw 'Setup compilation failed.'
+}
+Get-Item -LiteralPath $output | Select-Object FullName, Length
+

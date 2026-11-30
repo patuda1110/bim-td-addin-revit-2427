@@ -1,0 +1,143 @@
+﻿$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$exe = Join-Path $PSScriptRoot 'Cai-BTD-Revit-2024-2027.exe'
+$assembly = [Reflection.Assembly]::LoadFrom($exe)
+$resources = [string[]]$assembly.GetManifestResourceNames()
+$setupType = $assembly.GetType('BtdSetup', $true)
+$instance = [Reflection.BindingFlags]'Instance, NonPublic'
+$static = [Reflection.BindingFlags]'Static, NonPublic'
+$constructor = $setupType.GetConstructor($instance, $null, [type[]]@([IO.Stream]), $null)
+$install = $setupType.GetMethod('Install', $instance)
+$detect = $setupType.GetMethod('RuntimeFor', $static)
+
+$cases = @(
+    @(2024, 0, '', 'net48'),
+    @(2025, 4, '{"runtimeOptions":{"tfm":"net8.0"}}', 'net8.0-windows'),
+    @(2025, 5, '{"runtimeOptions":{"tfm":"net10.0"}}', 'net10.0-windows'),
+    @(2026, 4, '', 'net8.0-windows'),
+    @(2026, 5, '', 'net10.0-windows'),
+    @(2027, 0, '', 'net10.0-windows')
+)
+$expected = @($cases | ForEach-Object { "BimTd.Revit.$($_[0]).$($_[3])" })
+$expected += 'BimTd.Node.WindowsX64'
+if (Compare-Object $expected $resources) { throw 'Unexpected embedded packages.' }
+$qa = Join-Path $PSScriptRoot ('QA ' + [Guid]::NewGuid().ToString('N'))
+$env:APPDATA = Join-Path $qa 'Roaming'
+$chosenFolder = [IO.Path]::Combine($qa, 'Thư mục cài BIM TD')
+New-Item -ItemType Directory -Path $env:APPDATA | Out-Null
+$env:CODEX_HOME = Join-Path $qa 'CodexConfig'
+New-Item -ItemType Directory -Path $env:CODEX_HOME | Out-Null
+$codexConfig = Join-Path $env:CODEX_HOME 'config.toml'
+$claudeConfig = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+New-Item -ItemType Directory -Path (Split-Path $claudeConfig -Parent) | Out-Null
+Set-Content -LiteralPath $codexConfig -Value '# Existing Codex settings'
+Set-Content -LiteralPath $claudeConfig -Value '{"mcpServers":{}}'
+$codexHash = (Get-FileHash -LiteralPath $codexConfig).Hash
+$claudeHash = (Get-FileHash -LiteralPath $claudeConfig).Hash
+$env:PATH = Join-Path $qa 'NoNodeOnPath'
+$nodeReference = Join-Path (Split-Path $PSScriptRoot -Parent) 'PortableNode\node.exe'
+$nodeHash = (Get-FileHash -LiteralPath $nodeReference).Hash
+$packagedSetups = [Array]::CreateInstance($setupType,4)
+$setupIndex = 0
+foreach ($case in $cases) {
+    $year, $minor, $config, $runtime = $case
+    $detected = $detect.Invoke($null, [object[]]@([int]$year, [int]$minor, [string]$config))
+    if ($detected -ne $runtime) { throw "Incorrect runtime for Revit $year.$minor." }
+    $stream = $assembly.GetManifestResourceStream("BimTd.Revit.$year.$runtime")
+    try {
+        $package = $constructor.Invoke([object[]]@($stream))
+    } finally { $stream.Dispose() }
+    if ($setupIndex -lt 4 -and ($year -eq 2024 -or $runtime -eq 'net10.0-windows')) {
+        $packagedSetups.SetValue($package,$setupIndex)
+        $setupIndex++
+    }
+    $destination = [string]$install.Invoke($package, [object[]]@($chosenFolder))
+    if (!$destination.StartsWith([IO.Path]::Combine($chosenFolder, "Revit $year") + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Installer ignored the chosen folder for $year / $runtime."
+    }
+    $packageInfo = Get-Content -LiteralPath (Join-Path $destination 'BIMTD.package.json') -Raw | ConvertFrom-Json
+    if ($packageInfo.year -ne $year -or $packageInfo.runtime -ne $runtime -or !$packageInfo.mcpIncluded) {
+        throw 'Package metadata mismatch.'
+    }
+    $node = Join-Path $destination 'node\node.exe'
+    $server = Join-Path $destination 'server\main.mjs'
+    if ((Get-FileHash -LiteralPath $node).Hash -ne $nodeHash -or
+        !(Test-Path -LiteralPath (Join-Path $destination 'node\LICENSE')) -or
+        !(Test-Path -LiteralPath (Join-Path $destination 'KET-NOI-MCP.txt')) -or
+        (Test-Path -LiteralPath (Join-Path $destination 'runtime'))) {
+        throw 'Missing MCP assets or unexpected embedded session data.'
+    }
+    $start = [Diagnostics.ProcessStartInfo]::new($node, '"' + $server + '"')
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.CreateNoWindow = $true
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $process.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}')
+        $hello = $process.StandardOutput.ReadLineAsync()
+        if (!$hello.Wait(7000) -or !$hello.Result) { throw 'MCP initialization timed out.' }
+        $helloResult = ($hello.Result | ConvertFrom-Json).result
+        if ($helloResult.serverInfo.name -ne 'bim-td-revit' -or $helloResult.protocolVersion -ne '2025-06-18') {
+            throw 'Unexpected server identity or protocol version.'
+        }
+        $process.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+        $process.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
+        $catalog = $process.StandardOutput.ReadLineAsync()
+        if (!$catalog.Wait(7000) -or !$catalog.Result) { throw 'MCP tools/list timed out.' }
+        $tools = ($catalog.Result | ConvertFrom-Json).result.tools
+        if ($tools.Count -ne 13) { throw 'MCP tool catalog is incomplete.' }
+        $process.StandardInput.Close()
+        if (!$process.WaitForExit(7000) -or $process.ExitCode -ne 0) { throw 'MCP server could not shut down cleanly.' }
+    } finally {
+        if (!$process.HasExited) { $process.Kill() }
+        $process.Dispose()
+    }
+    $binaryFolder = Join-Path $destination "bin\$year\$runtime"
+    $build = Get-Content -LiteralPath (Join-Path $binaryFolder 'build-info.json') -Raw | ConvertFrom-Json
+    $dlls = @(Get-ChildItem -LiteralPath $binaryFolder -Recurse -Filter '*.dll')
+    if ($dlls.Count -ne 2) { throw 'Expected only engine and loader DLLs.' }
+    $manifest = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$year\BIMTD.Revit.addin"
+    $xml = [xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)
+    $loader = Join-Path $binaryFolder $build.loaderFile
+    if ($xml.RevitAddIns.AddIn.Assembly -ne $loader -or $xml.RevitAddIns.AddIn.FullClassName -ne 'BimTd.Loader.App') {
+        throw "Invalid Revit manifest on $year / $runtime."
+    }
+    if ((Get-FileHash -LiteralPath $loader -Algorithm SHA256).Hash -ne $build.loaderSha256 -or
+        (Get-FileHash -LiteralPath (Join-Path $binaryFolder $build.assemblyFile) -Algorithm SHA256).Hash -ne $build.sha256) {
+        throw "Binary hashes differ on $year / $runtime."
+    }
+    $rerun = [string]$install.Invoke($package, [object[]]@($chosenFolder))
+    if ($rerun -ne $destination) { throw "Repeated installation extracted a duplicate for $year / $runtime." }
+    Write-Output "PASS $year / $runtime -> chosen folder, manifest, bundled Node, MCP handshake and 13 tools, repeat install"
+}
+if ((Get-FileHash -LiteralPath $codexConfig).Hash -ne $codexHash -or (Get-FileHash -LiteralPath $claudeConfig).Hash -ne $claudeHash) {
+    throw 'Existing desktop client settings changed.'
+}
+Write-Output 'PASS existing Claude and Codex configurations preserved'
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+$windowType = $assembly.GetType('SetupWindow', $true)
+$windowConstructor = $windowType.GetConstructor($instance,$null,[type[]]@($packagedSetups.GetType()),$null)
+$window = $windowConstructor.Invoke([object[]](,$packagedSetups))
+try {
+    $window.ShowInTaskbar = $false
+    $window.StartPosition = [Windows.Forms.FormStartPosition]::Manual
+    $window.Location = [Drawing.Point]::new(-30000,-30000)
+    $window.Show()
+    [Windows.Forms.Application]::DoEvents()
+    $window.PerformLayout()
+    $versions = $windowType.GetField('versions',$instance).GetValue($window)
+    $folder = $windowType.GetField('folder',$instance).GetValue($window)
+    if ($versions.Items.Count -ne 4 -or $folder.Text -notlike '*\BIM TD\Packages' -or $folder.Width -lt 350) {
+        throw 'Version and destination chooser verification failed.'
+    }
+    $bitmap = New-Object Drawing.Bitmap($window.Width, $window.Height)
+    try {
+        $window.DrawToBitmap($bitmap, [Drawing.Rectangle]::new(0,0,$window.Width,$window.Height))
+        $bitmap.Save((Join-Path $PSScriptRoot 'Setup-QA.png'),[Drawing.Imaging.ImageFormat]::Png)
+    } finally { $bitmap.Dispose() }
+    Write-Output 'PASS version dropdown and destination folder UI'
+} finally { $window.Dispose() }
+

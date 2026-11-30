@@ -1,0 +1,322 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using BimTd.Core;
+
+namespace BimTd.Revit
+{
+    internal static class InternetEngineUpdate
+    {
+        const int IndexLimit = 65536;
+        const int EngineLimit = 32 * 1024 * 1024;
+        static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+
+        internal static string Run(string feedBaseUrl, string buildDirectory)
+        {
+            return Run(feedBaseUrl, buildDirectory, Download);
+        }
+
+        internal static string Run(string feedBaseUrl, string buildDirectory, Func<Uri, int, byte[]> download)
+        {
+            var feed = new Uri(feedBaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+            RequireHttps(feed);
+            if (feed.Query.Length != 0 || feed.Fragment.Length != 0)
+                throw new InvalidDataException("Use a public HTTPS feed address without a query string or fragment.");
+
+            string metadata = Path.Combine(Path.GetFullPath(buildDirectory), "build-info.json");
+            var local = ReadLocal(metadata);
+            var release = ReadRelease(download(new Uri(feed, "latest.json"), IndexLimit), local);
+            string status = Compare(local, release);
+            if (status != null) return status;
+
+            byte[] bytes = download(new Uri(feed, release.Hash + ".dll"), EngineLimit);
+            if (bytes.Length == 0 || bytes.Length > EngineLimit || Hash(bytes) != release.Hash)
+                throw new InvalidDataException("The downloaded engine does not match its signed checksum.");
+            string directory = Path.GetDirectoryName(metadata);
+            using (AcquireLock(Path.Combine(directory, ".internet-update.lock")))
+            {
+                local = ReadLocal(metadata);
+                if (local.Year != release.Year || local.Runtime != release.Runtime)
+                    throw new InvalidDataException("The installed Revit target changed during the download.");
+                status = Compare(local, release);
+                if (status != null) return status;
+                Stage(directory, metadata, local, release, bytes);
+            }
+            return ReloadMessage(release);
+        }
+
+        sealed class Build
+        {
+            internal Dictionary<string, object> Fields;
+            internal int Year;
+            internal string Runtime, Hash, Name, VersionText, TimeText, Api;
+            internal Version Version;
+            internal DateTimeOffset Time;
+        }
+
+        static Build ReadLocal(string path)
+        {
+            byte[] bytes;
+            using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                bytes = ReadLimited(input, IndexLimit);
+            var fields = ParseObject(bytes);
+            if (Field(fields, "product") != "BIM TD")
+                throw new InvalidDataException("The installed build metadata is for another product.");
+            var build = ParseBuild(fields);
+            string relative = Field(fields, "assemblyFile").Replace('/', '\\');
+            build.Name = Path.GetFileNameWithoutExtension(relative);
+            ValidateName(build.Name);
+            string expected = Path.Combine("revisions", build.Hash, build.Name + ".dll");
+            if (!String.Equals(expected, relative, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installed engine path does not match its build metadata.");
+            string assembly = Path.Combine(Path.GetDirectoryName(path), expected);
+            VerifyAssembly(assembly, build);
+            return build;
+        }
+
+        static Build ReadRelease(byte[] index, Build local)
+        {
+            if (index.Length > IndexLimit) throw new InvalidDataException("The update index is too large.");
+            var envelope = ParseObject(index);
+            byte[] payload = Convert.FromBase64String(Field(envelope, "payload"));
+            byte[] signature = Convert.FromBase64String(Field(envelope, "signature"));
+            using (var rsa = RSA.Create())
+            {
+                rsa.FromXmlString(UpdateTrust.PublicKey);
+                if (!rsa.VerifyData(payload, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
+                    throw new InvalidDataException("The release signature is invalid.");
+            }
+            var manifest = ParseObject(payload);
+            if (Integer(manifest, "format") != 1 || Field(manifest, "product") != "BIM TD")
+                throw new InvalidDataException("The release index has an unsupported product or format.");
+            object value;
+            object[] entries = manifest.TryGetValue("builds", out value) ? value as object[] : null;
+            if (entries == null) throw new InvalidDataException("The release index is missing its builds.");
+            Build result = null;
+            foreach (object entry in entries)
+            {
+                var fields = entry as Dictionary<string, object>;
+                if (fields == null) throw new InvalidDataException("The release index contains an invalid build.");
+                if (Integer(fields, "year") != local.Year || Field(fields, "runtime") != local.Runtime) continue;
+                if (result != null) throw new InvalidDataException("The release index contains duplicate builds for this Revit target.");
+                result = ParseBuild(fields);
+                result.Name = Field(fields, "assemblyName");
+                ValidateName(result.Name);
+            }
+            if (result == null) throw new InvalidDataException("No published build matches Revit " + local.Year + " (" + local.Runtime + ").");
+            return result;
+        }
+
+        static Build ParseBuild(Dictionary<string, object> fields)
+        {
+            var build = new Build();
+            build.Fields = fields;
+            build.Year = Integer(fields, "year");
+            build.Runtime = Field(fields, "runtime");
+            bool compatible = build.Year >= 2022 && build.Year <= 2027 &&
+                (build.Year <= 2024 ? build.Runtime == "net48" :
+                 build.Runtime == "net10.0-windows" || (build.Year < 2027 && build.Runtime == "net8.0-windows"));
+            build.Api = Field(fields, "apiFileVersion");
+            Version api;
+            if (!compatible || !Version.TryParse(build.Api, out api) || api.Major != build.Year - 2000)
+                throw new InvalidDataException("The Revit year, runtime or API version is incompatible.");
+            build.Hash = Field(fields, "sha256").ToUpperInvariant();
+            if (!Regex.IsMatch(build.Hash, @"\A[0-9A-F]{64}\z"))
+                throw new InvalidDataException("The engine checksum is invalid.");
+            build.VersionText = Field(fields, "version");
+            build.TimeText = Field(fields, "builtUtc");
+            if (!Version.TryParse(build.VersionText, out build.Version) ||
+                !DateTimeOffset.TryParseExact(build.TimeText, new[] { "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'" },
+                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out build.Time))
+                throw new InvalidDataException("The engine version or UTC build timestamp is invalid.");
+            return build;
+        }
+
+        static string Compare(Build local, Build release)
+        {
+            if (local.Hash == release.Hash)
+            {
+                if (local.Name != release.Name || local.Version != release.Version)
+                    throw new InvalidDataException("The release metadata disagrees with the installed engine identity.");
+                return Assembly.GetExecutingAssembly().GetName().Name == release.Name
+                    ? "BIM TD " + release.VersionText + " is up to date."
+                    : ReloadMessage(release);
+            }
+            if (release.Version < local.Version || release.Time < local.Time)
+                return "The installed BIM TD engine is newer than this published build.";
+            if (release.Version == local.Version && release.Time == local.Time)
+                throw new InvalidDataException("Two different engines have the same version and build timestamp.");
+            if (release.Name == local.Name || release.Name == Assembly.GetExecutingAssembly().GetName().Name)
+                throw new InvalidDataException("Different engine revisions must have distinct assembly identities.");
+            return null;
+        }
+
+        static string ReloadMessage(Build build)
+        {
+            return "BIM TD " + build.VersionText + " is ready. Click Reload to use this update.";
+        }
+
+        static void Stage(string directory, string metadata, Build local, Build release, byte[] bytes)
+        {
+            string relative = Path.Combine("revisions", release.Hash, release.Name + ".dll");
+            string target = Path.Combine(directory, relative);
+            string temp = Path.Combine(directory, ".update-" + Guid.NewGuid().ToString("N"));
+            string pending = temp + ".json";
+            try
+            {
+                if (File.Exists(target)) VerifyAssembly(target, release);
+                else
+                {
+                    File.WriteAllBytes(temp, bytes);
+                    VerifyAssembly(temp, release);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.Move(temp, target);
+                }
+                var fields = local.Fields;
+                fields["version"] = release.VersionText;
+                fields["builtUtc"] = release.TimeText;
+                fields["apiFileVersion"] = release.Api;
+                fields["sha256"] = release.Hash;
+                fields["assemblyFile"] = relative;
+                fields["runtimeTested"] = false;
+                File.WriteAllText(pending, RuntimeJson.Stringify(fields), Utf8);
+                File.Replace(pending, metadata, null);
+            }
+            finally
+            {
+                File.Delete(temp);
+                File.Delete(pending);
+            }
+        }
+
+        static void VerifyAssembly(string file, Build build)
+        {
+            using (var stream = File.OpenRead(file))
+            using (var sha = SHA256.Create())
+            {
+                if (Hex(sha.ComputeHash(stream)) != build.Hash || AssemblyName.GetAssemblyName(file).Name != build.Name)
+                    throw new InvalidDataException("The engine file does not match its expected checksum or assembly identity.");
+            }
+        }
+
+        static FileStream AcquireLock(string path)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (true)
+            {
+                try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+                catch (IOException ex)
+                {
+                    int reason = ex.HResult & 0xffff;
+                    if ((reason != 32 && reason != 33) || elapsed.ElapsedMilliseconds >= 5000) throw;
+                    Thread.Sleep(75);
+                }
+            }
+        }
+
+        static Dictionary<string, object> ParseObject(byte[] bytes)
+        {
+            var result = RuntimeJson.Parse(Utf8.GetString(bytes).TrimStart('\uFEFF')) as Dictionary<string, object>;
+            if (result == null) throw new InvalidDataException("Expected a JSON object in the build metadata.");
+            return result;
+        }
+
+        static string Field(Dictionary<string, object> fields, string name)
+        {
+            object value;
+            var text = fields.TryGetValue(name, out value) ? value as string : null;
+            if (String.IsNullOrWhiteSpace(text)) throw new InvalidDataException("Invalid build metadata field: " + name + ".");
+            return text;
+        }
+
+        static int Integer(Dictionary<string, object> fields, string name)
+        {
+            object value;
+            if (fields.TryGetValue(name, out value))
+            {
+                if (value is int) return (int)value;
+                if (value is long && (long)value >= Int32.MinValue && (long)value <= Int32.MaxValue) return (int)(long)value;
+            }
+            throw new InvalidDataException("Invalid integer in build metadata: " + name + ".");
+        }
+
+        static void ValidateName(string name)
+        {
+            if (!Regex.IsMatch(name, @"\ABimTd\.Revit\.R[a-f0-9]{32}\z"))
+                throw new InvalidDataException("The engine assembly name is invalid.");
+        }
+
+        static string Hash(byte[] bytes)
+        {
+            using (var sha = SHA256.Create()) return Hex(sha.ComputeHash(bytes));
+        }
+
+        static string Hex(byte[] digest) { return BitConverter.ToString(digest).Replace("-", ""); }
+
+        static void RequireHttps(Uri uri)
+        {
+            if (!uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps || uri.Host.Length == 0 || uri.UserInfo.Length != 0)
+                throw new InvalidDataException("The release address must use HTTPS without embedded credentials.");
+        }
+
+        static byte[] Download(Uri address, int limit)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            for (int redirects = 0; redirects <= 5; redirects++)
+            {
+                RequireHttps(address);
+                int timeout = 60000 - (int)stopwatch.ElapsedMilliseconds;
+                if (timeout <= 0) throw new IOException("The update download timed out.");
+                var request = (HttpWebRequest)WebRequest.Create(address);
+                request.Method = "GET";
+                request.UserAgent = "BIM-TD-Engine-Updater";
+                request.AllowAutoRedirect = false;
+                request.Credentials = null;
+                request.UseDefaultCredentials = false;
+                request.Timeout = timeout;
+                request.ReadWriteTimeout = Math.Min(15000, timeout);
+                using (var timer = new Timer(delegate { request.Abort(); }, null, timeout, Timeout.Infinite))
+                using (var response = (HttpWebResponse)request.GetResponse())
+                {
+                    int status = (int)response.StatusCode;
+                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)
+                    {
+                        Uri next;
+                        if (!Uri.TryCreate(address, response.Headers["Location"], out next) || String.IsNullOrEmpty(response.Headers["Location"]))
+                            throw new InvalidDataException("The release server returned an invalid redirect.");
+                        RequireHttps(next);
+                        address = next;
+                        continue;
+                    }
+                    if (status != 200) throw new IOException("The release server returned HTTP " + status + ".");
+                    if (response.ContentLength > limit) throw new InvalidDataException("The update download exceeds its size limit.");
+                    using (var input = response.GetResponseStream()) return ReadLimited(input, limit);
+                }
+            }
+            throw new InvalidDataException("The release server returned too many redirects.");
+        }
+
+        static byte[] ReadLimited(Stream input, int limit)
+        {
+            var buffer = new byte[16384];
+            using (var output = new MemoryStream())
+            {
+                int count;
+                while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
+                {
+                    if (output.Length + count > limit) throw new InvalidDataException("The update data exceeds its size limit.");
+                    output.Write(buffer, 0, count);
+                }
+                return output.ToArray();
+            }
+        }
+    }
+}

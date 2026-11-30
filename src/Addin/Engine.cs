@@ -1,0 +1,154 @@
+using System;
+using System.IO;
+using System.Reflection;
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
+using BimTd.Core;
+
+[assembly: AssemblyTitle("BIM TD Revit MCP Engine")]
+[assembly: AssemblyDescription("BIM TD local Revit API, Ribbon and C# MCP bridge")]
+[assembly: AssemblyCompany("BIM TD")]
+[assembly: AssemblyProduct("BIM TD")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
+
+namespace BimTd.Revit
+{
+    public sealed class Engine
+    {
+        internal static Engine Current;
+        internal BridgeHost Host;
+        internal RevitDispatcher Dispatcher;
+        internal ScriptService Scripts;
+        RibbonPresentation ribbon;
+        SelectionRibbon selectionRibbon;
+        PatternDefinitionsRibbon patternDefinitionsRibbon;
+        DetectionRibbon detectionRibbon;
+        FamilyRibbon familyRibbon;
+        AnnotationRibbon annotationRibbon;
+        SheetRibbon sheetRibbon;
+        HelpRibbon helpRibbon;
+        InternetUpdateRibbon updateRibbon;
+        RibbonColumnAlignment columnAlignment;
+        OptionsBarStatus optionsStatus;
+        LegacyDialogTitles dialogTitles;
+        IntPtr mainWindow;
+        UIControlledApplication application;
+        bool mcpIncluded;
+        internal bool McpIncluded { get { return mcpIncluded; } }
+        internal const string McpUnavailableMessage = "MCP is not included in this package. Local BIM TD tools do not require MCP. Install an MCP-enabled package to use Connect MCP.";
+        public bool IsRunning { get { return Host != null && Host.IsRunning; } }
+        public void Start(UIControlledApplication app, string root)
+        {
+            if (application != null) throw new InvalidOperationException("The BIM TD engine is already started.");
+            application = app;
+            mcpIncluded = File.Exists(Path.Combine(root, "server", "main.mjs"));
+            try
+            {
+                Dispatcher = new RevitDispatcher(); Dispatcher.Initialize();
+                Scripts = new ScriptService(root, Dispatcher);
+                Host = new BridgeHost(Path.Combine(root, "runtime"), app.ControlledApplication.VersionNumber, Scripts.Dispatch);
+                app.Idling += OnIdling;
+                app.ViewActivated += OnViewActivated;
+                app.ControlledApplication.DocumentClosing += OnDocumentClosing;
+                app.ControlledApplication.DocumentClosed += OnDocumentClosed;
+                Current = this;
+                ribbon = RevitRibbonButton.Capture(app);
+                ribbon.Apply(typeof(Engine).Assembly.Location, typeof(EngineToggleCommand).FullName, typeof(EngineInformationCommand).FullName, typeof(EngineCommandAvailability).FullName, typeof(EngineInformationCommand).FullName);
+                selectionRibbon = new SelectionRibbon(app);
+                patternDefinitionsRibbon = new PatternDefinitionsRibbon(app);
+                detectionRibbon = new DetectionRibbon(app);
+                familyRibbon = new FamilyRibbon(app);
+                annotationRibbon = new AnnotationRibbon(app);
+                sheetRibbon = new SheetRibbon(app);
+                helpRibbon = new HelpRibbon(app);
+                updateRibbon = new InternetUpdateRibbon(app);
+                optionsStatus = new OptionsBarStatus();
+                dialogTitles = new LegacyDialogTitles();
+                columnAlignment = new RibbonColumnAlignment();
+                try { columnAlignment.Apply(); }
+                catch (Exception ex)
+                {
+                    columnAlignment.Dispose(); columnAlignment = null;
+                    System.Diagnostics.Debug.WriteLine("BIM TD optional icon alignment is unavailable in this host: " + ex.Message);
+                }
+            }
+            catch { Stop(); throw; }
+        }
+        public void Stop()
+        {
+            ClashReviewSession.Stop();
+            AnnotationOverlapSession.Stop();
+            EmptyTagsSession.Stop();
+            ModifyFamiliesSession.Stop();
+            if (application != null)
+            {
+                application.Idling -= OnIdling;
+                application.ViewActivated -= OnViewActivated;
+                application.ControlledApplication.DocumentClosing -= OnDocumentClosing;
+                application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
+            }
+            if (Host != null) { Host.Dispose(); Host = null; }
+            if (Dispatcher != null) { Dispatcher.Dispose(); Dispatcher = null; }
+            if (columnAlignment != null) { columnAlignment.Dispose(); columnAlignment = null; }
+            if (updateRibbon != null) { updateRibbon.Dispose(); updateRibbon = null; }
+            if (helpRibbon != null) { helpRibbon.Dispose(); helpRibbon = null; }
+            if (sheetRibbon != null) { sheetRibbon.Dispose(); sheetRibbon = null; }
+            if (annotationRibbon != null) { annotationRibbon.Dispose(); annotationRibbon = null; }
+            if (familyRibbon != null) { familyRibbon.Dispose(); familyRibbon = null; }
+            if (detectionRibbon != null) { detectionRibbon.Dispose(); detectionRibbon = null; }
+            if (patternDefinitionsRibbon != null) { patternDefinitionsRibbon.Dispose(); patternDefinitionsRibbon = null; }
+            if (selectionRibbon != null) { selectionRibbon.Dispose(); selectionRibbon = null; }
+            if (optionsStatus != null) { optionsStatus.Dispose(); optionsStatus = null; }
+            if (dialogTitles != null) { dialogTitles.Dispose(); dialogTitles = null; }
+            if (ribbon != null) { ribbon.Dispose(); ribbon = null; }
+            Scripts = null;
+            FloorPlanActions.ClearKeys();
+            if (Current == this) Current = null;
+            application = null;
+        }
+        public void Toggle()
+        {
+            if (Host == null) throw new InvalidOperationException("The BIM TD engine is not started.");
+            if (!mcpIncluded) throw new InvalidOperationException(McpUnavailableMessage);
+            if (Host.IsRunning) { Host.Stop(); Dispatcher.CancelPending(); }
+            else Host.Start();
+            if (ribbon != null) ribbon.UpdateConnection(IsRunning);
+            UpdateOptionsStatus();
+        }
+        void OnIdling(object sender, IdlingEventArgs args)
+        {
+            // The stable loader updates Connect text after Start returns. Apply engine content on the next UI idle.
+            if (ribbon != null) ribbon.RefreshAfterLoader(IsRunning);
+            if (columnAlignment != null) columnAlignment.OrderMcpButtons();
+            var uiapp = sender as UIApplication;
+            if (uiapp != null) mainWindow = uiapp.MainWindowHandle;
+            UpdateOptionsStatus();
+            if (Dispatcher != null) Dispatcher.OnIdling();
+        }
+        void UpdateOptionsStatus()
+        {
+            if (optionsStatus == null) return;
+            try { optionsStatus.Update(mainWindow, IsRunning, application.ControlledApplication.VersionNumber); }
+            catch (Exception ex)
+            {
+                optionsStatus.Dispose(); optionsStatus = null;
+                try
+                {
+                    var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BIM TD", "Logs");
+                    Directory.CreateDirectory(folder);
+                    File.AppendAllText(Path.Combine(folder, "reload-ui.log"), DateTime.UtcNow.ToString("o") + "\n" + ex + "\n");
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        void OnDocumentClosing(object sender, Autodesk.Revit.DB.Events.DocumentClosingEventArgs args) { FloorPlanActions.Forget(args.Document); }
+        void OnDocumentClosed(object sender, Autodesk.Revit.DB.Events.DocumentClosedEventArgs args) { EmptyTagsSession.CloseIfDocumentClosed(); }
+        void OnViewActivated(object sender, ViewActivatedEventArgs args)
+        {
+            if (args.Status == Autodesk.Revit.DB.Events.RevitAPIEventStatus.Succeeded)
+                EmptyTagsSession.UpdateActiveView(args.CurrentActiveView);
+        }
+    }
+}

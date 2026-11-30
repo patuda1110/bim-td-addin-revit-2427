@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+internal sealed class BtdSetup
+{
+    const string WindowTitle = "BIM TD - Setup";
+    const string PayloadPrefix = "BimTd.Revit.";
+    internal const string NodePayload = "BimTd.Node.WindowsX64";
+    readonly byte[] payload;
+    readonly int year;
+    readonly string runtime;
+
+    internal int Year { get { return year; } }
+    internal string Runtime { get { return runtime; } }
+    public override string ToString() { return "Revit " + Year; }
+
+    internal BtdSetup(Stream input)
+    {
+        using (var bytes = new MemoryStream())
+        {
+            input.CopyTo(bytes);
+            payload = bytes.ToArray();
+        }
+        using (var archive = OpenPackage())
+        using (var marker = new StreamReader(archive.GetEntry("BIMTD.package.json").Open()))
+        {
+            var metadata = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(marker.ReadToEnd());
+            year = Convert.ToInt32(metadata["year"], CultureInfo.InvariantCulture);
+            runtime = (string)metadata["runtime"];
+            if (!Equals(metadata["product"], "BIM TD") || !Equals(metadata["mcpIncluded"], true) || year < 2024 || year > 2027 ||
+                (runtime != "net48" && runtime != "net8.0-windows" && runtime != "net10.0-windows"))
+                throw new InvalidDataException("Invalid BIM TD package metadata.");
+        }
+    }
+
+    [STAThread]
+    static int Main()
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        try
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            var available = new List<BtdSetup>();
+            foreach (var name in assembly.GetManifestResourceNames())
+            {
+                if (!name.StartsWith(PayloadPrefix, StringComparison.Ordinal)) continue;
+                using (var payload = assembly.GetManifestResourceStream(name))
+                    available.Add(new BtdSetup(payload));
+            }
+            var compatible = CompatiblePackages(available, DetectRuntime).ToArray();
+            if (compatible.Length == 0)
+            {
+                MessageBox.Show("Không tìm thấy bản Revit phù hợp đã cài. Bộ cài dành cho Revit 2024–2027.",
+                    WindowTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return 1;
+            }
+            using (var dialog = new SetupWindow(compatible))
+                dialog.ShowDialog();
+            return 0;
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(error.Message, WindowTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+
+    internal static IEnumerable<BtdSetup> CompatiblePackages(IEnumerable<BtdSetup> packages, Func<int, string> detectRuntime)
+    {
+        foreach (var group in packages.GroupBy(package => package.Year).OrderBy(group => group.Key))
+        {
+            var runtime = detectRuntime(group.Key);
+            var match = group.FirstOrDefault(package => package.Runtime == runtime);
+            if (match != null) yield return match;
+        }
+    }
+
+    internal static string DetectRuntime(int year)
+    {
+        var candidates = new List<string>
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Autodesk", "Revit " + year)
+        };
+        using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+        using (var version = machine.OpenSubKey(@"SOFTWARE\Autodesk\Revit\" + year))
+        {
+            if (version != null)
+            {
+                foreach (var keyName in version.GetSubKeyNames())
+                using (var product = version.OpenSubKey(keyName))
+                {
+                    var location = product == null ? null : product.GetValue("InstallationLocation") as string;
+                    if (!String.IsNullOrWhiteSpace(location)) candidates.Add(location);
+                }
+            }
+        }
+
+        foreach (var directory in candidates)
+        {
+            var api = Path.Combine(directory, "RevitAPI.dll");
+            if (!File.Exists(Path.Combine(directory, "Revit.exe")) || !File.Exists(api)) continue;
+            var version = FileVersionInfo.GetVersionInfo(api);
+            if (version.FileMajorPart != year - 2000) continue;
+            var config = Path.Combine(directory, "Revit.runtimeconfig.json");
+            var text = File.Exists(config) && (year == 2025 || year == 2026) ? File.ReadAllText(config) : "";
+            return RuntimeFor(year, version.FileMinorPart, text);
+        }
+        return null;
+    }
+
+    internal static string RuntimeFor(int releaseYear, int minor, string config)
+    {
+        if (releaseYear <= 2024) return "net48";
+        if (releaseYear >= 2027) return "net10.0-windows";
+        if (Regex.IsMatch(config, @"net10\.0|""version""\s*:\s*""10\.")) return "net10.0-windows";
+        if (Regex.IsMatch(config, @"net8\.0|""version""\s*:\s*""8\.")) return "net8.0-windows";
+        return minor >= 5 ? "net10.0-windows" : "net8.0-windows";
+    }
+
+    ZipArchive OpenPackage()
+    {
+        return new ZipArchive(new MemoryStream(payload, false), ZipArchiveMode.Read);
+    }
+
+    static string Hash(Stream contents)
+    {
+        using (var sha = SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(contents)).Replace("-", "");
+    }
+
+    static string EntryPath(string folder, string relative)
+    {
+        var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var path = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Invalid file path in BIM TD package.");
+        return path;
+    }
+
+    internal string Install(string selectedFolder)
+    {
+        var folder = Path.Combine(Path.GetFullPath(selectedFolder), "Revit " + year.ToString(CultureInfo.InvariantCulture));
+        string destination;
+        using (var node = typeof(BtdSetup).Assembly.GetManifestResourceStream(NodePayload))
+        using (var bytes = new MemoryStream(payload, false))
+        using (var archive = OpenPackage())
+        {
+            if (node == null) throw new InvalidDataException("Missing bundled Node.js runtime.");
+            string revision;
+            using (var identity = new MemoryStream(Encoding.ASCII.GetBytes(Hash(bytes) + Hash(node))))
+                revision = Hash(identity);
+            node.Position = 0;
+            destination = Path.Combine(folder, revision);
+            using (var nodeArchive = new ZipArchive(node, ZipArchiveMode.Read, true))
+            {
+                var entries = archive.Entries.Concat(nodeArchive.Entries);
+                if (Directory.Exists(destination) && !MatchesPackage(entries, destination))
+                    destination = Path.Combine(folder, revision + "-" + Guid.NewGuid().ToString("N"));
+                if (!Directory.Exists(destination))
+                {
+                    var staging = Path.Combine(folder, ".new-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(staging);
+                    foreach (var entry in entries)
+                    {
+                        if (entry.Name.Length == 0) continue;
+                        var file = EntryPath(staging, entry.FullName);
+                        Directory.CreateDirectory(Path.GetDirectoryName(file));
+                        using (var input = entry.Open())
+                        using (var output = new FileStream(file, FileMode.CreateNew))
+                            input.CopyTo(output);
+                    }
+                    Directory.Move(staging, destination);
+                }
+            }
+        }
+
+        var script = Path.Combine(destination, "scripts", "Install.ps1");
+        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
+            "\" -Year " + year.ToString(CultureInfo.InvariantCulture) + " -Runtime " + runtime;
+        var start = new ProcessStartInfo(powershell, arguments) { UseShellExecute = false,
+            CreateNoWindow = true, WorkingDirectory = destination, RedirectStandardOutput = true, RedirectStandardError = true };
+        using (var process = Process.Start(start))
+        {
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            process.WaitForExit();
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException(String.IsNullOrWhiteSpace(error.Result) ? output.Result : error.Result);
+        }
+        return destination;
+    }
+
+    static bool MatchesPackage(IEnumerable<ZipArchiveEntry> entries, string destination)
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.Name.Length == 0) continue;
+            var file = EntryPath(destination, entry.FullName);
+            if (!File.Exists(file)) return false;
+            using (var expected = entry.Open())
+            using (var actual = File.OpenRead(file))
+                if (Hash(expected) != Hash(actual)) return false;
+        }
+        return true;
+    }
+}
