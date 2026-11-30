@@ -56,6 +56,8 @@ try {
             if ($LASTEXITCODE) { throw 'Installer verification failed.' }
             & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $releaseDir
         } finally { Pop-Location }
+        $uninstallHash = (Get-FileHash -LiteralPath (Join-Path (Split-Path $installer) 'uninstall.exe')).Hash
+        [IO.File]::WriteAllText((Join-Path $work 'verified-uninstall.sha256'), $uninstallHash, [Text.Encoding]::ASCII)
         $hash = (Get-FileHash -LiteralPath $installer).Hash
         [IO.File]::WriteAllText("$receipt.tmp", $hash, [Text.Encoding]::ASCII)
         [IO.File]::Move("$receipt.tmp", $receipt)
@@ -63,7 +65,7 @@ try {
     $digest = [IO.File]::ReadAllText($receipt).Trim()
     if ($digest -cnotmatch '^[0-9A-F]{64}$' -or (Get-FileHash -LiteralPath $installer).Hash -cne $digest) { throw 'Cached installer does not match its QA receipt.' }
     if ((git -C $root rev-parse HEAD) -cne $commit) { throw 'The checkout moved during the build. Retry from the intended commit.' }
-    $publish = @{SourceCheckout=$root; ReleaseDirectory=$releaseDir; BootstrapInstaller=$installer; BootstrapSha256=$digest}
+    $publish = @{SourceCheckout=$root; ReleaseDirectory=$releaseDir; BootstrapInstaller=$installer; BootstrapSha256=$digest; UninstallSha256=[IO.File]::ReadAllText((Join-Path $work 'verified-uninstall.sha256')).Trim()}
     & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -VerifyOnly
     if ($Release) { & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -Release }
     Write-Output "bimTD $version | $commit | $installer"

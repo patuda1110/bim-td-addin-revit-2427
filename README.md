@@ -8,9 +8,11 @@ bimTD bổ sung 15 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 
 ## Cài đặt và cập nhật
 
-1. Đóng Revit, chạy bộ cài Windows ở đầu trang và chọn đúng năm Revit đang dùng.
+1. Đóng Revit, chạy `bimTD-Revit-2024-2027.exe`, chọn đúng năm Revit và bấm **Install**. Máy đã có bimTD có thể cài đè bằng cùng file này. Bạn có thể giữ thư mục mặc định, kể cả khi lần trước cài ở chỗ khác.
 2. Trong Revit, mở **bimTD → MCP → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
 3. Khi muốn nạp bản mới, chọn **bimTD → MCP → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
+
+Để gỡ, đóng Revit, chạy `uninstall.exe`, chọn năm Revit rồi bấm **Uninstall → Yes**.
 
 ## Giao diện các công cụ
 
@@ -133,6 +135,8 @@ Dùng Windows PowerShell 5.1, .NET Framework 4.8 Developer Pack, .NET SDK phù h
 Chạy `npm test` với Node.js và Python 3. Có thể đặt biến `PYTHON` trỏ đến python.exe. Để đóng gói bộ cài đầy đủ, đặt `node.exe` Windows x64 và `LICENSE` của Node.js vào thư mục `PortableNode` ở gốc checkout, build đủ sáu biến thể, rồi chạy `installer/Pack-MultiSetup.ps1` và `installer/Verify-MultiSetup.ps1`. Bản phân phối này dùng Node.js v24.22.3. Nếu cần chỉ mục API cục bộ, dùng `scripts/build_api_index.py --help` với tài liệu XML Autodesk đã cài.
 
 ## Phát hành từ máy nhà
+
+Trên máy nhà, mỗi add-in có hai thư mục con tại `D:\REVIT ADDIN\<tên add-in>`. Với bimTD, `bimTD 26` chứa bộ cài, file gỡ `uninstall.exe` và hướng dẫn PDF để gửi người dùng. Thư mục `bimTD Publish` chứa công cụ và tệp dùng để phát hành lên GitHub.
 
 Máy phát hành lưu quyền của tài khoản **patuda1110** trong Git Credential Manager của Windows. Lần thiết lập đầu, chạy `scripts/Publish-GitHubRelease.ps1 -Login` và xác nhận tài khoản trong trình duyệt. Các máy sử dụng add-in chỉ cần truy cập Internet.
 

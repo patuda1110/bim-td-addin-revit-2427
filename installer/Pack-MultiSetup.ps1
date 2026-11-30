@@ -33,6 +33,10 @@ foreach ($frameworkAssembly in @('mscorlib.dll', 'System.dll', 'System.Core.dll'
     'System.Web.Extensions.dll', 'System.Windows.Forms.dll', 'System.Drawing.dll')) {
     $options += "/reference:$(Join-Path $refs $frameworkAssembly)"
 }
+$inventory = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($file in 'node.exe','LICENSE') {
+    [void]$inventory.Add((Get-FileHash -LiteralPath (Join-Path $portableNode $file)).Hash + " node\$file")
+}
 foreach ($variant in $variants) {
     $year, $runtime = $variant.Split('/')
     $payloadName = "BimTd.Revit.$year.$runtime"
@@ -42,6 +46,10 @@ foreach ($variant in $variants) {
     $info = Get-Content -Raw -LiteralPath (Join-Path $folder "bin\$year\$runtime\build-info.json") | ConvertFrom-Json
     if ($info.version -cne $productVersion) { throw "Rebuild $variant for bimTD $productVersion before packaging." }
     Copy-Item -LiteralPath (Join-Path $root 'KET-NOI-MCP.txt') -Destination $folder
+    foreach ($file in Get-ChildItem -LiteralPath $folder -File -Recurse) {
+        $relative = $file.FullName.Substring($folder.Length + 1)
+        [void]$inventory.Add((Get-FileHash -LiteralPath $file.FullName).Hash + ' ' + $relative)
+    }
     [IO.Compression.ZipFile]::CreateFromDirectory($folder, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
     $options += "/resource:$archive,$payloadName"
 }
@@ -49,5 +57,10 @@ foreach ($variant in $variants) {
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) {
     throw 'Setup compilation failed.'
 }
-Get-Item -LiteralPath $output | Select-Object FullName, Length
+$catalog = Join-Path $payloadRoot 'owned-files.txt'
+[IO.File]::WriteAllLines($catalog, [string[]]($inventory | Sort-Object), [Text.UTF8Encoding]::new($false))
+$uninstaller = Join-Path $root 'uninstall.exe'
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 "/out:$uninstaller" "/resource:$catalog,OwnedFiles" (Join-Path $root 'Uninstall.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'Uninstaller compilation failed.' }
+Get-Item -LiteralPath $output,$uninstaller | Select-Object FullName, Length
 

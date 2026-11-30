@@ -5,6 +5,7 @@ param(
     [Parameter(ParameterSetName='Release')][string]$PublicKeyFile,
     [Parameter(ParameterSetName='Release')][string]$BootstrapInstaller,
     [Parameter(ParameterSetName='Release')][string]$BootstrapSha256,
+    [Parameter(ParameterSetName='Release')][string]$UninstallSha256,
     [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Source')][string]$SourceCheckout,
     [Parameter(ParameterSetName='Release')][switch]$VerifyOnly,
     [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Source')][switch]$Release,
@@ -135,6 +136,9 @@ function Read-SignedRelease {
         $installer = Get-Item -LiteralPath $BootstrapInstaller
         $bytes = [IO.File]::ReadAllBytes($installer.FullName)
         if ((Get-Digest $bytes) -ine $BootstrapSha256) { throw 'Sai SHA-256 của bộ cài.' }
+        $uninstallBytes = [IO.File]::ReadAllBytes((Join-Path $installer.DirectoryName 'uninstall.exe'))
+        if ($UninstallSha256 -notmatch '^[A-F0-9]{64}$' -or (Get-Digest $uninstallBytes) -ine $UninstallSha256) { throw 'Sai SHA-256 của uninstall.exe.' }
+        $assets['uninstall.exe'] = @{ Bytes = $uninstallBytes; Digest = $UninstallSha256.ToUpperInvariant() }
         $assets['bimTD-Revit-2024-2027.exe'] = @{ Bytes = $bytes; Digest = $BootstrapSha256.ToUpperInvariant() }
     }
     $assets['latest.json'] = @{ Bytes = $index; Digest = (Get-Digest $index) }
@@ -293,7 +297,7 @@ try {
     $githubRelease = Find-Release
     if (!$githubRelease) {
         try {
-            $githubRelease = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body="Cài bimTD và MCP bằng bimTD-Revit-2024-2027.exe. Hướng dẫn: $guideName. Mã nguồn: $commit"; draft=$true; prerelease=$false }
+            $githubRelease = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body="Cài bimTD và MCP bằng bimTD-Revit-2024-2027.exe. Gỡ bằng uninstall.exe. Hướng dẫn: $guideName. Mã nguồn: $commit"; draft=$true; prerelease=$false }
         } catch { throw "$($_.Exception.Message) Kho cần có ít nhất một commit, ví dụ README trên nhánh mặc định." }
     }
     if ($githubRelease.tag_name -cne $tag -or $githubRelease.prerelease -or [long]$githubRelease.id -lt 1) { throw 'Thông tin bản phát hành trên GitHub không khớp.' }

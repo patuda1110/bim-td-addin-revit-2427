@@ -134,7 +134,7 @@ try {
     $complete = Join-Path $fixtureScripts 'Complete-ProductRelease.ps1'
     Copy-Item -LiteralPath (Join-Path (Split-Path $publisher -Parent) 'Complete-ProductRelease.ps1') -Destination $complete
     [IO.File]::WriteAllText((Join-Path $fixtureScripts 'Get-ProductVersion.ps1'), 'param([switch]$CheckOnly)' + [Environment]::NewLine + "'1.0.0.0'")
-    $spy = 'param($SourceCheckout,$ReleaseDirectory,$BootstrapInstaller,$BootstrapSha256,[switch]$VerifyOnly,[switch]$Release)' +
+    $spy = 'param($SourceCheckout,$ReleaseDirectory,$BootstrapInstaller,$BootstrapSha256,$UninstallSha256,[switch]$VerifyOnly,[switch]$Release)' +
         [Environment]::NewLine + 'if ($VerifyOnly) { "verified" } elseif ($Release) { "published" } else { throw "Publisher called without a mode." }'
     [IO.File]::WriteAllText((Join-Path $fixtureScripts 'Publish-GitHubRelease.ps1'), $spy)
     $work = Join-Path $fixture $testCommit
@@ -142,6 +142,7 @@ try {
     $setup = Join-Path $folder 'bimTD-Revit-2024-2027.exe'
     [IO.File]::WriteAllText($setup, 'fixture')
     [IO.File]::WriteAllText((Join-Path $work 'verified-installer.sha256'), (Get-FileHash -LiteralPath $setup).Hash)
+    [IO.File]::WriteAllText((Join-Path $work 'verified-uninstall.sha256'), (Get-FileHash -LiteralPath $setup).Hash)
     $local = @(& $complete -Cache $fixture)
     $prepared = @(& $complete -PrepareOnly -Cache $fixture)
     $published = @(& $complete -Release -Cache $fixture)

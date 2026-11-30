@@ -14,6 +14,8 @@ $constructor = $setupType.GetConstructor($instance, $null, [type[]]@([IO.Stream]
 $install = $setupType.GetMethod('Install', $instance)
 $detect = $setupType.GetMethod('RuntimeFor', $static)
 
+$removeExe = [Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'uninstall.exe'))
+$remove = $removeExe.GetType('Uninstall', $true).GetMethod('Remove', $static)
 $cases = @(
     @(2024, 0, '', 'net48'),
     @(2025, 4, '{"runtimeOptions":{"tfm":"net8.0"}}', 'net8.0-windows'),
@@ -115,6 +117,14 @@ foreach ($case in $cases) {
     }
     $rerun = [string]$install.Invoke($package, [object[]]@($chosenFolder))
     if ($rerun -ne $destination) { throw "Repeated installation extracted a duplicate for $year / $runtime." }
+    $userFile = Join-Path $destination 'user-note.txt'
+    [IO.File]::WriteAllText($userFile, 'keep')
+    $other = Join-Path (Split-Path $manifest) 'Other.addin'
+    [IO.File]::WriteAllText($other, 'keep')
+    $remove.Invoke($null,[object[]]@([int]$year))
+    if ((Test-Path -LiteralPath $manifest) -or (Test-Path -LiteralPath $node) -or (Test-Path -LiteralPath $loader) -or
+        !(Test-Path -LiteralPath $userFile) -or !(Test-Path -LiteralPath $other)) {throw 'Uninstall or data-preservation check failed.'}
+    Write-Output "PASS uninstall Revit $year / $runtime and preserve unrelated files"
     Write-Output "PASS $year / $runtime -> chosen folder, manifest, bundled Node, MCP handshake and 13 tools, repeat install"
 }
 if ((Get-FileHash -LiteralPath $codexConfig).Hash -ne $codexHash -or (Get-FileHash -LiteralPath $claudeConfig).Hash -ne $claudeHash) {
