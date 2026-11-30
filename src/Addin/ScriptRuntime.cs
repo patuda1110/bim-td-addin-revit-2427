@@ -29,7 +29,7 @@ namespace BimTd.Revit
             {
                 if (mode == "transaction")
                 {
-                    transaction = new Transaction(doc, request.transactionName ?? "BIM TD - C# Script");
+                    transaction = new Transaction(doc, request.transactionName ?? "bimTD - C# Script");
                     if (transaction.Start() != TransactionStatus.Started) throw new InvalidOperationException("Không mở được transaction.");
                     started = true;
                     var options = transaction.GetFailureHandlingOptions(); options.SetClearAfterRollback(true); options.SetFailuresPreprocessor(new RollbackFailures()); transaction.SetFailureHandlingOptions(options);
@@ -50,7 +50,7 @@ namespace BimTd.Revit
                 object value = run.Invoke(null, new object[] { context });
                 string json = RuntimeJson.Stringify(value);
                 data.execution = new ExecutionInfo { mode = mode, state = "executed", resultJson = json, elapsedMs = watch.ElapsedMilliseconds,
-                    note = mode == "transaction" ? "Transaction mô hình được quản lý bởi BIM TD; chưa tự lưu file. Tác động file/network ngoài transaction không có Undo tự động. Metadata document là snapshot trước script; đọc lại sau khi thao tác." : "Không có transaction tự động; code full trust chịu trách nhiệm tác động riêng. Metadata document là snapshot trước script; đọc lại sau khi thao tác." };
+                    note = mode == "transaction" ? "Transaction mô hình được quản lý bởi bimTD; chưa tự lưu file. Tác động file/network ngoài transaction không có Undo tự động. Metadata document là snapshot trước script; đọc lại sau khi thao tác." : "Không có transaction tự động; code full trust chịu trách nhiệm tác động riêng. Metadata document là snapshot trước script; đọc lại sau khi thao tác." };
                 WireBudget.EnsureFits(request.id, data);
                 context.CheckCancellation();
                 if (transaction != null)

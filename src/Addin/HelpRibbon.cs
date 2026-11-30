@@ -17,7 +17,7 @@ namespace BimTd.Revit
             try
             {
                 AddButton("BimTd.Chatbot", HelpChatCommand.ButtonName.Replace(' ', '\n'), typeof(HelpChatCommand), typeof(EngineCommandAvailability),
-                    Icon(16), Icon(32), "Find BIM TD tools and save feedback for new workflows.",
+                    Icon(16), Icon(32), "Find bimTD tools and save feedback for new workflows.",
                     "1. Ask a question in Vietnamese or English.\n" +
                     "2. Follow the panel and tool name in the answer.\n" +
                     "3. If you need a new tool, describe the workflow and save feedback.");

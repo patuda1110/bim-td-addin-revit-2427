@@ -46,7 +46,7 @@ namespace BimTd.Revit
             this.load = load; this.rename = rename; this.delete = delete; this.canEdit = canEdit;
             this.undo = undo; this.canUndo = canUndo;
             this.loadIdentity = loadIdentity; this.applyIdentity = applyIdentity;
-            Title = "BIM TD - Pattern"; Width = 1050; Height = 650; MinWidth = 780; MinHeight = 430;
+            Title = "bimTD - Pattern"; Width = 1050; Height = 650; MinWidth = 780; MinHeight = 430;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             Background = new SolidColorBrush(Color.FromRgb(246, 247, 249));
@@ -297,7 +297,7 @@ namespace BimTd.Revit
             public bool Confirmed { get; private set; }
             internal DeleteDialog(IList<PatternDefinition> selected)
             {
-                Title = "BIM TD - Pattern"; Width = 650; Height = 440; MinWidth = 550; MinHeight = 350;
+                Title = "bimTD - Pattern"; Width = 650; Height = 440; MinWidth = 550; MinHeight = 350;
                 WindowStartupLocation = WindowStartupLocation.CenterOwner; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
                 var layout = new Grid { Margin = new Thickness(18) };
                 layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -323,7 +323,7 @@ namespace BimTd.Revit
         {
             internal DeleteResultDialog(int count, string classKey)
             {
-                Title = "BIM TD - Pattern"; Width = 360; Height = 180; ResizeMode = ResizeMode.NoResize;
+                Title = "bimTD - Pattern"; Width = 360; Height = 180; ResizeMode = ResizeMode.NoResize;
                 WindowStartupLocation = WindowStartupLocation.CenterOwner; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
                 var layout = new Grid { Margin = new Thickness(18) };
                 layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -344,7 +344,7 @@ namespace BimTd.Revit
         {
             internal RenameDialog(IList<PatternDefinition> selected, Func<IList<PatternRename>, PatternActionResult> apply)
             {
-                Title = "BIM TD - Pattern"; Width = 1000; Height = 500; MinWidth = 820; MinHeight = 400;
+                Title = "bimTD - Pattern"; Width = 1000; Height = 500; MinWidth = 820; MinHeight = 400;
                 WindowStartupLocation = WindowStartupLocation.CenterOwner; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
                 var requests = selected.Select(item => new PatternRename { Id = item.Id, ExpectedName = item.Name, NewName = item.Name, ClassKey = item.ClassKey, Group = item.Group }).ToList();
                 var layout = new Grid { Margin = new Thickness(18) };

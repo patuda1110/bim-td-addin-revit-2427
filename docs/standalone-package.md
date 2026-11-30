@@ -1,10 +1,10 @@
-# Đóng Gói BIM TD Để Cài Sang Máy Khác
+# Đóng Gói bimTD Để Cài Sang Máy Khác
 
 ## Phạm vi
 
-Gói độc lập dùng cùng engine/loader BIM TD nhưng không kèm MCP server, Node.js, Codex hay mã nguồn. Các nút thực thi trực tiếp trong Revit không cần kết nối AI. Những chức năng chỉ có qua MCP vẫn cần gói có MCP. Chưa có bộ cài EXE; người nhận dùng script PowerShell được kèm trong gói.
+Gói độc lập dùng cùng engine/loader bimTD nhưng không kèm MCP server, Node.js, Codex hay mã nguồn. Các nút thực thi trực tiếp trong Revit không cần kết nối AI. Những chức năng chỉ có qua MCP vẫn cần gói có MCP. Hướng dẫn bên dưới dùng script PowerShell kèm theo gói xuất riêng cho từng năm Revit. Để cài bản phân phối 2024–2027 bằng EXE, xem [hướng dẫn cài bimTD và kết nối MCP](Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf).
 
-Chỉ phân phối bản build đúng năm và runtime Revit đã kiểm chứng. Hiện dự án có build Revit 2023/net48; các năm khác cần API/build và kiểm thử riêng. Không chép DLL Autodesk vào gói.
+Chỉ phân phối bản build đúng năm và runtime Revit đã kiểm chứng. Ví dụ bên dưới xuất gói riêng cho Revit 2023/net48. Các năm và runtime trong bộ cài EXE được liệt kê trong [bảng tương thích](compatibility.md). Không chép DLL Autodesk vào gói.
 
 ## Chuẩn bị tại máy phát triển
 
@@ -44,7 +44,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install.ps1 -Y
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install.ps1 -Year 2023
 ```
 
-4. Mở Revit, chấp nhận nạp BIM TD nếu được hỏi. Kiểm tra Information và các nút trực tiếp trên máy đích.
+4. Mở Revit, chấp nhận nạp bimTD nếu được hỏi. Kiểm tra Information và các nút trực tiếp trên máy đích.
 
 Script đăng ký manifest cho tài khoản Windows đang chạy và tạo backup tại thư mục gói. Không cần quyền admin nếu thư mục gói và profile thuộc quyền người dùng. Không di chuyển gói sau khi đã cài; nếu đổi chỗ thì đóng Revit và chạy lại Install tại vị trí mới.
 

@@ -106,7 +106,7 @@ namespace BimTd.Revit
             var plane = document.FamilyCreate.NewReferencePlane(center + span, center - span, cutDirection, view);
             if (planes.Any(item => String.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
-                name = "BIM TD " + name;
+                name = "bimTD " + name;
                 var stem = name;
                 for (int index = 2; planes.Any(item => String.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)); index++)
                     name = stem + " " + index;

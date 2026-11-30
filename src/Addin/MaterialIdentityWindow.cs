@@ -13,7 +13,7 @@ namespace BimTd.Revit
         internal MaterialIdentityWindow(string materialName, IList<MaterialIdentityField> fields,
             Func<IList<MaterialIdentityField>, PatternActionResult> apply)
         {
-            Title = "BIM TD - Pattern";
+            Title = "bimTD - Pattern";
             Width = 590;
             Height = 580;
             MinWidth = 435;

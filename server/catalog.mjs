@@ -4,7 +4,7 @@ const object=(properties={},required=[])=>({type:'object',properties,required,ad
 const page={offset:integer(0,2147483000,0),limit:integer(1,200,50)};
 const changes={type:'array',minItems:1,maxItems:2000,items:object({viewId:{...string(1,19),pattern:'^[0-9]+$'},expectedName:string(1,1000),newName:string(1,255)},['viewId','expectedName','newName'])};
 export const definitions=[
-  ['bimtd_status','Trạng thái kết nối BIM TD và Revit.','status',object()],
+  ['bimtd_status','Trạng thái kết nối bimTD và Revit.','status',object()],
   ['bimtd_document','Đọc tài liệu/view hiện tại và khóa tài liệu dùng khi thao tác.','document',object()],
   ['bimtd_levels','Đọc level và cao độ mm.','levels',object()],
   ['bimtd_selection','Đọc đối tượng được chọn, tối đa 500.','selection',object({limit:integer(1,500,100)})],

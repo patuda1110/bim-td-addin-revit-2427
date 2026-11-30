@@ -16,7 +16,7 @@ namespace BimTd.Revit
 
         internal PatternDefinitionsRibbon(UIControlledApplication app)
         {
-            panel = app.GetRibbonPanels("BIM TD").First(p => p.Name == "Selection");
+            panel = app.GetRibbonPanels(Engine.RibbonTabName).First(p => p.Name == "Selection");
             priorPanelVisible = panel.Visible;
             var item = panel.GetItems().FirstOrDefault(candidate => candidate.Name == "BimTd.PatternDefinitions");
             if (item != null && !(item is PushButton)) throw new InvalidOperationException("The Pattern Definitions ribbon item must be a push button.");

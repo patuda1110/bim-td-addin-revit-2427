@@ -14,6 +14,9 @@ namespace BimTd.Revit
     // Optional Windows presentation; never replace or resize Revit's native controls.
     internal sealed class OptionsBarStatus : IDisposable
     {
+        readonly string tabName;
+        internal OptionsBarStatus(string tabName) { this.tabName = tabName; }
+
         IntPtr host;
         HwndSource statusOverlay;
         TextBlock statusText;
@@ -195,7 +198,7 @@ namespace BimTd.Revit
                 try { RefreshNote(); }
                 catch (Exception error)
                 {
-                    System.Diagnostics.Debug.WriteLine("BIM TD selection note: " + error.Message);
+                    System.Diagnostics.Debug.WriteLine("bimTD selection note: " + error.Message);
                     Dispose();
                 }
             }
@@ -312,7 +315,7 @@ namespace BimTd.Revit
             ribbon = manager.GetProperty("Ribbon", BindingFlags.Public | BindingFlags.Static).GetValue(null, null);
             if (ribbon == null) return;
             var tabs = (System.Collections.IEnumerable)ribbon.GetType().GetProperty("Tabs").GetValue(ribbon, null);
-            bimTab = tabs.Cast<object>().FirstOrDefault(t => Equals(t.GetType().GetProperty("Title").GetValue(t, null), "BIM TD"));
+            bimTab = tabs.Cast<object>().FirstOrDefault(t => Equals(t.GetType().GetProperty("Title").GetValue(t, null), tabName));
             if (bimTab == null) return;
             bimSelected = (bool)bimTab.GetType().GetProperty("IsActive").GetValue(bimTab, null);
             tabActivated = bimTab.GetType().GetEvent("Activated");
@@ -328,7 +331,7 @@ namespace BimTd.Revit
             catch (Exception ex)
             {
                 if (IsWindow(label)) ShowWindow(label, 0);
-                System.Diagnostics.Debug.WriteLine("BIM TD status visibility: " + ex.Message);
+                System.Diagnostics.Debug.WriteLine("bimTD status visibility: " + ex.Message);
             }
         }
         void OnTabDeactivated(object sender, EventArgs args)

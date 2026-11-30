@@ -18,7 +18,6 @@ namespace BimTd.Revit
     public sealed class FamilyInPlaceCommand : IExternalCommand
     {
         private const string ButtonName = "Convert In-Place";
-        private const string RibbonCommandId = "CustomCtrl_%CustomCtrl_%BIM TD%Family%BimTd.ConvertInPlace";
         private static PostedInstance posted;
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
@@ -47,7 +46,7 @@ namespace BimTd.Revit
 
         internal static void PostForInstance(UIApplication app, Document project, ElementId id, Action<Result> completed)
         {
-            var command = RevitCommandId.LookupCommandId(RibbonCommandId);
+            var command = RevitCommandId.LookupCommandId("CustomCtrl_%CustomCtrl_%" + Engine.RibbonTabName + "%Family%BimTd.ConvertInPlace");
             if (posted != null || command == null || !app.CanPostCommand(command))
                 throw new InvalidOperationException("Convert In-Place is unavailable. Finish the current operation and try again.");
             posted = new PostedInstance(project, id, completed);
@@ -293,7 +292,7 @@ namespace BimTd.Revit
         {
             var dialog = new SaveFileDialog
             {
-                Title = "BIM TD - " + ButtonName,
+                Title = "bimTD - " + ButtonName,
                 Filter = "Revit Family (*.rfa)|*.rfa",
                 DefaultExt = ".rfa",
                 AddExtension = true,

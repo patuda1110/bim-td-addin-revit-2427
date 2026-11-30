@@ -66,7 +66,7 @@ namespace BimTd.Revit
             this.defaultTitleBlockTypeId = defaultTitleBlock != null && defaultTitleBlock.Id != ElementId.InvalidElementId
                 ? defaultTitleBlock.Id : titleBlocks[titleBlocks.Count > 1 ? 1 : 0].Id;
 
-            Title = "BIM TD - " + CreateSheetsCommand.ButtonName;
+            Title = "bimTD - " + CreateSheetsCommand.ButtonName;
             Width = 920;
             Height = 505;
             MinWidth = 565;

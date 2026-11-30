@@ -14,7 +14,7 @@ namespace BimTd.Revit
 
         internal static TaskDialog Create(string buttonName)
         {
-            return new TaskDialog("BIM TD - " + buttonName) { TitleAutoPrefix = false };
+            return new TaskDialog("bimTD - " + buttonName) { TitleAutoPrefix = false };
         }
     }
 }

@@ -7,7 +7,7 @@ namespace BimTd.Revit
 {
     internal static class SheetViewBatchService
     {
-        private const string TransactionName = "BIM TD - " + SheetViewBatchCommand.ButtonName;
+        private const string TransactionName = "bimTD - " + SheetViewBatchCommand.ButtonName;
 
         internal static IList<SheetViewTemplateOption> ViewOptions(Document document)
         {

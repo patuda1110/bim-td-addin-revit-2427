@@ -76,7 +76,7 @@ function Invoke-TargetBuild {
             $cached = Get-Content -LiteralPath $archive -Raw | ConvertFrom-Json
             if (!(Test-CachedRelease $cached)) { throw "The archived $ReleaseVersion build differs from its source, SDK or checksums. Verify $archive." }
             Set-CurrentMetadata $archive
-            Write-Output "Using verified BIM TD $ReleaseVersion for Revit $Year / $Runtime."
+            Write-Output "Using verified bimTD $ReleaseVersion for Revit $Year / $Runtime."
             return
         }
     }
@@ -154,7 +154,7 @@ function Invoke-TargetBuild {
             [IO.File]::Replace($pendingMetadata, $metadata, [System.Management.Automation.Language.NullString]::Value)
         } else { [IO.File]::Move($pendingMetadata, $metadata) }
     } finally { if ([IO.File]::Exists($pendingMetadata)) { [IO.File]::Delete($pendingMetadata) } }
-    Write-Output "Built BIM TD: $dll"
+    Write-Output "Built bimTD: $dll"
 }
 
 # Modern SDK builds share obj across targets. Serialize compilation and pointer updates

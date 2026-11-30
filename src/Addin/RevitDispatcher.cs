@@ -18,7 +18,7 @@ namespace BimTd.Revit
         public void Initialize() { externalEvent = ExternalEvent.Create(this); }
         public Task<BridgeResponse> Enqueue(BridgeRequest request)
         {
-            if (disposed || !request.IsValidNow) return Task.FromResult(BridgeResponse.Failure(request.id, "DISCONNECTED", "BIM TD đã tắt hoặc yêu cầu hết hạn."));
+            if (disposed || !request.IsValidNow) return Task.FromResult(BridgeResponse.Failure(request.id, "DISCONNECTED", "bimTD đã tắt hoặc yêu cầu hết hạn."));
             var task = queue.Enqueue(request); SignalPending(); return task;
         }
         public void SignalPending()
@@ -44,7 +44,7 @@ namespace BimTd.Revit
             var doc = ui == null ? null : ui.Document;
             var data = new BridgeData { hasDocument = ui != null, documentKey = doc == null ? "no-document" : FloorPlanActions.DocumentKey(doc) };
             if (request.operation == "status")
-            { data.message = ui == null ? "BIM TD đã kết nối; chưa mở tài liệu." : "BIM TD đã kết nối với tài liệu đang mở."; return BridgeResponse.Success(request.id, data); }
+            { data.message = ui == null ? "bimTD đã kết nối; chưa mở tài liệu." : "bimTD đã kết nối với tài liệu đang mở."; return BridgeResponse.Success(request.id, data); }
             var view = doc == null ? null : doc.ActiveView;
             if (doc != null) data.document = new DocumentInfo { title = doc.Title, isFamily = doc.IsFamilyDocument, isModified = doc.IsModified,
                 key = FloorPlanActions.DocumentKey(doc),
@@ -83,6 +83,6 @@ namespace BimTd.Revit
             queue.CancelPending();
         }
         public void Dispose() { disposed = true; queue.Dispose(); if (externalEvent != null) externalEvent.Dispose(); }
-        public string GetName() { return "BIM TD MCP"; }
+        public string GetName() { return "bimTD MCP"; }
     }
 }

@@ -53,7 +53,7 @@ namespace BimTd.Revit
                 foreach (var request in changes)
                 {
                     string temporary;
-                    do { temporary = "BIM TD temporary " + Guid.NewGuid().ToString("N"); } while (!occupied.Add(temporary));
+                    do { temporary = "bimTD temporary " + Guid.NewGuid().ToString("N"); } while (!occupied.Add(temporary));
                     RenameDefinition(elements[request.Id], request, temporary);
                 }
                 foreach (var request in changes) RenameDefinition(elements[request.Id], request, request.NewName);

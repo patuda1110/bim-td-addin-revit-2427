@@ -20,7 +20,7 @@ namespace BimTd.Revit
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, filename);
             var staging = path + ".tmp";
-            var text = new StringBuilder("BIM TD Feedback").AppendLine().AppendLine()
+            var text = new StringBuilder("bimTD Feedback").AppendLine().AppendLine()
                 .Append("Requester: ").AppendLine((author ?? "").Trim())
                 .Append("Created: ").AppendLine(now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture))
                 .Append("Revit: ").AppendLine(revitVersion).AppendLine()

@@ -23,7 +23,7 @@ namespace BimTd.Revit
         const int CaptionHeight = 30;
         const int MinimumCompactWidth = 186;
         const int CaptionButtonWidth = 42;
-        const string TitlePrefix = "BIM TD - ";
+        const string TitlePrefix = "bimTD - ";
         const int CompactHeight = CaptionHeight + 2;
         static readonly Geometry MinimizeGlyph = Geometry.Parse("M1,6.5 H11");
         static readonly Geometry MaximizeGlyph = Geometry.Parse("M1.5,1.5 H10.5 V10.5 H1.5 Z");

@@ -641,7 +641,7 @@ namespace BimTd.Revit
         static Window Dialog(Window owner, string title, double width, double height)
         {
             return new Window {
-                Owner = owner, Title = title.StartsWith("BIM TD - ", StringComparison.Ordinal) ? title : "BIM TD - " + title,
+                Owner = owner, Title = title.StartsWith("bimTD - ", StringComparison.Ordinal) ? title : "bimTD - " + title,
                 Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 13, Background = new SolidColorBrush(Color.FromRgb(246, 247, 249))

@@ -185,7 +185,7 @@ namespace BimTd.Revit
                         foreach (var change in changes)
                         {
                             string temporary;
-                            do { temporary = "BIM TD temporary " + Guid.NewGuid().ToString("N"); }
+                            do { temporary = "bimTD temporary " + Guid.NewGuid().ToString("N"); }
                             while (!occupiedNames.Add(temporary));
                             families[change.Id].Name = temporary;
                         }

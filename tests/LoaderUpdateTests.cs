@@ -9,7 +9,18 @@ namespace BimTd.Revit
     public sealed class Engine
     {
         public bool IsRunning { get; private set; }
-        public void Start(UIControlledApplication application, string root) {}
+        public void Start(UIControlledApplication application, string root)
+        {
+#if VERIFIED_UPDATE
+            throw new Exception("The loader did not pass its tab to the updated engine.");
+#endif
+        }
+#if VERIFIED_UPDATE
+        public void StartOnTab(UIControlledApplication application, string root, string tabName)
+        {
+            if (tabName != "bimTD") throw new Exception("Incorrect loader tab.");
+        }
+#endif
         public void Stop() { IsRunning = false; }
         public void Toggle() { IsRunning = !IsRunning; }
 #if UPDATE_CHECK
@@ -97,7 +108,7 @@ class LoaderUpdateTests
             var dialog = ButtonDialog.CreateUpdated(app.EngineVersion, app.Connected);
             var layout = (StackPanel)dialog.Content;
             var body = (StackPanel)layout.Children[0];
-            Check(dialog.Title == "BIM TD - Update" && ((TextBlock)body.Children[0]).Text == "Latest version loaded successfully." &&
+            Check(dialog.Title == "bimTD - Update" && ((TextBlock)body.Children[0]).Text == "Latest version loaded successfully." &&
                 ((TextBlock)body.Children[1]).Text.Contains("4.0"), "result dialog uses exact success text and active version");
         }
         finally { app.OnShutdown(null); host.Close(); }

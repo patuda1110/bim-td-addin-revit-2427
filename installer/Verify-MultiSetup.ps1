@@ -1,7 +1,11 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$exe = Join-Path $PSScriptRoot 'Cai-BTD-Revit-2024-2027.exe'
+$exe = Join-Path $PSScriptRoot 'bimTD-Revit-2024-2027.exe'
 $assembly = [Reflection.Assembly]::LoadFrom($exe)
+$versionInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+if ($versionInfo.ProductName -cne 'bimTD' -or $versionInfo.FileDescription -cne 'bimTD Setup for Revit 2024–2027') {
+    throw 'Incorrect installer branding in Windows file properties.'
+}
 $resources = [string[]]$assembly.GetManifestResourceNames()
 $setupType = $assembly.GetType('BtdSetup', $true)
 $instance = [Reflection.BindingFlags]'Instance, NonPublic'
@@ -23,7 +27,7 @@ $expected += 'BimTd.Node.WindowsX64'
 if (Compare-Object $expected $resources) { throw 'Unexpected embedded packages.' }
 $qa = Join-Path $PSScriptRoot ('QA ' + [Guid]::NewGuid().ToString('N'))
 $env:APPDATA = Join-Path $qa 'Roaming'
-$chosenFolder = [IO.Path]::Combine($qa, 'Thư mục cài BIM TD')
+$chosenFolder = [IO.Path]::Combine($qa, 'Thư mục cài bimTD')
 New-Item -ItemType Directory -Path $env:APPDATA | Out-Null
 $env:CODEX_HOME = Join-Path $qa 'CodexConfig'
 New-Item -ItemType Directory -Path $env:CODEX_HOME | Out-Null
@@ -101,7 +105,8 @@ foreach ($case in $cases) {
     $manifest = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$year\BIMTD.Revit.addin"
     $xml = [xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)
     $loader = Join-Path $binaryFolder $build.loaderFile
-    if ($xml.RevitAddIns.AddIn.Assembly -ne $loader -or $xml.RevitAddIns.AddIn.FullClassName -ne 'BimTd.Loader.App') {
+    if ($xml.RevitAddIns.AddIn.Name -cne 'bimTD' -or $xml.RevitAddIns.AddIn.VendorDescription -cne 'bimTD - Local Revit MCP' -or
+        $xml.RevitAddIns.AddIn.Assembly -ne $loader -or $xml.RevitAddIns.AddIn.FullClassName -ne 'BimTd.Loader.App') {
         throw "Invalid Revit manifest on $year / $runtime."
     }
     if ((Get-FileHash -LiteralPath $loader -Algorithm SHA256).Hash -ne $build.loaderSha256 -or
@@ -130,7 +135,7 @@ try {
     $window.PerformLayout()
     $versions = $windowType.GetField('versions',$instance).GetValue($window)
     $folder = $windowType.GetField('folder',$instance).GetValue($window)
-    if ($versions.Items.Count -ne 4 -or $folder.Text -notlike '*\BIM TD\Packages' -or $folder.Width -lt 350) {
+    if ($window.Text -cne 'bimTD - Setup' -or $versions.Items.Count -ne 4 -or $folder.Text -notlike '*\bimTD\Packages' -or $folder.Width -lt 350) {
         throw 'Version and destination chooser verification failed.'
     }
     $bitmap = New-Object Drawing.Bitmap($window.Width, $window.Height)

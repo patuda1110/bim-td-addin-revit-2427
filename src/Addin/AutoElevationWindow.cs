@@ -66,7 +66,7 @@ namespace BimTd.Revit
             this.renderPreview = renderPreview;
             this.navigateToView = navigateToView;
             this.activeViewId = activeViewId;
-            Title = "BIM TD - Auto Tag Elevation";
+            Title = "bimTD - Auto Tag Elevation";
             Width = 1100;
             Height = 655;
             MinWidth = 815;

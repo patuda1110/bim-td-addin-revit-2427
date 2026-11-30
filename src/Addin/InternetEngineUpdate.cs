@@ -57,10 +57,10 @@ namespace BimTd.Revit
         {
             int order = Compare(running, local);
             if (order > 0)
-                return new EngineUpdateStatus("BIM TD " + local.VersionText + " is ready to load.", local.Hash, matchesPublished);
+                return new EngineUpdateStatus("bimTD " + local.VersionText + " is ready to load.", local.Hash, matchesPublished);
             if (order < 0)
-                return new EngineUpdateStatus("The running BIM TD engine is newer than the installed build.");
-            return new EngineUpdateStatus("BIM TD " + running.VersionText + " is up to date.");
+                return new EngineUpdateStatus("The running bimTD engine is newer than the installed build.");
+            return new EngineUpdateStatus("bimTD " + running.VersionText + " is up to date.");
         }
 
         internal EngineUpdateStatus Check(CancellationToken cancellation)
@@ -127,7 +127,7 @@ namespace BimTd.Revit
             if (installedOrder > 0 && runningOrder > 0) return null;
             if (installed.CanApply) return installed;
             if (installedOrder < 0 || runningOrder < 0)
-                return new EngineUpdateStatus("Your BIM TD engine is newer than this published build.");
+                return new EngineUpdateStatus("Your bimTD engine is newer than this published build.");
             return installed;
         }
 

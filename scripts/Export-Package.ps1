@@ -60,7 +60,7 @@ $marker = [ordered]@{product='BIM TD'; packageFormatVersion=1; year=$Year; runti
 [IO.File]::WriteAllText((Join-Path $destinationRoot 'BIMTD.package.json'), $marker, [Text.UTF8Encoding]::new($false))
 $codexOption = if ($IncludeMcp) { ' Add -ConfigureCodex only if Node.js >=22 and Codex CLI are installed.' } else { ' This package does not include the MCP server.' }
 @"
-BIM TD - Revit $Year / $Runtime
+bimTD - Revit $Year / $Runtime
 
 Keep this folder in a permanent location writable by your Windows user.
 Close Revit before installation. Open PowerShell in this folder and run:
@@ -69,7 +69,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install.ps1 -Y
 
 Local tools do not need Node.js, Codex, or an MCP connection.$codexOption
 Keep the entire bin folder and BIMTD.package.json together; do not move the folder after installation.
-Start Revit and allow BIM TD to load if prompted.
+Start Revit and allow bimTD to load if prompted.
 
 To unregister, close Revit and run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall.ps1 -Year $Year
@@ -77,4 +77,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall.ps1 
 This package is built for the Revit year/runtime above. Other versions require their own build.
 Compilation and packaging checks do not replace testing on the destination Revit installation.
 "@ | Set-Content -LiteralPath (Join-Path $destinationRoot 'INSTALL.txt') -Encoding UTF8
-Write-Output "Exported BIM TD: $destinationRoot (MCP included: $([bool]$IncludeMcp))"
+Write-Output "Exported bimTD: $destinationRoot (MCP included: $([bool]$IncludeMcp))"

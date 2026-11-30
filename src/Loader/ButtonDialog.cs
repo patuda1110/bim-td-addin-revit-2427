@@ -11,7 +11,7 @@ namespace BimTd.Loader
 {
     internal static class ButtonDialog
     {
-        static string Title(string buttonName) { return "BIM TD - " + buttonName; }
+        static string Title(string buttonName) { return "bimTD - " + buttonName; }
 
         internal static TaskDialogResult Show(string buttonName, string instruction)
         {

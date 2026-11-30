@@ -22,12 +22,12 @@ namespace BimTd.Revit
         public bool Visible {get{return button.Visible;}set{button.Visible=value;}}
         internal static RibbonPresentation Capture(UIControlledApplication app)
         {
-            var panels=app.GetRibbonPanels("BIM TD");
+            var panels=app.GetRibbonPanels(Engine.RibbonTabName);
             var mcp=panels.Single(p=>p.Name=="MCP");
             var informationPanel=panels.FirstOrDefault(p=>p.Name=="Information");
             var existing=informationPanel==null?null:informationPanel.GetItems().FirstOrDefault(b=>b.Name=="BimTd.Information");
             var information=existing as PushButton;
-            if(existing!=null&&information==null)throw new System.InvalidOperationException("The BIM TD Information item must be a push button.");
+            if(existing!=null&&information==null)throw new System.InvalidOperationException("The bimTD Information item must be a push button.");
             var presentation = new RibbonPresentation(mcp.GetItems().OfType<PushButton>().Concat(information==null?new PushButton[0]:new[]{information}).Select(b=>(IRibbonButton)new RevitRibbonButton(b)));
             if (informationPanel != null) presentation.HidePanel(() => informationPanel.Visible, value => informationPanel.Visible = value);
             return presentation;
@@ -46,7 +46,7 @@ namespace BimTd.Revit
                 return Result.Cancelled;
             }
             try {Engine.Current.Toggle();return Result.Succeeded;}
-            catch(System.Exception){message="Unable to change the BIM TD connection.";ButtonDialog.Show(Engine.Current != null && Engine.Current.IsRunning ? "Disconnect" : "Connect",message);return Result.Failed;}
+            catch(System.Exception){message="Unable to change the bimTD connection.";ButtonDialog.Show(Engine.Current != null && Engine.Current.IsRunning ? "Disconnect" : "Connect",message);return Result.Failed;}
         }
     }
     [Transaction(TransactionMode.ReadOnly)]
@@ -56,7 +56,7 @@ namespace BimTd.Revit
         {
             var engine = Engine.Current;
             var window = new InformationWindow(typeof(Engine).Assembly.GetName().Version,
-                token => engine == null ? null : engine.NewerPublishedVersion(token));
+                token => engine == null ? null : engine.NewerPublishedVersion(token), Engine.RibbonTabName);
             new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
             window.ShowDialog();
             return Result.Succeeded;

@@ -15,7 +15,7 @@ if ($Runtime -eq 'auto') {
 }
 $buildDirectory = Join-Path $root "bin\$Year\$Runtime"
 $buildFile = Join-Path $buildDirectory 'build-info.json'
-if (-not (Test-Path -LiteralPath $buildFile)) { throw "Chua build BIM TD cho Revit $Year / $Runtime. Chay Build.ps1 voi API dung phien ban truoc." }
+if (-not (Test-Path -LiteralPath $buildFile)) { throw "Chua build bimTD cho Revit $Year / $Runtime. Chay Build.ps1 voi API dung phien ban truoc." }
 $build = Get-Content -LiteralPath $buildFile -Raw | ConvertFrom-Json
 $assemblyFile = if ($build.assemblyFile) { [string]$build.assemblyFile } else { 'BimTd.Revit.dll' }
 $dll = [IO.Path]::GetFullPath((Join-Path $buildDirectory $assemblyFile))
@@ -26,14 +26,14 @@ try { $actualHash = [BitConverter]::ToString($sha.ComputeHash($dllStream)).Repla
 finally { $dllStream.Dispose(); $sha.Dispose() }
 if ($build.year -ne $Year -or $build.runtime -ne $Runtime -or $actualHash -ne $build.sha256) { throw 'Build metadata/hash khong khop. Dung cai dat.' }
 $assembly = [Reflection.AssemblyName]::GetAssemblyName($dll)
-if ($assembly.Name -notmatch '^BimTd\.Revit\.R[a-f0-9]{32}$') { throw 'A reload-compatible BIM TD engine build is required.' }
+if ($assembly.Name -notmatch '^BimTd\.Revit\.R[a-f0-9]{32}$') { throw 'A reload-compatible bimTD engine build is required.' }
 $loader = [IO.Path]::GetFullPath((Join-Path $buildDirectory ([string]$build.loaderFile)))
-if (-not $loader.StartsWith(([IO.Path]::GetFullPath($buildDirectory).TrimEnd('\')+'\loader\'),[StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $loader)) { throw 'The BIM TD loader path is invalid or missing.' }
+if (-not $loader.StartsWith(([IO.Path]::GetFullPath($buildDirectory).TrimEnd('\')+'\loader\'),[StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $loader)) { throw 'The bimTD loader path is invalid or missing.' }
 $loaderSha = [Security.Cryptography.SHA256]::Create()
 $loaderStream = [IO.File]::OpenRead($loader)
 try { $actualLoaderHash = [BitConverter]::ToString($loaderSha.ComputeHash($loaderStream)).Replace('-','') }
 finally { $loaderStream.Dispose(); $loaderSha.Dispose() }
-if ($actualLoaderHash -ne $build.loaderSha256 -or [Reflection.AssemblyName]::GetAssemblyName($loader).Name -ne 'BimTd.Loader') { throw 'The BIM TD loader checksum or assembly identity does not match.' }
+if ($actualLoaderHash -ne $build.loaderSha256 -or [Reflection.AssemblyName]::GetAssemblyName($loader).Name -ne 'BimTd.Loader') { throw 'The bimTD loader checksum or assembly identity does not match.' }
 $addinDir = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$Year"
 $manifest = Join-Path $addinDir 'BIMTD.Revit.addin'
 $vendorId = 'BMTD'
@@ -47,12 +47,12 @@ $xml = @"
 <?xml version="1.0" encoding="utf-8"?>
 <RevitAddIns>
   <AddIn Type="Application">
-    <Name>BIM TD</Name>
+    <Name>bimTD</Name>
     <Assembly>$escapedDll</Assembly>
     <AddInId>$id</AddInId>
     <FullClassName>BimTd.Loader.App</FullClassName>
     <VendorId>$vendorId</VendorId>
-    <VendorDescription>BIM TD - Local Revit MCP</VendorDescription>
+    <VendorDescription>bimTD - Local Revit MCP</VendorDescription>
   </AddIn>
 </RevitAddIns>
 "@
@@ -75,10 +75,10 @@ if ($hasOldManifest) {
 }
 Write-Output "Add-in : $manifest -> $loader"
 Write-Output "Engine : $dll"
-Write-Output "Tab    : BIM TD | MCP | Update"
+Write-Output "Tab    : bimTD | MCP | Update"
 if ($ConfigureCodex) { Write-Output "Codex  : $configPath; add bim-td-revit -> $node $server" }
 if ($hasOldManifest) { Write-Output "Old    : disable $oldManifest (backup first)" }
-if (-not $PSCmdlet.ShouldProcess($root, "Install BIM TD Revit $Year and requested Codex registration")) { return }
+if (-not $PSCmdlet.ShouldProcess($root, "Install bimTD Revit $Year and requested Codex registration")) { return }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $backup = Join-Path $root "backups\install-$stamp"
@@ -119,12 +119,12 @@ try {
         }
     }
     if ($hasOldManifest) { Move-Item -LiteralPath $oldManifest -Destination $oldDisabled }
-    Write-Output "Installed BIM TD for Revit $Year. Backup: $backup"
+    Write-Output "Installed bimTD for Revit $Year. Backup: $backup"
     if (Get-Process -Name Revit -ErrorAction SilentlyContinue) { Write-Warning 'Revit dang chay: luu cong viec va khoi dong lai de nap add-in moi. Khong tu dong dong Revit.' }
     if ($ConfigureCodex) {
-        Write-Output 'Start Revit, open BIM TD, click Connect MCP, then reload the Codex connection.'
+        Write-Output 'Start Revit, open bimTD > MCP and click Connect, then reload the Codex connection.'
     } else {
-        Write-Output 'Start Revit and use local BIM TD tools. No MCP connection or Codex setup is required.'
+        Write-Output 'Start Revit and use local bimTD tools. No MCP connection or Codex setup is required.'
     }
 } catch {
     if ($hadManifest) { Copy-Item -LiteralPath (Join-Path $backup 'BIMTD.Revit.addin') -Destination $manifest -Force }

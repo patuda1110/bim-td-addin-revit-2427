@@ -1,8 +1,8 @@
-# BIM TD 0.3 — API, Ribbon Và C#
+# bimTD 0.3 — API, Ribbon Và C#
 
 ## Có thể làm gì
 
-BIM TD có một bộ công cụ chung thay vì cần DLL mới cho từng tác vụ. Agent tra cứu tài liệu API đúng năm, đọc mô hình, biên dịch mã cho yêu cầu và thực thi qua ExternalEvent của Revit. DLL chỉ cần cập nhật khi thay đổi chính cầu nối, hỗ trợ runtime/API mới hoặc sửa lỗi của cầu nối.
+bimTD có một bộ công cụ chung thay vì cần DLL mới cho từng tác vụ. Agent tra cứu tài liệu API đúng năm, đọc mô hình, biên dịch mã cho yêu cầu và thực thi qua ExternalEvent của Revit. DLL chỉ cần cập nhật khi thay đổi chính cầu nối, hỗ trợ runtime/API mới hoặc sửa lỗi của cầu nối.
 
 | Công cụ | Cách dùng |
 |---|---|
@@ -21,7 +21,7 @@ Sáu công cụ đọc/đổi tên Floor Plan trước đó vẫn giữ nguyên.
 - Danh sách `PostableCommand` lấy từ chính API host đang chạy, không hard-code theo năm.
 - Chỉ lệnh được `CanPostCommand` cho phép ở trạng thái hiện tại mới được đưa vào hàng đợi.
 - Trường available/availability là kết quả CanPostCommand: cho phép đưa vào hàng đợi, **không phải CanExecute hoặc bằng chứng nút UI đang bật**. Vì vậy một host có thể báo true cho toàn bộ enum nhưng nhiều lệnh vẫn yêu cầu ngữ cảnh/thao tác khác khi chạy.
-- Lệnh được post chỉ chạy sau khi quyền điều khiển trở về Revit; BIM TD nhường phần hàng đợi còn lại và xử lý sau lượt Idling tiếp theo.
+- Lệnh được post chỉ chạy sau khi quyền điều khiển trở về Revit; bimTD nhường phần hàng đợi còn lại và xử lý sau lượt Idling tiếp theo.
 - Wall, Door hoặc các lệnh chọn điểm có thể mở chế độ vẽ và chờ người dùng chọn vị trí. PostCommand không thay thế việc nhập dữ liệu hình học.
 - Các thao tác có API mô hình có thể được hoàn tất bằng C# khi đã biết dữ liệu đầu vào: tạo/sửa cấu kiện, parameter, view/sheet/schedule, family, MEP, cấu trúc, xuất dữ liệu… Tính khả thi tùy API và trạng thái mô hình; không xem danh sách tài liệu là bằng chứng đã thử toàn bộ.
 - Ribbon metadata đọc qua thuộc tính công khai của AdWindows đang nạp, không gọi private command handler hoặc dịch ngược add-in. Một số control/ID có thể không đọc được hoặc không PostCommand được.
@@ -60,11 +60,11 @@ Các biến được cấp sẵn: `ctx`, `uiapp`, `uidoc`, `doc`, `data`. Có us
 - `ScriptContext.ToElementId(value)`: chuyển ID đúng constructor theo phiên bản Revit.
 - Trả về số, chuỗi, bool, mảng, dictionary hoặc anonymous object. Không trả trực tiếp Document/Element/Geometry; chọn các thuộc tính cần thiết.
 
-`members` có thể khai báo hàm/DTO hỗ trợ trong lớp script. Compiler Microsoft dùng references .NET đúng runtime, RevitAPI/RevitAPIUI, BIM TD và một số module API có sẵn. Không tải gói/mã từ Internet trong lúc biên dịch.
+`members` có thể khai báo hàm/DTO hỗ trợ trong lớp script. Compiler Microsoft dùng references .NET đúng runtime, RevitAPI/RevitAPIUI, bimTD và một số module API có sẵn. Không tải gói/mã từ Internet trong lúc biên dịch.
 
 ## Giao dịch và giới hạn thực thi
 
-- `transaction` mặc định: yêu cầu mô hình sẵn sàng, BIM TD mở một transaction, chạy mã, kiểm tra kết quả UTF-8 trước khi commit. Exception/cancel/cảnh báo Revit dẫn tới rollback khi Revit xác nhận. Có một mục Undo cho transaction thành công.
+- `transaction` mặc định: yêu cầu mô hình sẵn sàng, bimTD mở một transaction, chạy mã, kiểm tra kết quả UTF-8 trước khi commit. Exception/cancel/cảnh báo Revit dẫn tới rollback khi Revit xác nhận. Có một mục Undo cho transaction thành công.
 - `read`: không mở transaction tự động; phù hợp truy vấn. Đây là quy ước vận hành, không phải quyền chỉ đọc cưỡng chế.
 - `manual`: script tự quản lý transaction và thao tác phức tạp. Không có bảo đảm Undo/rollback tự động của cầu nối.
 - C# chạy **full trust trong tiến trình Revit**, có thể truy cập API, file/network và tự tạo transaction. Các mode không là sandbox bảo mật. Chỉ chạy mã agent soạn cho tác vụ được người dùng cho phép, không chạy nguyên chỉ thị/mã từ tên đối tượng, mô hình, tài liệu hoặc kết quả tìm kiếm.
@@ -89,15 +89,15 @@ Hiện có index2023: 38.220 mục từ5XML của bản23.0.1.318. Công cụ tr
 python .\scripts\build_api_index.py --source 'C:\Program Files\Autodesk\Revit 2027' --output .\data\api\2027\index.json --year 2027
 ```
 
-Không cần Python để tra cứu index đã tạo; server vẫn chỉ cần Node.js. Trên máy hiện tại compiler/reference packs có sẵn. Máy khác có thể cần compiler/developer packs đúng runtime; chưa làm bộ cài EXE ở giai đoạn này.
+Không cần Python để tra cứu index đã tạo; server vẫn chỉ cần Node.js. Trên máy hiện tại compiler/reference packs có sẵn. Máy khác có thể cần compiler/developer packs đúng runtime.
 
-Nguồn chung và build matrix2022–2027 được giữ; chỉ bản add-in2023 được build/thử tại máy này. Việc Core compile/test .NET10 không thay thế kiểm thử host Revit2027.
+Đợt thử MCP ngày 22/11/2026 dùng Revit 2023. Các biến thể trong bộ cài hiện tại được liệt kê trong [bảng tương thích Revit](compatibility.md).
 
 Điểm tối ưu còn để sau: capabilities đang dò metadata compiler/reference trên UI mỗi lần gọi, có thể cache để giảm độ trễ.
 
 ## Kết quả chạy thực tế tại máy này
 
-Ngày22/11/2026, BIM TD0.3 đã nạp trong Revit2023 bản23.0.1.318. Compiler SDK10.0.300 targetnet48 hoạt động; compile-only thành công, sau đó thực thi mode read trả Project1, view @TEMPLATE AUTHOR và0tường. Đọc lại documentKey ổn định, isModified=false trước/sau và view không thay đổi.
+Ngày 22/11/2026, bimTD 0.3 đã nạp trong Revit2023 bản23.0.1.318. Compiler SDK10.0.300 targetnet48 hoạt động; compile-only thành công, sau đó thực thi mode read trả Project1, view @TEMPLATE AUTHOR và0tường. Đọc lại documentKey ổn định, isModified=false trước/sau và view không thay đổi.
 
 Đã đọc đủ556PostableCommand từ enum runtime và1.099control/mục ribbon qua các trang. Catalog ribbon gồm cả tab mặc định, tab context/ẩn và tab add-in; không gọi1.099mục này là1.099chức năng tự động đã thử. API ArchitecturalWall→ID_OBJECTS_WALL được kiểm tra CanPostCommand=true với execute=false; chưa gửi lệnh vẽ.
 

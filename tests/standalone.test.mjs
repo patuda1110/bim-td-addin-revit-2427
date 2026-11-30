@@ -23,7 +23,7 @@ async function sandbox(t) {
 test('install and uninstall work without Node or Codex on PATH', async t => {
   const {dir, env} = await sandbox(t);
   const output = await run(path.join(root, 'scripts/Install.ps1'), ['-Year', '2023'], env);
-  assert.match(output.stdout, /Installed BIM TD/);
+  assert.match(output.stdout, /Installed bimTD/);
   assert.match(output.stdout, /No MCP connection or Codex setup is required/);
   const manifest = path.join(env.APPDATA, 'Autodesk/Revit/Addins/2023/BIMTD.Revit.addin');
   assert.match(await readFile(manifest, 'utf8'), /BimTd.Loader.dll/);
@@ -34,7 +34,7 @@ test('install and uninstall work without Node or Codex on PATH', async t => {
 
 test('standalone export is clean, installable without Node, and refuses overwrite', async t => {
   const {dir, env} = await sandbox(t);
-  const destination = path.join(dir, 'BIM TD');
+  const destination = path.join(dir, 'bimTD');
   const exporter = path.join(root, 'scripts/Export-Package.ps1');
   await run(exporter, ['-Year', '2023', '-Destination', destination]);
   assert.deepEqual((await readdir(destination)).sort(), ['BIMTD.package.json', 'INSTALL.txt', 'bin', 'scripts']);

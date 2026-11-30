@@ -28,7 +28,7 @@ namespace BimTd.Revit
         {
             var items = buttons.ToDictionary(b => b.Name);
             if (!items.TryGetValue("BimTd.Toggle", out connect) || !items.TryGetValue("BimTd.Status", out status) || !items.TryGetValue("BimTd.Reload", out reload))
-                throw new InvalidOperationException("The BIM TD ribbon buttons are missing. Install the BIM TD loader before loading this engine.");
+                throw new InvalidOperationException("The bimTD ribbon buttons are missing. Install the bimTD loader before loading this engine.");
             LegacyReload = reload.Text == "Reload";
             Capture(connect); Capture(status); Capture(reload);
             if (items.TryGetValue("BimTd.Information", out information)) Capture(information);
@@ -39,17 +39,17 @@ namespace BimTd.Revit
             Bind(status, enginePath, informationClass ?? statusClass, availabilityClass);
             connect.Image = Icon(0); status.Image = Icon(3); reload.Image = Icon(2);
             connect.LongDescription = "Disconnected by default. Enables model access, ribbon commands, and full-trust C# execution through MCP. Scripts compile without running by default. Run scripts only for tasks you authorize. Script execution is not sandboxed.";
-            status.Text = "Information"; status.ToolTip = "View BIM TD information.";
-            status.LongDescription = "View the BIM TD version and author information.";
+            status.Text = "Information"; status.ToolTip = "View bimTD information.";
+            status.LongDescription = "View the bimTD version and author information.";
             if (LegacyReload)
             {
-                reload.ToolTip = "Load updated BIM TD tools, icons and tooltips without closing Revit.";
+                reload.ToolTip = "Load updated bimTD tools, icons and tooltips without closing Revit.";
                 reload.LongDescription = "Loads the latest installed engine and preserves the connection state. Pending MCP requests are cancelled.";
             }
             else
             {
                 reload.Text = "Update";
-                reload.ToolTip = "Check online and load the latest BIM TD version.";
+                reload.ToolTip = "Check online and load the latest bimTD version.";
                 reload.LongDescription = "Checks the official release and automatically loads a verified update without closing Revit. Updating preserves the connection state and cancels pending MCP requests.";
             }
             if (information != null)
@@ -74,7 +74,7 @@ namespace BimTd.Revit
         public void UpdateConnection(bool connected)
         {
             connect.Text = connected ? "Disconnect" : "Connect";
-            connect.ToolTip = connected ? "BIM TD is connected. Click to stop accepting MCP requests." : "BIM TD is disconnected. Click to enable MCP connections.";
+            connect.ToolTip = connected ? "bimTD is connected. Click to stop accepting MCP requests." : "bimTD is disconnected. Click to enable MCP connections.";
         }
         static void Bind(IRibbonButton button, string assembly, string command, string availability)
         { button.AssemblyName = assembly; button.ClassName = command; button.AvailabilityClassName = availability; }
@@ -105,7 +105,7 @@ namespace BimTd.Revit
                     catch(Exception) { }
                 }
             }
-            if(errors.Count>0)throw new AggregateException("Unable to restore the BIM TD ribbon. Restart Revit before reconnecting.",errors);
+            if(errors.Count>0)throw new AggregateException("Unable to restore the bimTD ribbon. Restart Revit before reconnecting.",errors);
             restore.Clear();
         }
         internal static ImageSource Icon(int kind, int size = 16)

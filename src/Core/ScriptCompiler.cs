@@ -36,11 +36,11 @@ namespace BimTd.Core
                     result.sourceHash = Hash(Encoding.UTF8.GetBytes(identity));
                     ProtectDirectory(configuration.CacheRoot);
                     string folder = Path.Combine(configuration.CacheRoot, result.sourceHash);
-                    if (!Directory.Exists(folder) && Directory.GetDirectories(configuration.CacheRoot).Count(p => IsHashName(Path.GetFileName(p))) >= 256) throw new InvalidOperationException("Cache có 256 bản biên dịch thành công. Dọn cache riêng BIM TD khi Revit đã đóng trước khi thêm mã mới.");
+                    if (!Directory.Exists(folder) && Directory.GetDirectories(configuration.CacheRoot).Count(p => IsHashName(Path.GetFileName(p))) >= 256) throw new InvalidOperationException("Cache có 256 bản biên dịch thành công. Dọn cache riêng bimTD khi Revit đã đóng trước khi thêm mã mới.");
                     string dll = Path.Combine(folder, "BimTd.Dynamic.dll"), hashFile = Path.Combine(folder, "assembly.sha256");
                     if (File.Exists(dll) && File.Exists(hashFile) && Hash(File.ReadAllBytes(dll)) == File.ReadAllText(hashFile).Trim())
                     { result.success = true; result.cacheHit = true; result.AssemblyPath = dll; result.AssemblySha256 = File.ReadAllText(hashFile).Trim(); return result; }
-                    if (Directory.Exists(folder)) throw new InvalidOperationException("Artifact cache không toàn vẹn. Dọn thư mục hash riêng BIM TD khi không có script đang dùng; không tự nạp file hỏng.");
+                    if (Directory.Exists(folder)) throw new InvalidOperationException("Artifact cache không toàn vẹn. Dọn thư mục hash riêng bimTD khi không có script đang dùng; không tự nạp file hỏng.");
                     staging = Path.Combine(configuration.CacheRoot, ".pending-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(staging);
                     string compiledDll = Path.Combine(staging, "BimTd.Dynamic.dll");
                     string codeFile = Path.Combine(staging, "Script.cs"), rsp = Path.Combine(staging, "compile.rsp");

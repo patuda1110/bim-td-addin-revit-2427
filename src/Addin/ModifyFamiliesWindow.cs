@@ -17,7 +17,7 @@ namespace BimTd.Revit
     internal sealed class ModifyFamiliesWindow : RevitToolWindow
     {
         internal const string ButtonName = "Modify Families";
-        const string Caption = "BIM TD - " + ButtonName;
+        const string Caption = "bimTD - " + ButtonName;
         readonly DataGrid table = Table(false);
         readonly DataGrid preview = Table(true);
         readonly TextBox keyword = Input(246, "Search families");

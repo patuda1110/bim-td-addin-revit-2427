@@ -63,7 +63,7 @@ namespace BimTd.Revit
             try { WireBudget.EnsureFits(request.id, data); } catch (ArgumentException ex) { return BridgeResponse.Failure(request.id,"SIZE",ex.Message); }
             if (dryRun || changes.Length == 0)
             { data.message = dryRun ? "Đã kiểm tra; chưa đổi tên (dry run)." : "Tên đã đúng; không cần đổi."; return BridgeResponse.Success(request.id, data); }
-            using (var transaction = new Transaction(doc, "BIM TD - Rename Floor Plans"))
+            using (var transaction = new Transaction(doc, "bimTD - Rename Floor Plans"))
             {
                 try
                 {

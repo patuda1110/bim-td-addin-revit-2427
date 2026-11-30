@@ -1,8 +1,8 @@
-# Công cụ trên tab BIM TD
+# Công cụ trên tab bimTD
 
-![Các nhóm Sheet, Annotation, Family, Selection, Detection và các nút MCP trên ribbon BIM TD](ribbon.png)
+![Các nhóm Sheet, Annotation, Family, Selection, Detection và các nút MCP trên ribbon bimTD](ribbon.png)
 
-Chọn tên công cụ để xem ảnh ở kích thước gốc. Ribbon, trạng thái MCP, Annotation Overlaps, Create Families, Elements và Model Clash được chụp trong Revit. Những ảnh còn lại dùng chính giao diện của add-in trong môi trường kiểm thử với dữ liệu hoặc phiên bản minh họa.
+Chọn tên công cụ để xem ảnh ở kích thước gốc. Ảnh phía trên cho thấy các nhóm nút trên ribbon. Ảnh này và thanh trạng thái MCP được chụp trong Revit. Các cửa sổ công cụ được chụp từ giao diện WPF của bimTD với dữ liệu và số phiên bản minh họa.
 
 | Nhóm | Công cụ | Cách dùng |
 | --- | --- | --- |
@@ -20,6 +20,6 @@ Chọn tên công cụ để xem ảnh ở kích thước gốc. Ribbon, trạng
 | Help | [Quick Search](quick-search.png) | Nhập câu hỏi bằng tiếng Việt hoặc tiếng Anh để tìm đúng nút trên ribbon và đọc hướng dẫn sử dụng. |
 | MCP | [Connect / Disconnect](mcp-connection.png) | Bật hoặc ngắt kết nối giữa Revit và ứng dụng MCP đã cấu hình. Trạng thái kết nối xuất hiện trên thanh Options Bar. |
 | MCP | [Update](update.png) | Kiểm tra bản phát hành cho phiên bản Revit đang dùng. Bấm để kiểm tra và nạp bản tương thích. Hộp thoại cho biết tiến trình và kết quả. |
-| MCP | [Information](information.png) | Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở BIM TD → MCP → Update. |
+| MCP | [Information](information.png) | Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update. |
 
 [Thông báo của Update khi đã nạp xong](update-success.png).

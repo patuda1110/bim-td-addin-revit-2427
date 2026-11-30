@@ -1,7 +1,7 @@
-﻿KẾT NỐI BIM TD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
+﻿KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
 
 Mở Revit bằng cùng tài khoản Windows đang dùng Claude hoặc Codex. Trong
-Revit, mở dự án rồi bấm Connect ở nhóm MCP trên tab BIM TD.
+Revit, mở dự án rồi bấm Connect ở nhóm MCP trên tab bimTD.
 
 Dùng chính thư mục chứa file hướng dẫn này để lấy hai đường dẫn:
   Chương trình: <thư mục này>\node\node.exe
@@ -20,19 +20,19 @@ CLAUDE DESKTOP
 
 Mở phần thiết lập máy này của Claude Desktop để mở file
 claude_desktop_config.json. Thêm mục bim-td-revit vào "mcpServers", giữ
-các server đã có. Ví dụ nếu hai file nằm trong D:\BIM TD\Revit 2026\ABC:
+các server đã có. Ví dụ nếu hai file nằm trong D:\bimTD\Revit 2026\ABC:
 
 {
   "mcpServers": {
     "bim-td-revit": {
-      "command": "D:/BIM TD/Revit 2026/ABC/node/node.exe",
-      "args": ["D:/BIM TD/Revit 2026/ABC/server/main.mjs"]
+      "command": "D:/bimTD/Revit 2026/ABC/node/node.exe",
+      "args": ["D:/bimTD/Revit 2026/ABC/server/main.mjs"]
     }
   }
 }
 
 Đổi hai đường dẫn ví dụ sang đường dẫn thật. Đóng hẳn rồi mở lại Claude
-Desktop. Mở Connectors để xem BIM TD và các công cụ.
+Desktop. Mở Connectors để xem bimTD và các công cụ.
 
 KIỂM TRA
 

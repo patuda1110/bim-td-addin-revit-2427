@@ -7,8 +7,8 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Color = System.Windows.Media.Color;
 
-[assembly: AssemblyTitle("BIM TD Loader")]
-[assembly: AssemblyCompany("BIM TD")]
+[assembly: AssemblyTitle("bimTD Loader")]
+[assembly: AssemblyCompany("bimTD")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
 namespace BimTd.Loader
@@ -17,6 +17,7 @@ namespace BimTd.Loader
 
     public sealed class App : IExternalApplication
     {
+        internal const string RibbonTabName = "bimTD";
         internal const string UpdateButtonName = "Update";
         internal static App Current;
         UIControlledApplication application;
@@ -40,8 +41,8 @@ namespace BimTd.Loader
                 runtime = Environment.Version.Major >= 10 ? "net10.0-windows" : "net8.0-windows";
 #endif
                 buildDirectory = Path.Combine(root, "bin", year.ToString(), runtime);
-                try { app.CreateRibbonTab("BIM TD"); } catch (Autodesk.Revit.Exceptions.ArgumentException) { }
-                var panel = app.CreateRibbonPanel("BIM TD", "MCP");
+                try { app.CreateRibbonTab(RibbonTabName); } catch (Autodesk.Revit.Exceptions.ArgumentException) { }
+                var panel = app.CreateRibbonPanel(RibbonTabName, "MCP");
                 string dll = Assembly.GetExecutingAssembly().Location;
                 var connect = Button("Toggle", "Connect MCP", dll, typeof(ToggleCommand));
                 var status = Button("Status", "Status", dll, typeof(StatusCommand));
@@ -50,19 +51,19 @@ namespace BimTd.Loader
                 toggle = (PushButton)buttons[0]; toggle.Image = Icon(0);
                 toggle.LongDescription = "Disconnected by default. Enables model access, ribbon commands, and full-trust C# execution through MCP. Scripts compile without running by default. Run scripts only for tasks you authorize. Script execution is not sandboxed.";
                 ((PushButton)buttons[1]).Image = Icon(1);
-                buttons[1].ToolTip = "View the BIM TD connection status and version.";
+                buttons[1].ToolTip = "View the bimTD connection status and version.";
                 ((PushButton)buttons[2]).Image = Icon(2);
-                buttons[2].ToolTip = "Check online and load the latest BIM TD version.";
+                buttons[2].ToolTip = "Check online and load the latest bimTD version.";
                 buttons[2].LongDescription = "Checks the official release and automatically loads a verified update without closing Revit. Updating preserves the connection state and cancels pending MCP requests.";
                 try { LoadLatest(); }
-                catch (Exception ex) { ButtonDialog.Show(UpdateButtonName, "Unable to start the BIM TD engine. Install a valid build, then click " + UpdateButtonName + ".\n\n" + ex.Message); }
+                catch (Exception ex) { ButtonDialog.Show(UpdateButtonName, "Unable to start the bimTD engine. Install a valid build, then click " + UpdateButtonName + ".\n\n" + ex.Message); }
                 UpdateButton(); return Result.Succeeded;
             }
             catch (Exception ex)
             {
                 try { if (slot.Current != null) slot.Current.Stop(); }
                 finally { assemblies.Dispose(); Current = null; }
-                ButtonDialog.Show(UpdateButtonName, "Unable to initialize the BIM TD loader.\n\n" + ex.Message);
+                ButtonDialog.Show(UpdateButtonName, "Unable to initialize the bimTD loader.\n\n" + ex.Message);
                 return Result.Failed;
             }
         }
@@ -118,7 +119,7 @@ namespace BimTd.Loader
         {
             if (toggle == null) return;
             toggle.ItemText = Connected ? "Disconnect MCP" : "Connect MCP";
-            toggle.ToolTip = Connected ? "BIM TD is connected. Click to stop accepting MCP requests." : "BIM TD is disconnected. Click to enable MCP connections.";
+            toggle.ToolTip = Connected ? "bimTD is connected. Click to stop accepting MCP requests." : "bimTD is disconnected. Click to enable MCP connections.";
         }
         static PushButtonData Button(string name, string text, string dll, Type command)
         {
@@ -143,7 +144,7 @@ namespace BimTd.Loader
     internal sealed class EngineHandle : IRuntime
     {
         readonly object instance;
-        readonly MethodInfo start, stop, toggle, checkForUpdates, prepareUpdate;
+        readonly MethodInfo start, startOnTab, stop, toggle, checkForUpdates, prepareUpdate;
         readonly PropertyInfo running;
         readonly UIControlledApplication app;
         readonly string root;
@@ -152,13 +153,18 @@ namespace BimTd.Loader
             this.app=app;this.root=root;
             var type=assembly.GetType("BimTd.Revit.Engine",true);
             start=type.GetMethod("Start",new[]{typeof(UIControlledApplication),typeof(string)});stop=type.GetMethod("Stop",Type.EmptyTypes);toggle=type.GetMethod("Toggle",Type.EmptyTypes);running=type.GetProperty("IsRunning");
+            startOnTab = type.GetMethod("StartOnTab", new[] { typeof(UIControlledApplication), typeof(string), typeof(string) });
             checkForUpdates = type.GetMethod("CheckForUpdates", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string), typeof(IntPtr) }, null);
             prepareUpdate = type.GetMethod("PrepareUpdate", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string), typeof(IntPtr) }, null);
             if(start==null||stop==null||toggle==null||running==null)throw new InvalidDataException("The engine reload interface is incomplete.");
             instance=Activator.CreateInstance(type);
         }
         public bool IsRunning { get { return (bool)running.GetValue(instance,null); } }
-        public void Start() { Invoke(start,new object[]{app,root}); }
+        public void Start()
+        {
+            if (startOnTab != null) Invoke(startOnTab, new object[] { app, root, App.RibbonTabName });
+            else Invoke(start, new object[] { app, root });
+        }
         public void Stop() { Invoke(stop,null); }
         public void Connect() { if(!IsRunning)Toggle(); }
         internal void Toggle() { Invoke(toggle,null); }
@@ -177,7 +183,7 @@ namespace BimTd.Loader
         object Invoke(MethodInfo method,object[] args)
         {
             try { return method.Invoke(instance,args); }
-            catch(TargetInvocationException ex) { throw new InvalidOperationException("BIM TD engine operation failed.",ex.InnerException ?? ex); }
+            catch(TargetInvocationException ex) { throw new InvalidOperationException("bimTD engine operation failed.",ex.InnerException ?? ex); }
         }
     }
     public sealed class AlwaysAvailable : IExternalCommandAvailability
@@ -192,7 +198,7 @@ namespace BimTd.Loader
     public sealed class StatusCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData data,ref string message,ElementSet elements)
-        {var app=App.Current;ButtonDialog.Show("Status","Status: "+(app.Connected?"Connected":"Disconnected")+"\nVersion: "+(app.EngineVersion??"Not loaded")+"\nRevit: "+data.Application.Application.VersionNumber+"\n\nClick Connect MCP on the BIM TD tab, then use your configured MCP client.");return Result.Succeeded;}
+        {var app=App.Current;ButtonDialog.Show("Status","Status: "+(app.Connected?"Connected":"Disconnected")+"\nVersion: "+(app.EngineVersion??"Not loaded")+"\nRevit: "+data.Application.Application.VersionNumber+"\n\nClick Connect MCP on the bimTD tab, then use your configured MCP client.");return Result.Succeeded;}
     }
     [Transaction(TransactionMode.ReadOnly)]
     public sealed class ReloadCommand : IExternalCommand
@@ -207,9 +213,9 @@ namespace BimTd.Loader
                 if (result == UpdateResult.LoadedLatest)
                     ButtonDialog.ShowUpdated(owner, app.EngineVersion, app.Connected);
                 else if (result == UpdateResult.LoadedInstalled)
-                    ButtonDialog.Show(App.UpdateButtonName, "The installed BIM TD engine is now running.");
+                    ButtonDialog.Show(App.UpdateButtonName, "The installed bimTD engine is now running.");
                 else if (result == UpdateResult.Unchanged)
-                    ButtonDialog.Show(App.UpdateButtonName, "The latest installed BIM TD engine is already running.");
+                    ButtonDialog.Show(App.UpdateButtonName, "The latest installed bimTD engine is already running.");
                 return Result.Succeeded;
             }
             catch (Exception ex)

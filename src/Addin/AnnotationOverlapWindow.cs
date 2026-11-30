@@ -50,7 +50,7 @@ namespace BimTd.Revit
         {
             navigate = go;
             annotationChoices = annotationTypes.Select(type => new SheetViewSearchChoice<AnnotationOverlapType>(type, type.Name)).ToArray();
-            Title = "BIM TD - Annotation Overlaps";
+            Title = "bimTD - Annotation Overlaps";
             Width = 1110;
             Height = 550;
             MinWidth = 660;

@@ -83,7 +83,7 @@ namespace BimTd.Revit
             var firstCategory = generic ?? categories.FirstOrDefault();
             defaultCategory = firstCategory == null ? null : firstCategory.Name;
 
-            Title = "BIM TD - Create Families";
+            Title = "bimTD - Create Families";
             Width = 1400;
             Height = 555;
             MinWidth = 850;

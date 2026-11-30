@@ -17,8 +17,8 @@ namespace BimTd.Revit
 
         internal SelectionRibbon(UIControlledApplication app)
         {
-            panel = app.GetRibbonPanels("BIM TD").FirstOrDefault(p => p.Name == "Selection")
-                ?? app.CreateRibbonPanel("BIM TD", "Selection");
+            panel = app.GetRibbonPanels(Engine.RibbonTabName).FirstOrDefault(p => p.Name == "Selection")
+                ?? app.CreateRibbonPanel(Engine.RibbonTabName, "Selection");
             priorPanelVisible = panel.Visible;
             var item = panel.GetItems().FirstOrDefault(b => b.Name == "BimTd.SelectElements");
             if (item != null && !(item is PushButton)) throw new InvalidOperationException("The Select Elements ribbon item must be a push button.");

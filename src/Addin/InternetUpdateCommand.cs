@@ -27,7 +27,7 @@ namespace BimTd.Revit
                 AddButton("BimTd.CheckForUpdates", "Update", typeof(InternetUpdateCommand),
                     typeof(EngineCommandAvailability), Icon(16), Icon(32),
                     "Check for an engine update for this version of Revit.",
-                    "Checks the official BIM TD release. When an update is ready, close the dialog and click Reload.");
+                    "Checks the official bimTD release. When an update is ready, close the dialog and click Reload.");
                 ShowPanel();
             }
             catch { Dispose(); throw; }
@@ -84,7 +84,7 @@ namespace BimTd.Revit
                 || !Regex.IsMatch(hash.Name, @"\A[A-Fa-f0-9]{64}\z")
                 || !Regex.IsMatch(engine.Name, @"\ABimTd\.Revit\.R[a-f0-9]{32}\.dll\z")
                 || !File.Exists(Path.Combine(runtime.FullName, "build-info.json")))
-                throw new InvalidDataException("The running engine is outside the installed BIM TD build for this version of Revit.");
+                throw new InvalidDataException("The running engine is outside the installed bimTD build for this version of Revit.");
             return runtime.FullName;
         }
     }
@@ -110,7 +110,7 @@ namespace BimTd.Revit
         {
             this.updater = updater;
             this.applyInDialog = applyInDialog;
-            Title = "BIM TD - " + InternetUpdateCommand.ButtonName;
+            Title = "bimTD - " + InternetUpdateCommand.ButtonName;
             Width = 450;
             MinWidth = 320;
             SizeToContent = SizeToContent.Height;
@@ -119,7 +119,7 @@ namespace BimTd.Revit
             Background = SystemColors.WindowBrush;
 
             var body = new StackPanel { Margin = new Thickness(16) };
-            status.Text = "Checking for the latest BIM TD version...";
+            status.Text = "Checking for the latest bimTD version...";
             body.Children.Add(status);
             body.Children.Add(progress);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
@@ -141,7 +141,7 @@ namespace BimTd.Revit
             checking = request;
             retry.Visibility = Visibility.Collapsed;
             progress.Visibility = Visibility.Visible;
-            status.Text = "Checking for the latest BIM TD version...";
+            status.Text = "Checking for the latest bimTD version...";
             try
             {
                 var result = await Task.Run(() => updater.Check(request.Token));
@@ -165,7 +165,7 @@ namespace BimTd.Revit
             catch (Exception ex)
             {
                 if (request.IsCancellationRequested) return;
-                status.Text = "Could not verify the latest BIM TD version. " + ex.Message;
+                status.Text = "Could not verify the latest bimTD version. " + ex.Message;
                 retry.Visibility = Visibility.Visible;
             }
             finally

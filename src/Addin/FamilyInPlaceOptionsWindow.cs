@@ -37,7 +37,7 @@ namespace BimTd.Revit
         internal FamilyInPlaceOptionsWindow(IList<FamilyInPlaceOptions> options,
             IList<FamilyBatchCategory> categories, ISet<string> existingNames)
         {
-            Title = "BIM TD - Convert In-Place";
+            Title = "bimTD - Convert In-Place";
             Width = 800;
             Height = Math.Min(530, 286 + (options.Count - 1) * 38);
             MinWidth = 650;

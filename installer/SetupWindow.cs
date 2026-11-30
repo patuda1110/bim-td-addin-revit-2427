@@ -13,7 +13,7 @@ internal sealed class SetupWindow : Form
 
     internal SetupWindow(BtdSetup[] installed)
     {
-        Text = "BIM TD - Setup";
+        Text = "bimTD - Setup";
         Font = new Font("Segoe UI", 9f);
         ClientSize = new Size(592, 216);
         StartPosition = FormStartPosition.CenterScreen;
@@ -29,7 +29,7 @@ internal sealed class SetupWindow : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         for (int index = 0; index < 5; index++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var heading = new Label { Text = "Cài BIM TD", Font = new Font(Font.FontFamily, 15f, FontStyle.Bold),
+        var heading = new Label { Text = "Cài bimTD", Font = new Font(Font.FontFamily, 15f, FontStyle.Bold),
             ForeColor = Color.FromArgb(198, 90, 17), AutoSize = true, Margin = new Padding(3, 0, 3, 10) };
         layout.Controls.Add(heading, 0, 0);
         layout.SetColumnSpan(heading, 2);
@@ -42,9 +42,9 @@ internal sealed class SetupWindow : Form
         versions.AccessibleName = versionLabel.Text;
         layout.Controls.Add(versions, 0, 2);
 
-        var folderLabel = new Label { Text = "Thư mục lưu BIM TD trên máy này", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
+        var folderLabel = new Label { Text = "Thư mục lưu bimTD trên máy này", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
         layout.Controls.Add(folderLabel, 0, 3);
-        folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BIM TD", "Packages");
+        folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "bimTD", "Packages");
         folder.Dock = DockStyle.Fill;
         folder.Margin = new Padding(3, 5, 3, 0);
         folder.AccessibleName = folderLabel.Text;
@@ -66,7 +66,7 @@ internal sealed class SetupWindow : Form
 
     void ChooseFolder(object sender, EventArgs args)
     {
-        using (var picker = new FolderBrowserDialog { Description = "Chọn thư mục lưu BIM TD",
+        using (var picker = new FolderBrowserDialog { Description = "Chọn thư mục lưu bimTD",
             SelectedPath = Directory.Exists(folder.Text) ? folder.Text : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) })
             if (picker.ShowDialog(this) == DialogResult.OK) folder.Text = picker.SelectedPath;
     }
@@ -87,16 +87,16 @@ internal sealed class SetupWindow : Form
                 throw new InvalidOperationException("Phiên bản Revit đã đổi. Mở lại bộ cài để kiểm tra lại.");
             var directory = package.Install(path);
             UseWaitCursor = false;
-            MessageBox.Show(this, "Đã cài BIM TD và MCP cho Revit " + package.Year + ".\r\n" +
+            MessageBox.Show(this, "Đã cài bimTD và MCP cho Revit " + package.Year + ".\r\n" +
                 "Thư mục: " + directory + "\r\n\r\n" +
-                "Mở lại Revit và chọn tab BIM TD. Xem KET-NOI-MCP.txt trong thư mục cài để kết nối Claude hoặc Codex.",
+                "Mở lại Revit và chọn tab bimTD. Xem KET-NOI-MCP.txt trong thư mục cài để kết nối Claude hoặc Codex.",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }
         catch (Exception error)
         {
             UseWaitCursor = false;
-            MessageBox.Show(this, "Chưa cài được BIM TD.\r\n\r\n" + error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, "Chưa cài được bimTD.\r\n\r\n" + error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }

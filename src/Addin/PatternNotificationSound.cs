@@ -13,7 +13,7 @@ namespace BimTd.Revit
         internal static bool TryPlay()
         {
             try { return PlaySound(Tone, IntPtr.Zero, 0x0004 | 0x0002 | 0x0010); }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("BIM TD notification sound: " + ex.Message); return false; }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("bimTD notification sound: " + ex.Message); return false; }
         }
 
         static byte[] CreateTone()

@@ -134,7 +134,7 @@ namespace BimTd.Revit
             }
         }
 
-        public string GetName() { return "BIM TD - Empty Tags"; }
+        public string GetName() { return "bimTD - Empty Tags"; }
 
         void TrackSelection(EmptyTagFinding finding)
         {
@@ -142,7 +142,7 @@ namespace BimTd.Revit
             trackedFinding = IsAtFinding(finding, window.ActiveViewId) ? finding : null;
             if (pending != null || (trackedFinding == null && (finding != null || !selection.HasSelection))) return;
             try { if (TryRaise()) return; }
-            catch (Exception error) { System.Diagnostics.Debug.WriteLine("BIM TD Empty Tags: " + error.Message); }
+            catch (Exception error) { System.Diagnostics.Debug.WriteLine("bimTD Empty Tags: " + error.Message); }
             trackedFinding = null;
         }
 

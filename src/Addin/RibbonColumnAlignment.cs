@@ -13,6 +13,9 @@ namespace BimTd.Revit
     // Public AdWindows presentation properties are optional and discovered per host version.
     internal sealed class RibbonColumnAlignment : IDisposable
     {
+        readonly string tabName;
+        internal RibbonColumnAlignment(string tabName = "bimTD") { this.tabName = tabName; }
+
         const double PanelGap = 8;
         readonly List<Action> restore = new List<Action>();
         readonly List<object> targets = new List<object>();
@@ -28,7 +31,7 @@ namespace BimTd.Revit
         {
             if (!orderPending || root == null) return;
             orderPending = false;
-            foreach (var tab in Items(Read(root, "Tabs")).Where(t => Equals(Read(t, "Title"), "BIM TD")))
+            foreach (var tab in Items(Read(root, "Tabs")).Where(t => Equals(Read(t, "Title"), tabName)))
             foreach (var panel in Items(Read(tab, "Panels")))
             {
                 var source = Read(panel, "Source");
@@ -57,7 +60,7 @@ namespace BimTd.Revit
         }
         internal void Apply(object ribbon)
         {
-            foreach(var tab in Items(Read(ribbon,"Tabs")).Where(t=>Equals(Read(t,"Title"),"BIM TD")))
+            foreach(var tab in Items(Read(ribbon,"Tabs")).Where(t=>Equals(Read(t,"Title"),tabName)))
             {
             OrderToolPanels(tab);
             TrackPanelSpacing(tab);
@@ -201,13 +204,13 @@ namespace BimTd.Revit
         {
             if((DateTime.UtcNow-lastAttempt).TotalMilliseconds<250)return;
             try { AlignRealizedControls(); }
-            catch(Exception ex) { root.LayoutUpdated-=OnLayout;System.Diagnostics.Debug.WriteLine("BIM TD icon alignment could not be applied: "+ex.Message); }
+            catch(Exception ex) { root.LayoutUpdated-=OnLayout;System.Diagnostics.Debug.WriteLine("bimTD icon alignment could not be applied: "+ex.Message); }
         }
         void AlignRealizedControls()
         {
             lastAttempt=DateTime.UtcNow;
             var activeTab=Read(root,"ActiveTab");
-            if(activeTab!=null&&!Equals(Read(activeTab,"Title"),"BIM TD"))return;
+            if(activeTab!=null&&!Equals(Read(activeTab,"Title"),tabName))return;
             var pending=new Stack<DependencyObject>();pending.Push(root);int budget=12000;
             while(pending.Count>0&&budget-->0)
             {
@@ -295,7 +298,7 @@ namespace BimTd.Revit
             if(root!=null)root.LayoutUpdated-=OnLayout;
             var errors=new List<Exception>();
             for(int i=restore.Count-1;i>=0;i--){try{restore[i]();}catch(Exception ex){errors.Add(ex);}}
-            if(errors.Count>0)throw new AggregateException("Unable to restore BIM TD icon alignment.",errors);
+            if(errors.Count>0)throw new AggregateException("Unable to restore bimTD icon alignment.",errors);
             restore.Clear();targets.Clear();aligned.Clear();matchedTargets.Clear();adjustedElements.Clear();
             panelMargins.Clear();matchedPanels.Clear();root=null;
         }

@@ -13,9 +13,12 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+[assembly: AssemblyProduct("bimTD")]
+[assembly: AssemblyTitle("bimTD Setup for Revit 2024–2027")]
+
 internal sealed class BtdSetup
 {
-    const string WindowTitle = "BIM TD - Setup";
+    const string WindowTitle = "bimTD - Setup";
     const string PayloadPrefix = "BimTd.Revit.";
     internal const string NodePayload = "BimTd.Node.WindowsX64";
     readonly byte[] payload;
@@ -41,7 +44,7 @@ internal sealed class BtdSetup
             runtime = (string)metadata["runtime"];
             if (!Equals(metadata["product"], "BIM TD") || !Equals(metadata["mcpIncluded"], true) || year < 2024 || year > 2027 ||
                 (runtime != "net48" && runtime != "net8.0-windows" && runtime != "net10.0-windows"))
-                throw new InvalidDataException("Invalid BIM TD package metadata.");
+                throw new InvalidDataException("Invalid bimTD package metadata.");
         }
     }
 
@@ -146,7 +149,7 @@ internal sealed class BtdSetup
         var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var path = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
         if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Invalid file path in BIM TD package.");
+            throw new InvalidDataException("Invalid file path in bimTD package.");
         return path;
     }
 

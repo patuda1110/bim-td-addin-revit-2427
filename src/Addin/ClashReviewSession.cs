@@ -680,7 +680,7 @@ namespace BimTd.Revit
             return box != null && !ClashSectionBox.SameRegion(box, saved.Box) && FindScopeView(box, view.Id) == null;
         }
 
-        public string GetName() { return "BIM TD Model Clash"; }
+        public string GetName() { return "bimTD Model Clash"; }
 
         void OnWindowClosing(object sender, CancelEventArgs args)
         {

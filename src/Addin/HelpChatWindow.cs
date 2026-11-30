@@ -15,7 +15,7 @@ namespace BimTd.Revit
     {
         const string ChooseTool = "Choose a tool to see how to use it.";
         const string ToolsInformation = "Tools Information";
-        const string NoMatchingTool = "No matching BIM TD tool found.";
+        const string NoMatchingTool = "No matching bimTD tool found.";
         const string RequesterLabel = "Requested by (optional)";
         const string OpenFeedbackFolderLabel = "Open Feedback Folder";
         const string FeedbackAccessDigest = "mvFbM25qlhmShTffMLLmojdlafz51+dz7M7eZWBlKaA=";
@@ -42,7 +42,7 @@ namespace BimTd.Revit
         {
             this.version = version;
             this.feedbackFolder = feedbackFolder ?? HelpFeedback.Folder;
-            Title = "BIM TD - " + HelpCatalog.ToolName;
+            Title = "bimTD - " + HelpCatalog.ToolName;
             Width = 670;
             Height = 630;
             MinWidth = 460;
@@ -71,7 +71,7 @@ namespace BimTd.Revit
             layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             body.Children.Add(toolBrowser);
             toolBrowser.Children.Add(new TextBlock { Text = HelpCatalog.ToolName, FontSize = 23, FontWeight = FontWeights.SemiBold });
-            toolBrowser.Children.Add(Text("Ask what a BIM TD tool does or describe a task in Vietnamese or English."));
+            toolBrowser.Children.Add(Text("Ask what a bimTD tool does or describe a task in Vietnamese or English."));
             question.Margin = new Thickness(0, 9, 0, 8);
             toolBrowser.Children.Add(question);
 
@@ -189,7 +189,7 @@ namespace BimTd.Revit
         {
             string value = question.Text.Trim();
             var found = HelpCatalog.Find(value);
-            if (found.Count > 0) ShowTools(found, found.Count == 1 ? "Matching BIM TD tool" : "Matching BIM TD tools");
+            if (found.Count > 0) ShowTools(found, found.Count == 1 ? "Matching bimTD tool" : "Matching bimTD tools");
             else if (HelpCatalog.IsToolOverview(value)) ShowTools(HelpCatalog.All, ChooseTool);
             else
             {
@@ -339,7 +339,7 @@ namespace BimTd.Revit
         Window CreatePrompt(string buttonName, StackPanel content)
         {
             return new Window {
-                Title = "BIM TD - " + buttonName, Owner = this, Width = 400,
+                Title = "bimTD - " + buttonName, Owner = this, Width = 400,
                 SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
                 FontFamily = FontFamily, FontSize = FontSize, Background = Background, Content = content

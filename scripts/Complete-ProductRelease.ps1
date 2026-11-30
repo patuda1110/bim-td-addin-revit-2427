@@ -1,8 +1,9 @@
 #requires -Version 5.1
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Local')]
 param([string]$BuildTools = (Join-Path $env:LOCALAPPDATA 'BIM TD\BuildTools'),
       [string]$Cache = (Join-Path $env:LOCALAPPDATA 'BIM TD\ReleaseBuilds'),
-      [switch]$PrepareOnly)
+      [Parameter(ParameterSetName='Local')][switch]$PrepareOnly,
+      [Parameter(ParameterSetName='Publish',Mandatory=$true)][switch]$Release)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $commit = git -C $root rev-parse --verify HEAD
@@ -11,13 +12,6 @@ $branch = git -C $root branch --show-current
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE -or $branch -cne 'main' -or $changes) { throw 'Commit the intended files and ProductVersion.cs on main first.' }
 $version = & (Join-Path $PSScriptRoot 'Get-ProductVersion.ps1') -CheckOnly
-$productCommit = git -C $root log -1 --format=%H -- src/Addin/ProductVersion.cs
-if ($LASTEXITCODE -or !$productCommit) { throw 'Cannot find the product version commit.' }
-if ($productCommit -cne $commit) {
-    if ($PrepareOnly) { Write-Output "Source-only change; version remains $version." }
-    else { & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') -SourceOnly -SourceCheckout $root }
-    return
-}
 $work = [IO.Directory]::CreateDirectory((Join-Path $Cache $commit)).FullName
 $lock = [IO.File]::Open((Join-Path $work 'release.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 $oldNuget = $env:NUGET_PACKAGES
@@ -25,8 +19,8 @@ $oldAudit = $env:NuGetAudit
 $oldPython = $env:PYTHON
 try {
     $source = Join-Path $work 'source'
-    $release = Join-Path $work 'release'
-    $installer = Join-Path $source 'installer\Cai-BTD-Revit-2024-2027.exe'
+    $releaseDir = Join-Path $work 'release'
+    $installer = Join-Path $source 'installer\bimTD-Revit-2024-2027.exe'
     $receipt = Join-Path $work 'verified-installer.sha256'
     if (!(Test-Path -LiteralPath $receipt)) {
         # Use only tracked files from the exact revision that will be published.
@@ -60,7 +54,7 @@ try {
             # The installer tests isolate Windows profile variables in their own process.
             & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File .\installer\Verify-MultiSetup.ps1
             if ($LASTEXITCODE) { throw 'Installer verification failed.' }
-            & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $release
+            & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $releaseDir
         } finally { Pop-Location }
         $hash = (Get-FileHash -LiteralPath $installer).Hash
         [IO.File]::WriteAllText("$receipt.tmp", $hash, [Text.Encoding]::ASCII)
@@ -69,10 +63,10 @@ try {
     $digest = [IO.File]::ReadAllText($receipt).Trim()
     if ($digest -cnotmatch '^[0-9A-F]{64}$' -or (Get-FileHash -LiteralPath $installer).Hash -cne $digest) { throw 'Cached installer does not match its QA receipt.' }
     if ((git -C $root rev-parse HEAD) -cne $commit) { throw 'The checkout moved during the build. Retry from the intended commit.' }
-    $publish = @{SourceCheckout=$root; ReleaseDirectory=$release; BootstrapInstaller=$installer; BootstrapSha256=$digest}
+    $publish = @{SourceCheckout=$root; ReleaseDirectory=$releaseDir; BootstrapInstaller=$installer; BootstrapSha256=$digest}
     & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -VerifyOnly
-    if (!$PrepareOnly) { & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish }
-    Write-Output "BIM TD $version | $commit | $installer"
+    if ($Release) { & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -Release }
+    Write-Output "bimTD $version | $commit | $installer"
 } finally {
     $env:NUGET_PACKAGES = $oldNuget
     $env:NuGetAudit = $oldAudit

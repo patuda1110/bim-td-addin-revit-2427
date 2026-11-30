@@ -17,7 +17,7 @@ namespace BimTd.Loader
                 if (standalone || legacy) return directory.FullName;
                 directory = directory.Parent;
             }
-            throw new DirectoryNotFoundException("BIM TD package folder not found. Reinstall the add-in.");
+            throw new DirectoryNotFoundException("bimTD package folder not found. Reinstall the add-in.");
         }
     }
 }

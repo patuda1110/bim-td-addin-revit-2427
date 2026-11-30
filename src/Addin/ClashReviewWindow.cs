@@ -66,7 +66,7 @@ namespace BimTd.Revit
             openScannedView = openReviewView;
             scopeChanged = changeScope;
             openView = new SheetViewSearchCombo<ElementId>(savedChoices) { Width = 246, Height = 31 };
-            Title = "BIM TD - Model Clash";
+            Title = "bimTD - Model Clash";
             Width = 810;
             Height = 500;
             MinWidth = 665;

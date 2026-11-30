@@ -28,8 +28,8 @@ function valid(e) {
 export async function discoverEndpoint({ runtimeDir = defaultRuntimeDir, pid, isAlive = alive, getStart = readProcessStart } = {}) {
   let names;
   try { names = await readdir(runtimeDir); } catch (e) {
-    if (e.code === 'ENOENT') throw Error('BIM TD chưa kết nối. Mở Revit và nhấn Connect trên tab BIM TD.');
-    throw Error('Không đọc được thư mục kết nối BIM TD của tài khoản Windows hiện tại.');
+    if (e.code === 'ENOENT') throw Error('bimTD chưa kết nối. Mở Revit và nhấn Connect trên tab bimTD.');
+    throw Error('Không đọc được thư mục kết nối bimTD của tài khoản Windows hiện tại.');
   }
   const endpoints = [];
   for (const name of names.filter(n => /^revit-\d+\.json$/.test(n))) {
@@ -43,14 +43,14 @@ export async function discoverEndpoint({ runtimeDir = defaultRuntimeDir, pid, is
       }
     } catch { /* Incomplete or stale discovery files are not usable endpoints. */ }
   }
-  if (!endpoints.length) throw Error('BIM TD chưa kết nối với Revit đích. Nhấn Connect trên tab BIM TD.');
+  if (!endpoints.length) throw Error('bimTD chưa kết nối với Revit đích. Nhấn Connect trên tab bimTD.');
   if (endpoints.length > 1) throw Error('Có nhiều Revit đang kết nối. Khởi chạy server với --pid <PID> để chọn đúng phiên.');
   return endpoints[0];
 }
 export async function callBridge(operation, args = {}, options = {}) {
   const endpoint = await discoverEndpoint(options);
   if ((['floor_plans','rename_floor_plans'].includes(operation) && !['0.2.0','0.3.0'].includes(endpoint.version)) ||
-      (['capabilities','commands','ribbon','post_command','execute_csharp'].includes(operation) && endpoint.version !== '0.3.0')) throw Error('Revit đang nạp BIM TD cũ. Lưu công việc, khởi động lại Revit và nhấn Connect để dùng công cụ mới.');
+      (['capabilities','commands','ribbon','post_command','execute_csharp'].includes(operation) && endpoint.version !== '0.3.0')) throw Error('Revit đang nạp bimTD cũ. Lưu công việc, khởi động lại Revit và nhấn Connect để dùng công cụ mới.');
   const timeoutMs = options.timeoutMs ?? 30000;
   const id = randomUUID();
   const request = { id, token: endpoint.token, session: endpoint.session, operation,
@@ -70,11 +70,11 @@ export async function callBridge(operation, args = {}, options = {}) {
       settled = true; clearTimeout(timer); options.signal?.removeEventListener('abort', abort);
       socket.destroy(); error ? reject(error) : resolve(value);
     };
-    const abort = () => finish(transportError('Yêu cầu BIM TD đã hủy.'));
+    const abort = () => finish(transportError('Yêu cầu bimTD đã hủy.'));
     const timer = setTimeout(() => finish(transportError(mayMutate ? 'Hết thời hạn chờ Revit.' : 'Hết thời hạn chờ Revit. Đóng hộp thoại đang chặn rồi thử lại.')), timeoutMs);
     if (options.signal?.aborted) { abort(); return; }
     options.signal?.addEventListener('abort', abort, { once: true });
-    socket.on('error', () => finish(transportError('Không liên lạc được Revit. Kiểm tra Connect trên tab BIM TD.')));
+    socket.on('error', () => finish(transportError('Không liên lạc được Revit. Kiểm tra Connect trên tab bimTD.')));
     socket.on('end', () => { if (!settled) finish(transportError('Revit đóng kết nối trước khi trả kết quả.')); });
     socket.on('data', chunk => {
       size += chunk.length;

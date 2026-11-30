@@ -19,7 +19,7 @@ namespace BimTd.Revit
             Phrases = phrases;
         }
 
-        public string Location { get { return "BIM TD \u203a " + Panel + " \u203a " + Name; } }
+        public string Location { get { return Engine.RibbonTabName + " \u203a " + Panel + " \u203a " + Name; } }
     }
 
     internal static class HelpCatalog
@@ -49,13 +49,13 @@ namespace BimTd.Revit
                 "line styles", "line style", "line patterns", "line pattern", "fill patterns", "fill pattern", "rename patterns", "what does pattern do", "pattern lam duoc gi", "doi ten pattern", "xoa pattern", "kieu net", "mau to", "net ve"),
             new HelpTool("Detection", "Model Clash", "Choose a Scope Box or Entire Project before scanning or creating a 3D review. Choose None to clear the scope. Show Pair focuses both elements in the current scanned view or Revit's default 3D view. Use Open 3D Scanned View to find an existing review.",
                 "model clash", "solid clash", "clash detection", "clash model", "check clash", "element clash", "va cham model", "kiem tra va cham", "kiem tra clash", "va cham mo hinh", "va cham doi tuong"),
-            new HelpTool("MCP", "Connect / Disconnect", "Enable or disable the BIM TD connection for a configured MCP client when the package includes MCP.",
+            new HelpTool("MCP", "Connect / Disconnect", "Enable or disable the bimTD connection for a configured MCP client when the package includes MCP.",
                 "connect mcp", "disconnect mcp", "mcp status", "ket noi mcp", "ngat mcp"),
-            new HelpTool("MCP", "Update", "Check the official BIM TD release and automatically load the latest verified engine for your Revit version.",
+            new HelpTool("MCP", "Update", "Check the official bimTD release and automatically load the latest verified engine for your Revit version.",
                 "check for updates", "update bim td", "cap nhat addin", "cap nhat bim td", "reload addin", "reload bim td", "reload engine", "nap lai addin", "nap lai btd"),
             new HelpTool("MCP", "Information", "Check the installed engine version and author.",
                 "addin version", "bim td version", "addin author", "phien ban addin", "phien ban bim td"),
-            new HelpTool("Help", ToolName, "Ask about BIM TD tools or save a request for a new workflow to the local Feedback folder.",
+            new HelpTool("Help", ToolName, "Ask about bimTD tools or save a request for a new workflow to the local Feedback folder.",
                 "chatbot", "ask chatbot", "help chatbot", "feature request", "save feedback", "gui feedback", "luu feedback", "de xuat cong cu")
         });
 
@@ -89,7 +89,7 @@ namespace BimTd.Revit
             var query = Normalize(question);
             return query == "help" || query == "cong cu" || query.Contains("what tools") || query.Contains("list tools") ||
                 query.Contains("cong cu nao") && (query.Contains("co nhung") || query.Contains("gom nhung")) ||
-                query.Contains("lam duoc gi") || query.Contains("lam duoc cai gi") || query.Contains("what can bim td do");
+                query.Contains("lam duoc gi") || query.Contains("lam duoc cai gi") || query.Contains("what can bimtd do");
         }
 
         static string Normalize(string text)
@@ -101,7 +101,8 @@ namespace BimTd.Revit
                 if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark) continue;
                 result.Append(character == '\u0111' ? 'd' : Char.IsLetterOrDigit(character) ? character : ' ');
             }
-            return string.Join(" ", result.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            return string.Join(" ", result.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                .Replace("bim td", "bimtd");
         }
     }
 }

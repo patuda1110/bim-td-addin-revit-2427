@@ -413,6 +413,6 @@ namespace BimTd.Revit
             if (active != null) active.CloseInApiContext();
         }
 
-        public string GetName() { return "BIM TD Annotation Overlaps"; }
+        public string GetName() { return "bimTD Annotation Overlaps"; }
     }
 }

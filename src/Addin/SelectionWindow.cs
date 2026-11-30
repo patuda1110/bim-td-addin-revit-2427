@@ -113,7 +113,7 @@ namespace BimTd.Revit
             this.presetStore = presetStore; this.presetContext = presetContext; this.formatSavedNumber = formatSavedNumber;
             this.collectCategory = collectCategory;
             activeScopeCurrentView = currentViewOnly;
-            Title = "BIM TD - Elements";
+            Title = "bimTD - Elements";
             Width = 1280; Height = 720; MinWidth = 1160; MinHeight = 470;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
@@ -557,7 +557,7 @@ namespace BimTd.Revit
         void ShowDeletePreset()
         {
             var chosen = ChosenPreset(); if (chosen == null) return;
-            var dialog = new Window { Title = "BIM TD - Elements", Owner = this, Width = 420, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            var dialog = new Window { Title = "bimTD - Elements", Owner = this, Width = 420, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily, FontSize = FontSize, Background = Background };
             var body = new StackPanel { Margin = new Thickness(18) }; dialog.Content = body;
             body.Children.Add(new TextBlock { Text = "Delete saved filter?", FontSize = 17, FontWeight = FontWeights.SemiBold });
@@ -710,7 +710,7 @@ namespace BimTd.Revit
         void ShowCreateFilterDialog()
         {
             Recalculate(); if (!rulesComplete || presetStore == null) return;
-            var dialog = new Window { Title = "BIM TD - Elements", Owner = this, Width = 420, SizeToContent = SizeToContent.Height,
+            var dialog = new Window { Title = "bimTD - Elements", Owner = this, Width = 420, SizeToContent = SizeToContent.Height,
                 ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 FontFamily = FontFamily, FontSize = FontSize, Background = Background };
             var body = new StackPanel { Margin = new Thickness(18) };

@@ -110,7 +110,7 @@ try {
         Copy-VerifiedBuild 2027 'net10.0-windows'
     )
     if (@($builds | ForEach-Object { $_.version } | Select-Object -Unique).Count -ne 1) {
-        throw 'Rebuild all release targets with the same BIM TD product version before signing.'
+        throw 'Rebuild all release targets with the same bimTD product version before signing.'
     }
     $utf8 = [Text.UTF8Encoding]::new($false)
     $payload = [ordered]@{ format = 1; product = 'BIM TD'; builds = $builds } | ConvertTo-Json -Depth 5 -Compress

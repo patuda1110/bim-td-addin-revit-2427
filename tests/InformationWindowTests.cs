@@ -89,12 +89,12 @@ class InformationWindowTests
             return new Version(0, 3, 2, 0);
         });
         WaitFor(() => waiting.IsSet);
-        Check(window.Title == "BIM TD - Information" && HasText(window, "Version: 0.3.1") && HasText(window, "Author: Tuan Dat Phan"),
+        Check(window.Title == "bimTD - Information" && HasText(window, "Version: 0.3.1") && HasText(window, "Author: Tuan Dat Phan"),
             "Installed details stay visible and responsive while the index is pending");
         Check(!HasText(window, "To install it"), "No update notice before a verified result");
         release.Set();
-        WaitFor(() => HasText(window, "BIM TD 0.3.2 is available."));
-        Check(HasText(window, "BIM TD → MCP → Update") && HasText(window, "keep using this version"), "Notice gives the ribbon location and makes installation optional");
+        WaitFor(() => HasText(window, "bimTD 0.3.2 is available."));
+        Check(HasText(window, "bimTD → MCP → Update") && HasText(window, "keep using this version"), "Notice gives the ribbon location and makes installation optional");
         if (args.Length > 0) Capture(window, args[0]);
         window.Close();
 

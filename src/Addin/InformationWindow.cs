@@ -15,10 +15,10 @@ namespace BimTd.Revit
         readonly TextBlock noticeHeading = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         CancellationTokenSource request;
 
-        internal InformationWindow(Version installed, Func<CancellationToken, Version> publishedVersion)
+        internal InformationWindow(Version installed, Func<CancellationToken, Version> publishedVersion, string tabName = "bimTD")
         {
             this.publishedVersion = publishedVersion;
-            Title = "BIM TD - Information";
+            Title = "bimTD - Information";
             Width = 410;
             MinWidth = 340;
             SizeToContent = SizeToContent.Height;
@@ -36,7 +36,7 @@ namespace BimTd.Revit
             System.Windows.Documents.TextElement.SetForeground(message, Brushes.Black);
             message.Children.Add(noticeHeading);
             message.Children.Add(new TextBlock {
-                Text = "To install it, go to BIM TD → MCP → Update. You can keep using this version.",
+                Text = "To install it, go to " + tabName + " → MCP → Update. You can keep using this version.",
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0)
             });
             notice = new Border {
@@ -71,12 +71,12 @@ namespace BimTd.Revit
                 {
                     var version = await Task.Run(() => publishedVersion(active.Token), active.Token);
                     if (version == null || active.IsCancellationRequested) return;
-                    noticeHeading.Text = "BIM TD " + DisplayVersion(version) + " is available.";
+                    noticeHeading.Text = "bimTD " + DisplayVersion(version) + " is available.";
                     notice.Visibility = Visibility.Visible;
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine("BIM TD release notice: " + ex.Message);
+                    Debug.WriteLine("bimTD release notice: " + ex.Message);
                 }
                 finally { request = null; }
             }

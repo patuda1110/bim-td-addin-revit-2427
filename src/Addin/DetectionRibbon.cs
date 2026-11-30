@@ -53,8 +53,8 @@ namespace BimTd.Revit
 
         protected ToolPanelRibbon(UIControlledApplication app, string name)
         {
-            panel = app.GetRibbonPanels("BIM TD").FirstOrDefault(candidate => candidate.Name == name)
-                ?? app.CreateRibbonPanel("BIM TD", name);
+            panel = app.GetRibbonPanels(Engine.RibbonTabName).FirstOrDefault(candidate => candidate.Name == name)
+                ?? app.CreateRibbonPanel(Engine.RibbonTabName, name);
             priorPanelVisible = panel.Visible;
         }
 

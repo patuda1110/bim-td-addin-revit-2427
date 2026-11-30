@@ -10,7 +10,7 @@ function request(method,params={}) {return new Promise((resolve,reject)=>{
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');
 });}
 try {
-  const init=await request('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'BIM TD Check',version:'0.1.0'}});
+  const init=await request('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'bimTD Check',version:'0.1.0'}});
   console.log(JSON.stringify({stage:'mcp-handshake',server:init.serverInfo}));
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
   const list=await request('tools/list');console.log(JSON.stringify({stage:'tools',names:list.tools.map(t=>t.name)}));

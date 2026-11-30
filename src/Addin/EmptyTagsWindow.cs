@@ -32,7 +32,7 @@ namespace BimTd.Revit
         internal EmptyTagsWindow(Action<AnnotationScanScope> scan, Action<EmptyTagFinding, EmptyTagSheet> navigate,
             Action<EmptyTagFinding> trackSelection)
         {
-            Title = "BIM TD - Empty Tags";
+            Title = "bimTD - Empty Tags";
             Width = 900;
             Height = 510;
             MinWidth = 700;

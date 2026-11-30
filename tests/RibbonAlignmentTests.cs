@@ -34,7 +34,7 @@ class RibbonAlignmentTests
         var selectionPanel=Make(Button());selectionPanel.Source.Title="Selection";
         var unrelatedPanel=Make(Button());unrelatedPanel.Source.Title="Other";
         var panels=new List<object>{mcpPanel,unrelatedPanel,selectionPanel};
-        var panelRoot=new Root{Tabs=new[]{new Tab{Title="BIM TD",Panels=panels}}};
+        var panelRoot=new Root{Tabs=new[]{new Tab{Title="bimTD",Panels=panels}}};
         using(var alignment=new RibbonColumnAlignment())
         {
             alignment.Apply(panelRoot);
@@ -43,8 +43,8 @@ class RibbonAlignmentTests
             Check(panels.Count==3&&ReferenceEquals(panels[0],selectionPanel),"panel ordering is idempotent");
         }
         Check(ReferenceEquals(panels[0],mcpPanel)&&ReferenceEquals(panels[1],unrelatedPanel)&&ReferenceEquals(panels[2],selectionPanel),"panel order restores on engine shutdown");
-        var clash=Button();clash.Id="CustomCtrl_%CustomCtrl_%BIM TD%Detection%BimTd.ModelClash";clash.ShowText=false;clash.Orientation=Orientation.Horizontal;
-        var tags=Button();tags.Id="CustomCtrl_%CustomCtrl_%BIM TD%Detection%BimTd.EmptyTags";tags.ShowText=false;tags.Orientation=Orientation.Horizontal;
+        var clash=Button();clash.Id="CustomCtrl_%CustomCtrl_%bimTD%Detection%BimTd.ModelClash";clash.ShowText=false;clash.Orientation=Orientation.Horizontal;
+        var tags=Button();tags.Id="CustomCtrl_%CustomCtrl_%bimTD%Detection%BimTd.EmptyTags";tags.ShowText=false;tags.Orientation=Orientation.Horizontal;
         var detectionPanel=Make(clash,tags);detectionPanel.Source.Title="Detection";
         panels.Add(detectionPanel);
         using(var alignment=new RibbonColumnAlignment())
@@ -107,11 +107,11 @@ class RibbonAlignmentTests
         Check(ReferenceEquals(panels[0], familyPanel) && ReferenceEquals(panels[4], annotationPanel)
             && ReferenceEquals(panels[5], sheetPanel), "Sheet and Annotation positions restore on engine shutdown");
         var info=Button();var other=Button();var stacked1=Button();var stacked2=Button();
-        var selection=Button();selection.Id="CustomCtrl_%CustomCtrl_%BIM TD%Selection%BimTd.SelectElements";
-        var patterns=Button();patterns.Id="CustomCtrl_%CustomCtrl_%BIM TD%Selection%BimTd.PatternDefinitions";
+        var selection=Button();selection.Id="CustomCtrl_%CustomCtrl_%bimTD%Selection%BimTd.SelectElements";
+        var patterns=Button();patterns.Id="CustomCtrl_%CustomCtrl_%bimTD%Selection%BimTd.PatternDefinitions";
         var control=new RibbonItemControl{Content=info};var binding=new Binding("Alignment"){Source=new Setting()};
         BindingOperations.SetBinding(control,Control.VerticalContentAlignmentProperty,binding);
-        var root=new Root{Tabs=new[]{new Tab{Title="BIM TD",Panels=new object[]{Make(info),Make(stacked1,stacked2),Make(selection,patterns)}},new Tab{Title="Other",Panels=new object[]{Make(other)}}}};
+        var root=new Root{Tabs=new[]{new Tab{Title="bimTD",Panels=new object[]{Make(info),Make(stacked1,stacked2),Make(selection,patterns)}},new Tab{Title="Other",Panels=new object[]{Make(other)}}}};
         root.Children.Add(control);
         using(var alignment=new RibbonColumnAlignment())
         {
@@ -126,11 +126,23 @@ class RibbonAlignmentTests
         Check(selection.ShowText&&patterns.ShowText&&selection.Orientation==Orientation.Vertical&&patterns.Orientation==Orientation.Vertical,"adjacent selection button properties restore on engine stop");
         Check(BindingOperations.GetBindingBase(control,Control.VerticalContentAlignmentProperty)==binding,"original WPF binding restored");
 
+        var oldLoaderButton = Button();
+        var otherButton = Button();
+        var oldLoaderRoot = new Root { Tabs = new[] {
+            new Tab { Title = "BIM TD", Panels = new object[] { Make(oldLoaderButton) } },
+            new Tab { Title = "Other", Panels = new object[] { Make(otherButton) } }
+        }};
+        using (var alignment = new RibbonColumnAlignment("BIM TD"))
+        {
+            alignment.Apply(oldLoaderRoot);
+            Check(!oldLoaderButton.ShowText && otherButton.ShowText, "an engine update reuses the old loader tab");
+        }
+
         var sheetModel = new RibbonPanel { Source = new RibbonPanelSource { Title = "Sheet" } };
         var annotationModel = new RibbonPanel { Source = new RibbonPanelSource { Title = "Annotation" } };
-        var emptyTags = Button(); emptyTags.Id = "CustomCtrl_%CustomCtrl_%BIM TD%Annotation%BimTd.EmptyTags";
-        var autoTag = Button(); autoTag.Id = "CustomCtrl_%CustomCtrl_%BIM TD%Annotation%BimTd.AutoTagElevation";
-        var overlaps = Button(); overlaps.Id = "CustomCtrl_%CustomCtrl_%BIM TD%Annotation%BimTd.AnnotationOverlaps";
+        var emptyTags = Button(); emptyTags.Id = "CustomCtrl_%CustomCtrl_%bimTD%Annotation%BimTd.EmptyTags";
+        var autoTag = Button(); autoTag.Id = "CustomCtrl_%CustomCtrl_%bimTD%Annotation%BimTd.AutoTagElevation";
+        var overlaps = Button(); overlaps.Id = "CustomCtrl_%CustomCtrl_%bimTD%Annotation%BimTd.AnnotationOverlaps";
         var annotationButtons = annotationModel.Source.Items;
         annotationButtons.Add(emptyTags);
         annotationButtons.Add(autoTag);
@@ -140,7 +152,7 @@ class RibbonAlignmentTests
         var annotationControl = new RibbonPanelControl { Panel = annotationModel };
         var unrelatedControl = new RibbonPanelControl { Panel = unrelatedModel };
         var spacingRoot = new Root { Tabs = new[] {
-            new Tab { Title = "BIM TD", Panels = new List<object> { sheetModel, annotationModel } },
+            new Tab { Title = "bimTD", Panels = new List<object> { sheetModel, annotationModel } },
             new Tab { Title = "Other", Panels = new List<object> { unrelatedModel } }
         }};
         spacingRoot.Children.Add(sheetControl);

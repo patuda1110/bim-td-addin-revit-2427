@@ -20,20 +20,25 @@ namespace BimTd.Revit
             if (hook == IntPtr.Zero)
             {
                 callbackRoot.Free();
-                throw new System.ComponentModel.Win32Exception("Unable to initialize BIM TD legacy dialog title compatibility.");
+                throw new System.ComponentModel.Win32Exception("Unable to initialize bimTD legacy dialog title compatibility.");
             }
         }
+        static readonly string[] Prefixes = { "BIM TD - ", "BIM TD \u2014 ", "bimTD - ", "bimTD \u2014 " };
         internal static string Normalize(string title)
         {
-            const string prefix = "BIM TD - ";
-            if (title == null || !title.StartsWith(prefix, StringComparison.Ordinal)) return title;
-            string name = title.Substring(prefix.Length);
-            while (name.StartsWith(prefix, StringComparison.Ordinal) || name.StartsWith("BIM TD — ", StringComparison.Ordinal))
-                name = name.Substring(9);
+            if (title == null) return null;
+            string name = title;
+            while (true)
+            {
+                var prefix = Array.Find(Prefixes, p => name.StartsWith(p, StringComparison.Ordinal));
+                if (prefix == null) break;
+                name = name.Substring(prefix.Length);
+            }
+            if (name == title) return title;
             switch (name)
             {
-                case "Reload": case "Information": case "Connect": case "Disconnect": case "Status":
-                    return prefix + name;
+                case "Reload": case "Update": case "Information": case "Connect": case "Disconnect": case "Status":
+                    return "bimTD - " + name;
                 default: return title;
             }
         }
@@ -50,13 +55,13 @@ namespace BimTd.Revit
                 var original = caption.ToString(); var normalized = Normalize(original);
                 if (normalized != original) SetWindowText(window, normalized);
             }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("BIM TD dialog title: " + ex.Message); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("bimTD dialog title: " + ex.Message); }
         }
         public void Dispose()
         {
             disposed = true;
             if (hook != IntPtr.Zero && !UnhookWinEvent(hook))
-                throw new System.ComponentModel.Win32Exception("Unable to release the BIM TD dialog title hook. Cleanup must be retried before loading another engine.");
+                throw new System.ComponentModel.Win32Exception("Unable to release the bimTD dialog title hook. Cleanup must be retried before loading another engine.");
             hook = IntPtr.Zero;
             if (callbackRoot.IsAllocated) callbackRoot.Free();
         }

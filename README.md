@@ -1,20 +1,20 @@
-# BIM TD for Autodesk Revit
+# bimTD for Autodesk Revit
 
-[Bộ cài BIM TD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/Cai-BTD-Revit-2024-2027.exe) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
+[Bộ cài bimTD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
-BIM TD bổ sung 15 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
+bimTD bổ sung 15 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
 
-![Các nút trên ribbon BIM TD trong Revit](docs/ui/ribbon.png)
+![Các nút trên ribbon bimTD trong Revit](docs/ui/ribbon.png)
 
 ## Cài đặt và cập nhật
 
 1. Đóng Revit, chạy bộ cài Windows ở đầu trang và chọn đúng năm Revit đang dùng.
-2. Trong Revit, mở **BIM TD → MCP → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
-3. Khi muốn nạp bản mới, chọn **BIM TD → MCP → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
+2. Trong Revit, mở **bimTD → MCP → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
+3. Khi muốn nạp bản mới, chọn **bimTD → MCP → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
 
 ## Giao diện các công cụ
 
-Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấm vào ảnh để xem kích thước gốc. Các bảng dùng dữ liệu minh họa từ Revit và môi trường kiểm thử của add-in.
+Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấm vào ảnh để xem kích thước gốc. Ảnh các nhóm nút và thanh trạng thái được chụp trong Revit. Các cửa sổ công cụ được chụp từ giao diện WPF của bimTD với dữ liệu và số phiên bản minh họa.
 
 <details>
 
@@ -114,7 +114,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Thông báo sau khi nạp thành công](docs/ui/update-success.png)
 
-**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở BIM TD → MCP → Update.
+**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update.
 
 ![Giao diện Information](docs/ui/information.png)
 
@@ -136,4 +136,8 @@ Chạy `npm test` với Node.js và Python 3. Có thể đặt biến `PYTHON` t
 
 Máy phát hành lưu quyền của tài khoản **patuda1110** trong Git Credential Manager của Windows. Lần thiết lập đầu, chạy `scripts/Publish-GitHubRelease.ps1 -Login` và xác nhận tài khoản trong trình duyệt. Các máy sử dụng add-in chỉ cần truy cập Internet.
 
-Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi commit tệp phiên bản cùng các thay đổi đã kiểm tra trên nhánh `main`. Chạy `scripts/Complete-ProductRelease.ps1` để build cùng một phiên bản cho các năm Revit, kiểm thử bộ cài, ký gói cập nhật và đăng GitHub Release. Máy phát hành dùng thư mục `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`, hoặc truyền đường dẫn bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được giữ theo commit để tiếp tục khi mất mạng. Thay đổi riêng tài liệu dùng `scripts/Publish-GitHubRelease.ps1 -SourceOnly`.
+Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi commit tệp phiên bản cùng các thay đổi đã kiểm tra trên nhánh `main`. Các bước build, kiểm thử và commit thực hiện trên máy nhà.
+
+Chỉ đẩy mã nguồn, tag hoặc tài sản lên GitHub khi người dùng yêu cầu rõ `Release`. Khi đó, chạy `scripts/Complete-ProductRelease.ps1 -Release` để build các biến thể Revit, kiểm thử bộ cài, ký gói cập nhật và đăng bản phát hành. Nếu chỉ thay đổi tài liệu, dùng `scripts/Publish-GitHubRelease.ps1 -Release -SourceOnly` để đẩy commit tài liệu.
+
+Máy phát hành dùng `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`. Có thể truyền đường dẫn khác bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được lưu theo commit để tiếp tục khi kết nối mạng trở lại.

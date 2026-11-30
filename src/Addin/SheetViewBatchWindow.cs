@@ -14,7 +14,7 @@ namespace BimTd.Revit
 {
     internal sealed partial class SheetViewBatchWindow : RevitToolWindow
     {
-        const string DialogTitle = "BIM TD - " + SheetViewBatchCommand.ButtonName;
+        const string DialogTitle = "bimTD - " + SheetViewBatchCommand.ButtonName;
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(198, 90, 17));
         static readonly DuplicateChoice[] DuplicateModes = {
             new DuplicateChoice(ViewDuplicateOption.Duplicate, "Duplicate"),

@@ -177,7 +177,7 @@ namespace BimTd.Revit
             if (rows.Count == 0) return result;
 
             var usedNumbers = CollectSheetNumbers(document);
-            using (var batch = new TransactionGroup(document, "BIM TD - " + CreateSheetsCommand.ButtonName))
+            using (var batch = new TransactionGroup(document, "bimTD - " + CreateSheetsCommand.ButtonName))
             {
                 if (batch.Start() != TransactionStatus.Started)
                     throw new InvalidOperationException("Revit could not start the sheet batch.");

@@ -171,7 +171,7 @@ namespace BimTd.Revit
             XYZ point, XYZ bend, XYZ end, out string failure)
         {
             failure = null;
-            using (var transaction = new Transaction(document, "BIM TD - Auto Tag Elevation"))
+            using (var transaction = new Transaction(document, "bimTD - Auto Tag Elevation"))
             {
                 if (transaction.Start() != TransactionStatus.Started)
                     throw new InvalidOperationException("Revit could not start the spot elevation transaction.");

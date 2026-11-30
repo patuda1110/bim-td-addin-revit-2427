@@ -1,15 +1,21 @@
 # Tương Thích Revit 2022–2027
 
-| Revit | Runtime build | Nguồn/build config | Trạng thái tại máy này |
-|---|---|---|---|
-| 2022 | .NET Framework 4.8 | Có, tham chiếu API2022 | Chưa có API/môi trường để build và thử |
-| 2023 | .NET Framework 4.8 | Có, API23.0.1.318 | DLL đã build; kết quả chạy thật ghi ở verification.md |
-| 2024 | .NET Framework 4.8 | Có, dùng ElementId.Value | Chưa có API/môi trường để build và thử |
-| 2025 | .NET 8 hoặc .NET 10 theo bản cập nhật | Có, phát hiện từ Revit.runtimeconfig.json, cho ghi đè -Runtime | Chưa có API/môi trường để build và thử |
-| 2026 | .NET 8 hoặc .NET 10 theo bản cập nhật | Có | Chưa có API/môi trường để build và thử |
-| 2027 | .NET 10 | Có | Lõi TCP/JSON đã build và test trên .NET10; add-in chưa có API2027 để build/thử |
+## Các bản trong bộ cài
 
-Không đánh dấu “hỗ trợ đã kiểm chứng” cho năm chưa thử. Build.ps1 kiểm tra FileMajorPart của RevitAPI.dll phải bằng năm-2000 và dừng nếu sai. Không phân phối thư viện Autodesk trong thư mục gói.
+Bộ cài `bimTD-Revit-2024-2027.exe` chứa sáu bản build. Cả sáu đã được biên dịch với Revit API đúng năm, đóng gói và kiểm tra bằng công cụ xác minh bộ cài ngoài Revit.
+
+| Revit | Runtime trong bộ cài | Số bản build |
+| --- | --- | --- |
+| 2024 | .NET Framework 4.8 | 1 |
+| 2025 | .NET 8 và .NET 10 | 2 |
+| 2026 | .NET 8 và .NET 10 | 2 |
+| 2027 | .NET 10 | 1 |
+
+Với Revit 2025 và 2026, chọn runtime khớp bản cập nhật Revit trên máy đích. Kiểm thử trực tiếp các lệnh trong Revit 2024–2027 vẫn cần thực hiện cho từng năm và runtime.
+
+Revit 2023 dùng .NET Framework 4.8. Nhóm đã build bản riêng và thử kết nối MCP trên Revit 2023 (API 23.0.1.318). Mã nguồn cũng có cấu hình .NET Framework 4.8 cho 2022, hiện chưa có kết quả build hay chạy thử cho năm đó. Hai năm này nằm ngoài phạm vi bộ cài 2024–2027.
+
+`Build.ps1` kiểm tra năm của `RevitAPI.dll` trước khi biên dịch. Thư viện Autodesk do máy cài Revit cung cấp.
 
 ## Cách tạo bản cho năm khác
 

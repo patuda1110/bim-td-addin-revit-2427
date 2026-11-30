@@ -4,8 +4,8 @@ $ErrorActionPreference='Stop'
 $manifest=Join-Path $env:APPDATA "Autodesk\Revit\Addins\$Year\BIMTD.Revit.addin"
 if (Test-Path -LiteralPath $manifest) {
     [xml]$xml=Get-Content -LiteralPath $manifest -Raw
-    if ($xml.RevitAddIns.AddIn.AddInId -ne 'd5ddba02-6966-4e40-bc43-7d1bb8ba8a2c') { throw 'Manifest khong thuoc BIM TD; dung.' }
-    if ($PSCmdlet.ShouldProcess($manifest,'Disable BIM TD registration')) { Move-Item -LiteralPath $manifest -Destination ($manifest+'.disabled-'+(Get-Date -Format 'yyyyMMddHHmmssfff')) }
+    if ($xml.RevitAddIns.AddIn.AddInId -ne 'd5ddba02-6966-4e40-bc43-7d1bb8ba8a2c') { throw 'Manifest khong thuoc bimTD; dung.' }
+    if ($PSCmdlet.ShouldProcess($manifest,'Disable bimTD registration')) { Move-Item -LiteralPath $manifest -Destination ($manifest+'.disabled-'+(Get-Date -Format 'yyyyMMddHHmmssfff')) }
 }
 if ($RemoveCodex -and $PSCmdlet.ShouldProcess('bim-td-revit','Remove MCP registration from Codex')) {
     $codex=(Get-Command codex.cmd -ErrorAction Stop).Source

@@ -79,6 +79,7 @@ Expect-Rejection { Assert-PublisherAccess } 'patuda1110'
 $repository.full_name = "$owner/$repo"
 $testCommit = 'a' * 40
 $script:requests = @()
+$script:gitCalls = @()
 $http = $ast.Find({
     param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-GitHub'
@@ -96,6 +97,8 @@ function Invoke-GitHub($Method, $Uri) {
 $entry = [scriptblock]::Create($ast.Extent.Text.Replace($http.Extent.Text, $responseFixture))
 function git {
     $global:LASTEXITCODE = 0
+    $script:gitCalls += ($args -join ' ')
+    if ($args -contains 'login') { return }
     if ($args -contains 'list') { return 'patuda1110' }
     if ($args -contains 'get') { return @('username=patuda1110','password=test-only') }
     if ($args -contains 'branch') { return 'main' }
@@ -104,8 +107,54 @@ function git {
     if ($args -contains 'remote') { return 'https://github.com/patuda1110/bim-td-addin-revit-2427.git' }
     throw 'Unexpected Git operation.'
 }
-& $entry -SourceOnly -SourceCheckout $PSScriptRoot
+$readSigned = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Read-SignedRelease'
+}, $false)
+$verified = "function Read-SignedRelease { return @{ Assets=@{ 'latest.json'=@{ Digest='TEST' } }; Version='1.0.0' } }"
+$offline = [scriptblock]::Create($entry.ToString().Replace($readSigned.Extent.Text, $verified))
+& $offline -ReleaseDirectory $PSScriptRoot -SourceCheckout $PSScriptRoot
+& $offline -ReleaseDirectory $PSScriptRoot -SourceCheckout $PSScriptRoot -Release -VerifyOnly
+Expect-Rejection { & $entry -Login:$false } '-Release'
+Expect-Rejection { & $entry -SourceOnly -SourceCheckout $PSScriptRoot } '-Release'
+if ($requests.Count -or $gitCalls.Count) { throw 'Source-only reached Git or GitHub without Release.' }
+& $entry -Login
+if ($requests.Count -ne 2 -or $requests -match '/git/ref|/releases' -or $gitCalls -match 'push|rev-parse') {
+    throw 'Login entered the release workflow.'
+}
+$script:requests = @()
+& $entry -Release -SourceOnly -SourceCheckout $PSScriptRoot
 if ($requests.Count -ne 3 -or $requests[-1] -cne "GET $repoApi/git/ref/heads/main") {
     throw 'Source-only did not verify the main branch.'
 }
-Write-Output 'Verified account-scoped unattended login, repository pin, public visibility, write permission and source-only dispatch.'
+# Run the orchestrator from a disposable, already-prepared checkout and intercept its publisher.
+$fixture = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('bimtd-release-gate-' + [guid]::NewGuid().ToString('N')))).FullName
+try {
+    $fixtureScripts = [IO.Directory]::CreateDirectory((Join-Path $fixture 'scripts')).FullName
+    $complete = Join-Path $fixtureScripts 'Complete-ProductRelease.ps1'
+    Copy-Item -LiteralPath (Join-Path (Split-Path $publisher -Parent) 'Complete-ProductRelease.ps1') -Destination $complete
+    [IO.File]::WriteAllText((Join-Path $fixtureScripts 'Get-ProductVersion.ps1'), 'param([switch]$CheckOnly)' + [Environment]::NewLine + "'1.0.0.0'")
+    $spy = 'param($SourceCheckout,$ReleaseDirectory,$BootstrapInstaller,$BootstrapSha256,[switch]$VerifyOnly,[switch]$Release)' +
+        [Environment]::NewLine + 'if ($VerifyOnly) { "verified" } elseif ($Release) { "published" } else { throw "Publisher called without a mode." }'
+    [IO.File]::WriteAllText((Join-Path $fixtureScripts 'Publish-GitHubRelease.ps1'), $spy)
+    $work = Join-Path $fixture $testCommit
+    $folder = [IO.Directory]::CreateDirectory((Join-Path $work 'source\installer')).FullName
+    $setup = Join-Path $folder 'bimTD-Revit-2024-2027.exe'
+    [IO.File]::WriteAllText($setup, 'fixture')
+    [IO.File]::WriteAllText((Join-Path $work 'verified-installer.sha256'), (Get-FileHash -LiteralPath $setup).Hash)
+    $local = @(& $complete -Cache $fixture)
+    $prepared = @(& $complete -PrepareOnly -Cache $fixture)
+    $published = @(& $complete -Release -Cache $fixture)
+    if ($local[0] -cne 'verified' -or $prepared[0] -cne 'verified' -or
+        $local -contains 'published' -or $prepared -contains 'published' -or
+        $published[0] -cne 'verified' -or $published[1] -cne 'published') {
+        throw 'Orchestrator did not enforce explicit release authorization.'
+    }
+} finally {
+    $temp = [IO.Path]::GetTempPath().TrimEnd('\')
+    if ([IO.Path]::GetDirectoryName($fixture) -ine $temp -or [IO.Path]::GetFileName($fixture) -notmatch '^bimtd-release-gate-[0-9a-f]{32}$') {
+        throw 'Unexpected fixture path.'
+    }
+    Remove-Item -LiteralPath $fixture -Recurse -Force
+}
+Write-Output 'Verified account-scoped login, repository identity, explicit release authorization and source-only dispatch.'

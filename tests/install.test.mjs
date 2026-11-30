@@ -12,7 +12,7 @@ test('Install WhatIf validates real build hash without creating registration or 
   t.after(()=>rm(appdata,{recursive:true,force:true}));
   const script=fileURLToPath(new URL('../scripts/Install.ps1',import.meta.url));
   const run=await promisify(execFile)('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',script,'-Year','2023','-WhatIf'],{env:{...process.env,APPDATA:appdata},windowsHide:true});
-  assert.match(run.stdout,/BIM TD/);assert.deepEqual(await readdir(appdata),[]);
+  assert.match(run.stdout,/bimTD/);assert.deepEqual(await readdir(appdata),[]);
 });
 test('failed fresh Codex registration restores absence and protects backup ACL',async t=>{
   if(process.platform!=='win32'){t.skip('Windows registration');return;}

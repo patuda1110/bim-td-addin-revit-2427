@@ -38,7 +38,7 @@ function line(data) {
   if (id !== undefined && active.has(id)) { output({jsonrpc:'2.0',id,error:{code:-32600,message:'ID yêu cầu đang được dùng.'}}); return; }
   if (id !== undefined) active.set(id, controller);
   handle(message, {signal:controller.signal}).then(r => { if (!controller.signal.aborted) output(r); })
-    .catch(() => output({jsonrpc:'2.0',id:id??null,error:{code:-32603,message:'Lỗi nội bộ BIM TD.'}}))
+    .catch(() => output({jsonrpc:'2.0',id:id??null,error:{code:-32603,message:'Lỗi nội bộ bimTD.'}}))
     .finally(() => { if (id !== undefined) active.delete(id); });
 }
 process.stdin.on('data', chunk => {

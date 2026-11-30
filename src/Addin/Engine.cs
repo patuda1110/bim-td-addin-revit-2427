@@ -5,10 +5,10 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using BimTd.Core;
 
-[assembly: AssemblyTitle("BIM TD Revit MCP Engine")]
-[assembly: AssemblyDescription("BIM TD local Revit API, Ribbon and C# MCP bridge")]
-[assembly: AssemblyCompany("BIM TD")]
-[assembly: AssemblyProduct("BIM TD")]
+[assembly: AssemblyTitle("bimTD Revit MCP Engine")]
+[assembly: AssemblyDescription("bimTD local Revit API, Ribbon and C# MCP bridge")]
+[assembly: AssemblyCompany("bimTD")]
+[assembly: AssemblyProduct("bimTD")]
 
 namespace BimTd.Revit
 {
@@ -40,11 +40,21 @@ namespace BimTd.Revit
             var service = updater;
             return service == null ? null : service.NewerPublishedVersion(cancellation);
         }
-        internal const string McpUnavailableMessage = "MCP is not included in this package. Local BIM TD tools do not require MCP. Install an MCP-enabled package to use Connect MCP.";
+        internal const string McpUnavailableMessage = "MCP is not included in this package. Local bimTD tools do not require MCP. Install an MCP-enabled package to use Connect MCP.";
         public bool IsRunning { get { return Host != null && Host.IsRunning; } }
+        internal static string RibbonTabName { get { return Current == null ? "bimTD" : Current.tabName; } }
+        string tabName;
+
+        // Previously installed loaders call Start and own a tab with the original name.
         public void Start(UIControlledApplication app, string root)
         {
-            if (application != null) throw new InvalidOperationException("The BIM TD engine is already started.");
+            StartOnTab(app, root, "BIM TD");
+        }
+
+        public void StartOnTab(UIControlledApplication app, string root, string ribbonTabName)
+        {
+            if (application != null) throw new InvalidOperationException("The bimTD engine is already started.");
+            tabName = ribbonTabName;
             application = app;
             mcpIncluded = File.Exists(Path.Combine(root, "server", "main.mjs"));
             try
@@ -69,15 +79,15 @@ namespace BimTd.Revit
                 helpRibbon = new HelpRibbon(app);
                 // Keep the loaded revision's build time even when another process stages an update.
                 try { GetUpdater(); }
-                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("BIM TD updater: " + ex.Message); }
-                optionsStatus = new OptionsBarStatus();
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("bimTD updater: " + ex.Message); }
+                optionsStatus = new OptionsBarStatus(tabName);
                 dialogTitles = new LegacyDialogTitles();
-                columnAlignment = new RibbonColumnAlignment();
+                columnAlignment = new RibbonColumnAlignment(tabName);
                 try { columnAlignment.Apply(); }
                 catch (Exception ex)
                 {
                     columnAlignment.Dispose(); columnAlignment = null;
-                    System.Diagnostics.Debug.WriteLine("BIM TD optional icon alignment is unavailable in this host: " + ex.Message);
+                    System.Diagnostics.Debug.WriteLine("bimTD optional icon alignment is unavailable in this host: " + ex.Message);
                 }
             }
             catch { Stop(); throw; }
@@ -135,7 +145,7 @@ namespace BimTd.Revit
         {
             var service = GetUpdater();
             if (!String.Equals(Path.GetFullPath(buildDirectory), service.BuildDirectory, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The update folder does not match the running BIM TD installation.");
+                throw new InvalidDataException("The update folder does not match the running bimTD installation.");
             return InternetUpdateWindow.ShowUpdates(service, owner, true);
         }
 
@@ -146,7 +156,7 @@ namespace BimTd.Revit
 
         public void Toggle()
         {
-            if (Host == null) throw new InvalidOperationException("The BIM TD engine is not started.");
+            if (Host == null) throw new InvalidOperationException("The bimTD engine is not started.");
             if (!mcpIncluded) throw new InvalidOperationException(McpUnavailableMessage);
             if (Host.IsRunning) { Host.Stop(); Dispatcher.CancelPending(); }
             else Host.Start();
