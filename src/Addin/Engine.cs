@@ -29,6 +29,7 @@ namespace BimTd.Revit
         SheetRibbon sheetRibbon;
         HelpRibbon helpRibbon;
         InternetUpdateRibbon updateRibbon;
+        InternetEngineUpdate updater;
         RibbonColumnAlignment columnAlignment;
         OptionsBarStatus optionsStatus;
         LegacyDialogTitles dialogTitles;
@@ -54,6 +55,7 @@ namespace BimTd.Revit
                 app.ControlledApplication.DocumentClosed += OnDocumentClosed;
                 Current = this;
                 ribbon = RevitRibbonButton.Capture(app);
+                updateRibbon = new InternetUpdateRibbon(app, ribbon.LegacyReload);
                 ribbon.Apply(typeof(Engine).Assembly.Location, typeof(EngineToggleCommand).FullName, typeof(EngineInformationCommand).FullName, typeof(EngineCommandAvailability).FullName, typeof(EngineInformationCommand).FullName);
                 selectionRibbon = new SelectionRibbon(app);
                 patternDefinitionsRibbon = new PatternDefinitionsRibbon(app);
@@ -62,7 +64,9 @@ namespace BimTd.Revit
                 annotationRibbon = new AnnotationRibbon(app);
                 sheetRibbon = new SheetRibbon(app);
                 helpRibbon = new HelpRibbon(app);
-                updateRibbon = new InternetUpdateRibbon(app);
+                // Keep the loaded revision's build time even when another process stages an update.
+                try { GetUpdater(); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("BIM TD updater: " + ex.Message); }
                 optionsStatus = new OptionsBarStatus();
                 dialogTitles = new LegacyDialogTitles();
                 columnAlignment = new RibbonColumnAlignment();
@@ -107,6 +111,30 @@ namespace BimTd.Revit
             if (Current == this) Current = null;
             application = null;
         }
+        InternetEngineUpdate GetUpdater()
+        {
+            if (updater == null)
+            {
+                string year = application.ControlledApplication.VersionNumber;
+                string build = InternetUpdateCommand.FindBuildDirectory(typeof(Engine).Assembly.Location, year);
+                updater = new InternetEngineUpdate(build, year, new DirectoryInfo(build).Name);
+            }
+            return updater;
+        }
+
+        public bool CheckForUpdates(string buildDirectory, IntPtr owner)
+        {
+            var service = GetUpdater();
+            if (!String.Equals(Path.GetFullPath(buildDirectory), service.BuildDirectory, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The update folder does not match the running BIM TD installation.");
+            return InternetUpdateWindow.ShowUpdates(service, owner, true);
+        }
+
+        internal void CheckForLegacyUpdates(IntPtr owner)
+        {
+            InternetUpdateWindow.ShowUpdates(GetUpdater(), owner, false);
+        }
+
         public void Toggle()
         {
             if (Host == null) throw new InvalidOperationException("The BIM TD engine is not started.");

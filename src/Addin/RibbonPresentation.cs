@@ -23,11 +23,13 @@ namespace BimTd.Revit
         readonly IRibbonButton connect, status, reload, information;
         readonly List<Action> restore = new List<Action>();
         bool refreshAfterLoader;
+        internal bool LegacyReload { get; private set; }
         public RibbonPresentation(IEnumerable<IRibbonButton> buttons)
         {
             var items = buttons.ToDictionary(b => b.Name);
             if (!items.TryGetValue("BimTd.Toggle", out connect) || !items.TryGetValue("BimTd.Status", out status) || !items.TryGetValue("BimTd.Reload", out reload))
                 throw new InvalidOperationException("The BIM TD ribbon buttons are missing. Install the BIM TD loader before loading this engine.");
+            LegacyReload = reload.Text == "Reload";
             Capture(connect); Capture(status); Capture(reload);
             if (items.TryGetValue("BimTd.Information", out information)) Capture(information);
         }
@@ -39,8 +41,16 @@ namespace BimTd.Revit
             connect.LongDescription = "Disconnected by default. Enables model access, ribbon commands, and full-trust C# execution through MCP. Scripts compile without running by default. Run scripts only for tasks you authorize. Script execution is not sandboxed.";
             status.Text = "Information"; status.ToolTip = "View BIM TD information.";
             status.LongDescription = "View the BIM TD version and author information.";
-            reload.Text = "Reload"; reload.ToolTip = "Load updated BIM TD tools, icons and tooltips without closing Revit.";
-            reload.LongDescription = "Preserves the connection state and refreshes the BIM TD buttons. Pending MCP requests are cancelled. Changes to the stable loader or rebuilding the original stacked-button layout may require a Revit restart. Reload does not save or edit your model.";
+            if (LegacyReload)
+            {
+                reload.ToolTip = "Load updated BIM TD tools, icons and tooltips without closing Revit.";
+                reload.LongDescription = "Loads the latest installed engine and preserves the connection state. Pending MCP requests are cancelled.";
+            }
+            else
+            {
+                reload.ToolTip = "Check online for BIM TD updates.";
+                reload.LongDescription = "Review available updates and install the latest engine without closing Revit. Installing an update preserves the connection state and cancels pending MCP requests.";
+            }
             if (information != null)
             {
                 information.Visible = false;

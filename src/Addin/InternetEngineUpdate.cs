@@ -13,44 +13,95 @@ using BimTd.Core;
 
 namespace BimTd.Revit
 {
-    internal static class InternetEngineUpdate
+    internal sealed class EngineUpdateStatus
     {
+        internal readonly string Message;
+        internal readonly string PendingHash;
+        internal bool CanApply { get { return PendingHash != null; } }
+
+        internal EngineUpdateStatus(string message, string pendingHash = null)
+        {
+            Message = message;
+            PendingHash = pendingHash;
+        }
+    }
+
+    internal sealed class InternetEngineUpdate
+    {
+        const string OfficialFeed = "https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/";
         const int IndexLimit = 65536;
         const int EngineLimit = 32 * 1024 * 1024;
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        readonly Build running;
+        readonly string metadata;
+        internal readonly string BuildDirectory;
 
-        internal static string Run(string feedBaseUrl, string buildDirectory)
+        internal InternetEngineUpdate(string directory, string year, string runtime)
         {
-            return Run(feedBaseUrl, buildDirectory, Download);
+            BuildDirectory = Path.GetFullPath(directory);
+            metadata = Path.Combine(BuildDirectory, "build-info.json");
+            running = ReadLocal(metadata);
+            if (running.Name != Assembly.GetExecutingAssembly().GetName().Name ||
+                running.Year.ToString(CultureInfo.InvariantCulture) != year || running.Runtime != runtime)
+                throw new InvalidDataException("The installed metadata no longer matches the running engine.");
         }
 
-        internal static string Run(string feedBaseUrl, string buildDirectory, Func<Uri, int, byte[]> download)
+        internal EngineUpdateStatus InspectInstalled()
+        {
+            return InstalledStatus(ReadLocal(metadata));
+        }
+
+        EngineUpdateStatus InstalledStatus(Build local)
+        {
+            int order = Compare(running, local);
+            if (order > 0)
+                return new EngineUpdateStatus("BIM TD " + local.VersionText + " is ready to apply.", local.Hash);
+            if (order < 0)
+                return new EngineUpdateStatus("The running BIM TD engine is newer than the installed build.");
+            return new EngineUpdateStatus("BIM TD " + running.VersionText + " is up to date.");
+        }
+
+        internal EngineUpdateStatus Check(CancellationToken cancellation)
+        {
+            return Check(OfficialFeed, (uri, limit) => Download(uri, limit, cancellation), cancellation);
+        }
+
+        internal EngineUpdateStatus Check(string feedBaseUrl, Func<Uri, int, byte[]> download, CancellationToken cancellation = default(CancellationToken))
         {
             var feed = new Uri(feedBaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
             RequireHttps(feed);
             if (feed.Query.Length != 0 || feed.Fragment.Length != 0)
                 throw new InvalidDataException("Use a public HTTPS feed address without a query string or fragment.");
 
-            string metadata = Path.Combine(Path.GetFullPath(buildDirectory), "build-info.json");
             var local = ReadLocal(metadata);
-            var release = ReadRelease(download(new Uri(feed, "latest.json"), IndexLimit), local);
-            string status = Compare(local, release);
+            var release = ReadRelease(download(new Uri(feed, "latest.json"), IndexLimit), running);
+            EngineUpdateStatus status = CompareRelease(local, release);
             if (status != null) return status;
 
             byte[] bytes = download(new Uri(feed, release.Hash + ".dll"), EngineLimit);
             if (bytes.Length == 0 || bytes.Length > EngineLimit || Hash(bytes) != release.Hash)
                 throw new InvalidDataException("The downloaded engine does not match its signed checksum.");
-            string directory = Path.GetDirectoryName(metadata);
-            using (AcquireLock(Path.Combine(directory, ".internet-update.lock")))
+            using (AcquireLock(Path.Combine(BuildDirectory, ".internet-update.lock")))
             {
+                cancellation.ThrowIfCancellationRequested();
                 local = ReadLocal(metadata);
-                if (local.Year != release.Year || local.Runtime != release.Runtime)
-                    throw new InvalidDataException("The installed Revit target changed during the download.");
-                status = Compare(local, release);
+                status = CompareRelease(local, release);
                 if (status != null) return status;
-                Stage(directory, metadata, local, release, bytes);
+                Stage(BuildDirectory, metadata, local, release, bytes);
+                return InstalledStatus(release);
             }
-            return ReloadMessage(release);
+        }
+
+        EngineUpdateStatus CompareRelease(Build local, Build release)
+        {
+            var installed = InstalledStatus(local);
+            int installedOrder = Compare(local, release);
+            int runningOrder = Compare(running, release);
+            if (installedOrder > 0 && runningOrder > 0) return null;
+            if (installed.CanApply) return installed;
+            if (installedOrder < 0 || runningOrder < 0)
+                return new EngineUpdateStatus("Your BIM TD engine is newer than this published build.");
+            return installed;
         }
 
         sealed class Build
@@ -140,28 +191,22 @@ namespace BimTd.Revit
             return build;
         }
 
-        static string Compare(Build local, Build release)
+        static int Compare(Build baseline, Build candidate)
         {
-            if (local.Hash == release.Hash)
+            if (baseline.Year != candidate.Year || baseline.Runtime != candidate.Runtime)
+                throw new InvalidDataException("The installed build does not match the running Revit year and runtime.");
+            if (baseline.Hash == candidate.Hash)
             {
-                if (local.Name != release.Name || local.Version != release.Version)
-                    throw new InvalidDataException("The release metadata disagrees with the installed engine identity.");
-                return Assembly.GetExecutingAssembly().GetName().Name == release.Name
-                    ? "BIM TD " + release.VersionText + " is up to date."
-                    : ReloadMessage(release);
+                if (baseline.Name != candidate.Name || baseline.Version != candidate.Version)
+                    throw new InvalidDataException("The build metadata disagrees with the engine identity.");
+                return 0;
             }
-            if (release.Version < local.Version || release.Time < local.Time)
-                return "The installed BIM TD engine is newer than this published build.";
-            if (release.Version == local.Version && release.Time == local.Time)
-                throw new InvalidDataException("Two different engines have the same version and build timestamp.");
-            if (release.Name == local.Name || release.Name == Assembly.GetExecutingAssembly().GetName().Name)
+            if (baseline.Name == candidate.Name)
                 throw new InvalidDataException("Different engine revisions must have distinct assembly identities.");
-            return null;
-        }
-
-        static string ReloadMessage(Build build)
-        {
-            return "BIM TD " + build.VersionText + " is ready. Click Reload to use this update.";
+            if (candidate.Version < baseline.Version || candidate.Time < baseline.Time) return -1;
+            if (candidate.Version == baseline.Version && candidate.Time == baseline.Time)
+                throw new InvalidDataException("Two different engines have the same version and build timestamp.");
+            return 1;
         }
 
         static void Stage(string directory, string metadata, Build local, Build release, byte[] bytes)
@@ -267,11 +312,12 @@ namespace BimTd.Revit
                 throw new InvalidDataException("The release address must use HTTPS without embedded credentials.");
         }
 
-        static byte[] Download(Uri address, int limit)
+        static byte[] Download(Uri address, int limit, CancellationToken cancellation)
         {
             var stopwatch = Stopwatch.StartNew();
             for (int redirects = 0; redirects <= 5; redirects++)
             {
+                cancellation.ThrowIfCancellationRequested();
                 RequireHttps(address);
                 int timeout = 60000 - (int)stopwatch.ElapsedMilliseconds;
                 if (timeout <= 0) throw new IOException("The update download timed out.");
@@ -283,6 +329,7 @@ namespace BimTd.Revit
                 request.UseDefaultCredentials = false;
                 request.Timeout = timeout;
                 request.ReadWriteTimeout = Math.Min(15000, timeout);
+                using (cancellation.Register(request.Abort))
                 using (var timer = new Timer(delegate { request.Abort(); }, null, timeout, Timeout.Infinite))
                 using (var response = (HttpWebResponse)request.GetResponse())
                 {

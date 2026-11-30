@@ -23,18 +23,18 @@ namespace BimTd.Loader
             }.Show();
         }
 
-        internal static void ShowReloaded(IntPtr owner, bool connected)
+        internal static void ShowUpdated(IntPtr owner, string version, bool connected)
         {
-            var dialog = CreateReloaded(connected);
+            var dialog = CreateUpdated(version, connected);
             if (owner != IntPtr.Zero) new WindowInteropHelper(dialog).Owner = owner;
             else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             dialog.ShowDialog();
         }
 
-        internal static Window CreateReloaded(bool connected)
+        internal static Window CreateUpdated(string version, bool connected)
         {
             var dialog = new Window {
-                Title = Title("Reload"), Width = 374, SizeToContent = SizeToContent.Height,
+                Title = Title(App.UpdateButtonName), Width = 374, SizeToContent = SizeToContent.Height,
                 ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 FontFamily = new FontFamily("Segoe UI"), FontSize = 13,
                 Background = SystemColors.WindowBrush, Foreground = SystemColors.WindowTextBrush
@@ -42,7 +42,8 @@ namespace BimTd.Loader
 
             var body = new StackPanel { Margin = new Thickness(16) };
             body.Children.Add(new TextBlock {
-                Text = "BIM TD has been reloaded.", FontSize = 15, FontWeight = FontWeights.SemiBold
+                Text = String.IsNullOrEmpty(version) ? "The BIM TD update is installed and running." : "BIM TD " + version + " is installed and running.",
+                TextWrapping = TextWrapping.Wrap, FontSize = 15, FontWeight = FontWeights.SemiBold
             });
             var connection = new TextBlock { Margin = new Thickness(0, 8, 0, 0) };
             connection.Inlines.Add(new Run("Connection: "));

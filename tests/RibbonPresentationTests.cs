@@ -19,10 +19,12 @@ class RibbonPresentationTests
     [STAThread]static void Main()
     {
         var connect=Make("Toggle");var status=Make("Status");var reload=Make("Reload");
+        reload.Text="Reload";
         reload.RejectUnchangedBindingWrites=true;
         using(var view=new RibbonPresentation(new IRibbonButton[]{connect,status,reload}))
         {
             view.Apply("engine-1.dll","Engine.Toggle","Engine.Information","Engine.Available");
+            Check(view.LegacyReload && reload.Text=="Reload" && reload.ToolTip.Contains("Load updated"),"old loader advertises its local Reload command");
             Check(connect.AssemblyName=="engine-1.dll"&&status.AssemblyName=="engine-1.dll"&&reload.AssemblyName=="loader.dll","commands refreshed while Reload stays stable");
             Check(connect.Image!=null&&status.Image!=null&&reload.Image!=null,"all three icons refreshed");
             Check(status.Text=="Information"&&status.ClassName=="Engine.Information","Information replaces Status in the middle stacked position");
@@ -49,6 +51,14 @@ class RibbonPresentationTests
             Check(status.AssemblyName=="engine-3.dll"&&status.ClassName=="Engine.Information"&&status.Text=="Information","stacked Information command targets the new engine");
         }
         Check(!information.Visible&&information.AssemblyName=="loader.dll"&&information.LargeImage==null,"Information state restored on engine stop");
+        reload.Text="Check for Updates";
+        using(var view=new RibbonPresentation(new IRibbonButton[]{connect,status,reload}))
+        {
+            view.Apply("engine-4.dll","Engine.Toggle","Engine.Information","Engine.Available");
+            Check(!view.LegacyReload && reload.Text=="Check for Updates" && reload.ToolTip.Contains("online"),"stable update button keeps its caption and online update help");
+            Check(reload.ClassName=="Loader.Reload" && reload.AssemblyName=="loader.dll","stable update button keeps its command bindings");
+        }
+        Check(reload.Text=="Check for Updates" && reload.ToolTip=="old tip","update presentation restored after shutdown");
         for(int i=0;i<4;i++)
         {
             var visual=new DrawingVisual();using(var dc=visual.RenderOpen())dc.DrawImage(RibbonPresentation.Icon(i),new System.Windows.Rect(0,0,16,16));

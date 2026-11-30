@@ -2,7 +2,7 @@
 
 [Bộ cài BIM TD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/Cai-BTD-Revit-2024-2027.exe) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
-Bộ cài Windows gồm các công cụ Sheet, Annotation, Family, Selection, Detection, Help và cầu nối MCP. Cài lần đầu bằng file EXE trong mục Releases. Với phiên bản đã có Check for Updates, mở BIM TD → MCP → Check for Updates, nhập địa chỉ kho này và bấm Check. Khi có thông báo đã tải xong, bấm Reload.
+Bộ cài Windows gồm các công cụ Sheet, Annotation, Family, Selection, Detection, Help và cầu nối MCP. Nếu cài lần đầu hoặc trên ribbon vẫn còn nút **Reload**, đóng Revit và chạy bộ cài mới nhất một lần. Sau đó mở **BIM TD → MCP → Check for Updates**. Công cụ tự kiểm tra kho phát hành chính thức. Khi có bản mới, bấm **Apply Update** để nạp ngay trong Revit. Máy nhận bản cập nhật không cần token GitHub.
 
 ## Mã nguồn và bản phát hành
 

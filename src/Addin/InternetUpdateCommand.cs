@@ -1,29 +1,33 @@
 using System;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.UI;
 using ElementSet = Autodesk.Revit.DB.ElementSet;
-using TextBox = System.Windows.Controls.TextBox;
 
 namespace BimTd.Revit
 {
     internal sealed class InternetUpdateRibbon : ToolPanelRibbon
     {
-        internal InternetUpdateRibbon(UIControlledApplication app) : base(app, "MCP")
+        internal InternetUpdateRibbon(UIControlledApplication app, bool legacyReload) : base(app, "MCP")
         {
             try
             {
+                if (!legacyReload)
+                {
+                    HideButton("BimTd.CheckForUpdates");
+                    return;
+                }
                 AddButton("BimTd.CheckForUpdates", "Check for\nUpdates", typeof(InternetUpdateCommand),
                     typeof(EngineCommandAvailability), Icon(16), Icon(32),
                     "Check for an engine update for this version of Revit.",
-                    "Enter the publisher's release source and click Check. Click Reload when the update is ready.");
+                    "Checks the official BIM TD release. When an update is ready, close the dialog and click Reload.");
                 ShowPanel();
             }
             catch { Dispose(); throw; }
@@ -52,11 +56,7 @@ namespace BimTd.Revit
         {
             try
             {
-                var app = data.Application;
-                string build = FindBuildDirectory(typeof(InternetUpdateCommand).Assembly.Location, app.Application.VersionNumber);
-                var window = new InternetUpdateWindow(build);
-                new WindowInteropHelper(window).Owner = app.MainWindowHandle;
-                window.ShowDialog();
+                Engine.Current.CheckForLegacyUpdates(data.Application.MainWindowHandle);
                 return Result.Succeeded;
             }
             catch (Exception ex)
@@ -91,116 +91,114 @@ namespace BimTd.Revit
 
     internal sealed class InternetUpdateWindow : RevitToolWindow
     {
-        readonly string buildDirectory;
-        readonly TextBox source = new TextBox { Padding = new Thickness(6, 4, 6, 4) };
-        readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0),
-            Visibility = Visibility.Collapsed };
-        readonly Button check = RevitButtonLayout.Center(new Button { Content = "Check", IsDefault = true, MinWidth = 78, Height = 30 });
-        readonly Button close = RevitButtonLayout.Center(new Button { Content = "Close", MinWidth = 78, Height = 30,
-            IsCancel = true, Margin = new Thickness(8, 0, 0, 0) });
-        bool busy;
+        readonly InternetEngineUpdate updater;
+        readonly bool applyInDialog;
+        readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        readonly Button check = RevitButtonLayout.Center(new Button { Content = "Check", MinWidth = 78, Height = 30 });
+        readonly Button apply = RevitButtonLayout.Center(new Button { Content = "Apply Update", MinWidth = 104, Height = 30,
+            Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed });
+        CancellationTokenSource checking;
+        string pendingHash;
 
-        internal InternetUpdateWindow(string build)
+        internal static bool ShowUpdates(InternetEngineUpdate updater, IntPtr owner, bool applyInDialog)
         {
-            buildDirectory = build;
+            var window = new InternetUpdateWindow(updater, applyInDialog);
+            new WindowInteropHelper(window).Owner = owner;
+            return window.ShowDialog() == true;
+        }
+
+        InternetUpdateWindow(InternetEngineUpdate updater, bool applyInDialog)
+        {
+            this.updater = updater;
+            this.applyInDialog = applyInDialog;
             Title = "BIM TD - " + InternetUpdateCommand.ButtonName;
-            Width = 500;
-            MinWidth = 360;
+            Width = 450;
+            MinWidth = 320;
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
             Background = SystemColors.WindowBrush;
 
             var body = new StackPanel { Margin = new Thickness(16) };
-            body.Children.Add(new Label { Content = "_Release source (HTTPS)", Target = source, Padding = new Thickness(0, 0, 0, 4) });
-            AutomationProperties.SetName(source, "Release source (HTTPS)");
-            body.Children.Add(source);
-            body.Children.Add(new TextBlock { Text = "Use the publisher's GitHub repository or release folder URL.",
-                Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
             body.Children.Add(status);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 12, 0, 0) };
             actions.Children.Add(check);
-            actions.Children.Add(close);
+            actions.Children.Add(apply);
+            actions.Children.Add(RevitButtonLayout.Center(new Button { Content = "Close", MinWidth = 78, Height = 30,
+                IsCancel = true, Margin = new Thickness(8, 0, 0, 0) }));
             body.Children.Add(actions);
             Content = body;
-            check.Click += Check;
-            Closing += (sender, args) => { if (busy) args.Cancel = true; };
+            check.Click += (sender, args) => Check(false);
+            apply.Click += Apply;
+            ContentRendered += (sender, args) => Check(true);
+            Closed += (sender, args) => { if (checking != null) checking.Cancel(); };
+        }
 
-            var package = Directory.GetParent(build).Parent.Parent;
+        async void Check(bool opening)
+        {
+            if (checking != null) return;
+            var request = new CancellationTokenSource();
+            checking = request;
+            check.IsEnabled = false;
+            SetStatus("Checking for a compatible BIM TD update...");
             try
             {
-                string path = File.Exists(SettingsPath) ? SettingsPath : Path.Combine(package.FullName, "update-source.txt");
-                if (File.Exists(path)) source.Text = File.ReadAllText(path).Trim();
+                var result = await Task.Run(() => {
+                    if (opening)
+                    {
+                        var local = updater.InspectInstalled();
+                        if (local.CanApply) return local;
+                    }
+                    return updater.Check(request.Token);
+                });
+                if (!request.IsCancellationRequested) ShowResult(result);
             }
-            catch (IOException ex) { ShowStatus("Enter the release source. " + ex.Message); }
-            catch (UnauthorizedAccessException ex) { ShowStatus("Enter the release source. " + ex.Message); }
-            Loaded += (sender, args) => source.Focus();
-        }
-
-        static string SettingsPath
-        {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BIM TD", "Updates", "source.txt"); }
-        }
-
-        internal static string NormalizeSource(string text)
-        {
-            Uri uri;
-            if (!Uri.TryCreate(text.Trim(), UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps ||
-                String.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
-                throw new ArgumentException("Enter an HTTPS release URL without credentials, a query string or a fragment.");
-            string url = uri.AbsoluteUri.TrimEnd('/');
-            if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
-                Regex.IsMatch(uri.AbsolutePath, @"\A/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/?\z"))
+            catch (Exception ex)
             {
-                if (url.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) url = url.Substring(0, url.Length - 4);
-                url += "/releases/latest/download";
+                if (request.IsCancellationRequested) return;
+                string error = "Could not check for updates. " + ex.Message;
+                try
+                {
+                    var local = updater.InspectInstalled();
+                    if (local.CanApply) ShowResult(local, error + "\n");
+                    else SetStatus(error);
+                }
+                catch (Exception validation) { SetStatus(error + "\n" + validation.Message); }
             }
-            return url + "/";
-        }
-
-        async void Check(object sender, RoutedEventArgs args)
-        {
-            if (busy) return;
-            try
-            {
-                string url = NormalizeSource(source.Text);
-                busy = true;
-                source.IsEnabled = check.IsEnabled = close.IsEnabled = false;
-                ShowStatus("Checking for a compatible engine update…");
-                string result = await Task.Run(() => InternetEngineUpdate.Run(url, buildDirectory));
-                source.Text = url;
-                try { SaveSource(url); }
-                catch (IOException ex) { result += "\nThe source could not be saved. " + ex.Message; }
-                catch (UnauthorizedAccessException ex) { result += "\nThe source could not be saved. " + ex.Message; }
-                ShowStatus(result);
-            }
-            catch (Exception ex) { ShowStatus(ex.Message); }
             finally
             {
-                busy = false;
-                source.IsEnabled = check.IsEnabled = close.IsEnabled = true;
+                checking = null;
+                request.Dispose();
+                check.IsEnabled = true;
             }
         }
 
-        static void SaveSource(string url)
+        void Apply(object sender, RoutedEventArgs args)
         {
-            string path = SettingsPath;
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, url);
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
+                var current = updater.InspectInstalled();
+                if (current.CanApply && current.PendingHash == pendingHash) DialogResult = true;
+                else ShowResult(current, "The installed revision changed. ");
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception ex) { SetStatus("Could not verify the update. " + ex.Message); }
         }
 
-        void ShowStatus(string text)
+        void ShowResult(EngineUpdateStatus result, string prefix = "")
         {
+            SetStatus(prefix + result.Message);
+            pendingHash = result.PendingHash;
+            if (!result.CanApply) return;
+            if (applyInDialog) apply.Visibility = Visibility.Visible;
+            else status.Text += " Close this dialog and click Reload.";
+        }
+
+        void SetStatus(string text)
+        {
+            pendingHash = null;
+            apply.Visibility = Visibility.Collapsed;
             status.Text = text;
-            status.Visibility = Visibility.Visible;
         }
     }
 }
