@@ -11,7 +11,7 @@ $references += '/reference:' + (Join-Path $RevitPath 'RevitAPIUI.dll')
 $test = Join-Path $PSScriptRoot 'LoaderUpdateTests.cs'
 try {
     New-Item -ItemType Directory -Path $work | Out-Null
-    $engines = foreach ($flags in @('TEST_ENGINE','TEST_ENGINE;UPDATE_CHECK','TEST_ENGINE;UPDATE_CHECK')) {
+    $engines = foreach ($flags in @('TEST_ENGINE','TEST_ENGINE;UPDATE_CHECK','TEST_ENGINE;UPDATE_CHECK;VERIFIED_UPDATE','TEST_ENGINE;VERIFIED_UPDATE')) {
         $engine = Join-Path $work ('BimTd.Revit.R' + [guid]::NewGuid().ToString('N') + '.dll')
         & $compiler /nologo /langversion:5 /platform:x64 "/define:$flags" /target:library "/out:$engine" @references $test | Out-Host
         if ($LASTEXITCODE) { throw 'Could not compile the update test fixture.' }

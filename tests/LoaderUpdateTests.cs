@@ -15,8 +15,16 @@ namespace BimTd.Revit
 #if UPDATE_CHECK
         public bool CheckForUpdates(string directory, IntPtr owner)
         {
-            if (owner != new IntPtr(123)) throw new Exception("Incorrect update dialog owner.");
+            if (owner.ToString() != File.ReadAllText(Path.Combine(directory, "owner"))) throw new Exception("Incorrect update dialog owner.");
             return File.Exists(Path.Combine(directory, "accepted"));
+        }
+#endif
+#if VERIFIED_UPDATE
+        public string PrepareUpdate(string directory, IntPtr owner)
+        {
+            if (owner.ToString() != File.ReadAllText(Path.Combine(directory, "owner"))) throw new Exception("Incorrect update dialog owner.");
+            string path = Path.Combine(directory, "verified");
+            return File.Exists(path) ? File.ReadAllText(path) : null;
         }
 #endif
     }
@@ -40,7 +48,7 @@ class LoaderUpdateTests
         Run(args);
     }
 
-    static void Stage(string directory, string file, string version)
+    static string Stage(string directory, string file, string version)
     {
         string hash;
         using (var stream = File.OpenRead(file))
@@ -51,12 +59,15 @@ class LoaderUpdateTests
         File.Copy(file, path);
         var build = new EngineBuild { product = "BIM TD", version = version, year = 2023, runtime = "net48", assemblyFile = relative, sha256 = hash };
         using (var metadata = File.Create(Path.Combine(directory, "build-info.json"))) new DataContractJsonSerializer(typeof(EngineBuild)).WriteObject(metadata, build);
+        return hash;
     }
 
     static void Run(string[] args)
     {
         string directory = args[1];
-        var owner = new IntPtr(123);
+        var host = new System.Windows.Window();
+        var owner = new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
+        File.WriteAllText(Path.Combine(directory, "owner"), owner.ToString());
         var app = new App();
         const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
         typeof(App).GetField("buildDirectory", fields).SetValue(app, directory);
@@ -65,22 +76,31 @@ class LoaderUpdateTests
         try
         {
             Stage(directory, args[2], "1.0");
-            Check(app.CheckForUpdates(owner) == true && app.EngineVersion == "1.0", "missing engine recovers from an installed revision");
-            Check(app.CheckForUpdates(owner) == false, "legacy engine with no pending revision stays active");
+            Check(app.CheckForUpdates(owner) == UpdateResult.LoadedInstalled && app.EngineVersion == "1.0", "missing engine recovers without claiming the latest online version");
+            Check(app.CheckForUpdates(owner) == UpdateResult.Unchanged, "legacy engine with no pending revision stays active");
             app.Toggle();
             Stage(directory, args[3], "2.0");
-            Check(app.CheckForUpdates(owner) == true && app.EngineVersion == "2.0" && app.Connected, "legacy engine switches to a staged update and restores its connection");
+            Check(app.CheckForUpdates(owner) == UpdateResult.LoadedInstalled && app.EngineVersion == "2.0" && app.Connected, "legacy engine switches to a staged update and restores its connection");
             Stage(directory, args[4], "3.0");
-            Check(app.CheckForUpdates(owner) == null && app.EngineVersion == "2.0" && app.Connected, "dismissed update preserves the running engine and connection");
+            Check(app.CheckForUpdates(owner) == UpdateResult.Closed && app.EngineVersion == "2.0" && app.Connected, "dismissed update preserves the running engine and connection");
             File.WriteAllText(Path.Combine(directory, "accepted"), "");
-            Check(app.CheckForUpdates(owner) == true && app.EngineVersion == "3.0" && app.Connected, "confirmed update installs during the same command");
-            Check(app.CheckForUpdates(owner) == false, "another check of the active revision skips replacement");
+            Check(app.CheckForUpdates(owner) == UpdateResult.LoadedInstalled && app.EngineVersion == "3.0" && app.Connected, "previous engine interface installs its local build");
+            var hash = Stage(directory, args[5], "4.0");
+            Check(app.CheckForUpdates(owner) == UpdateResult.Closed, "no online approval leaves the pending build untouched");
+            string approval = Path.Combine(directory, "verified");
+            File.WriteAllText(approval, new string('F', 64));
+            try { app.CheckForUpdates(owner); throw new Exception("accepted a different build"); }
+            catch (InvalidDataException) { Check(app.EngineVersion == "3.0" && app.Connected, "changed target rejected without stopping the running engine"); }
+            File.WriteAllText(approval, hash);
+            Check(app.CheckForUpdates(owner, true) == UpdateResult.LoadedLatest && app.EngineVersion == "4.0" && app.Connected, "one verified click renders loading, activates the expected build and retains connection");
+            Check(app.CheckForUpdates(owner) == UpdateResult.Unchanged, "recheck of active hash does not produce a success notification");
             var dialog = ButtonDialog.CreateUpdated(app.EngineVersion, app.Connected);
             var layout = (StackPanel)dialog.Content;
             var body = (StackPanel)layout.Children[0];
-            Check(dialog.Title == "BIM TD - Check for Updates" && ((TextBlock)body.Children[0]).Text.Contains("3.0 is installed and running"), "result dialog uses the button title and active version");
+            Check(dialog.Title == "BIM TD - Update" && ((TextBlock)body.Children[0]).Text == "Latest version loaded successfully." &&
+                ((TextBlock)body.Children[1]).Text.Contains("4.0"), "result dialog uses exact success text and active version");
         }
-        finally { app.OnShutdown(null); }
+        finally { app.OnShutdown(null); host.Close(); }
     }
 }
 #endif

@@ -106,6 +106,19 @@ class InternetEngineUpdateTests
                 Assert(!updater.InspectInstalled().CanApply, "active engine cannot be applied again");
                 var entry = Build(newName, newHash, NewDate);
                 var index = Index(entry);
+                var newerForInfo = Build(newName, newHash, NewDate);
+                newerForInfo["version"] = "0.3.1.0";
+                string metadataBeforeNotice = File.ReadAllText(metadata);
+                var infoVersion = updater.NewerPublishedVersion(Feed, Source(Index(newerForInfo), null), System.Threading.CancellationToken.None);
+                Assert(infoVersion == new Version("0.3.1.0"), "Information reads only the signed index for a newer version");
+                Assert(File.ReadAllText(metadata) == metadataBeforeNotice && !Directory.Exists(Path.Combine(root, "revisions", newHash)),
+                    "Information leaves the installed metadata and engine revisions untouched");
+                Assert(updater.NewerPublishedVersion(Feed, Source(index, null), System.Threading.CancellationToken.None) == null,
+                    "Information ignores same-version rebuilds");
+                var earlier = Build(newName, newHash, NewDate);
+                earlier["version"] = "0.2.9.0";
+                Assert(updater.NewerPublishedVersion(Feed, Source(Index(earlier), null), System.Threading.CancellationToken.None) == null,
+                    "Information ignores numerically older versions even when built later");
                 Reject(delegate { updater.Check("http://example.invalid", Source(index, null)); }, "HTTP");
                 Reject(delegate { updater.Check("https://secret@example.invalid", Source(index, null)); }, "credentials");
                 var envelope = (Dictionary<string, object>)RuntimeJson.Parse(Encoding.UTF8.GetString(index));
@@ -113,10 +126,15 @@ class InternetEngineUpdateTests
                 badSignature[0] ^= 1;
                 envelope["signature"] = Convert.ToBase64String(badSignature);
                 var tampered = Encoding.UTF8.GetBytes(RuntimeJson.Stringify(envelope));
+                Reject(delegate { updater.NewerPublishedVersion(Feed, Source(tampered, null), System.Threading.CancellationToken.None); }, "Information rejects unsigned changes");
                 Reject(delegate { updater.Check(Feed, Source(tampered, null)); }, "modified signature");
                 Reject(delegate { updater.Check(Feed, Source(Index(entry, entry), null)); }, "duplicate target");
                 var other = Build(newName, newHash, NewDate);
                 other["year"] = 2024;
+                Reject(delegate { updater.NewerPublishedVersion(Feed, Source(Index(other), null), System.Threading.CancellationToken.None); }, "Information rejects another Revit year");
+                var otherRuntime = Build(newName, newHash, NewDate);
+                otherRuntime["runtime"] = "net8.0-windows";
+                Reject(delegate { updater.NewerPublishedVersion(Feed, Source(Index(otherRuntime), null), System.Threading.CancellationToken.None); }, "Information rejects another runtime");
                 Reject(delegate { updater.Check(Feed, Source(Index(other), null)); }, "other Revit target");
                 other["year"] = 2023;
                 other["apiFileVersion"] = "24.0.0.0";
@@ -135,13 +153,14 @@ class InternetEngineUpdateTests
                 var source = Source(index, newBytes);
                 var results = new EngineUpdateStatus[4];
                 Parallel.For(0, results.Length, i => results[i] = updater.Check(Feed, source));
-                foreach (var result in results) Assert(result.CanApply && result.PendingHash == newHash, "staged state visible to concurrent checks");
+                foreach (var result in results) Assert(result.CanApply && result.MatchesPublished && result.PendingHash == newHash, "concurrent checks identify the exact signed publication");
                 var now = (Dictionary<string,object>)RuntimeJson.Parse(File.ReadAllText(metadata));
                 Assert((string)now["sha256"] == newHash && Hash(File.ReadAllBytes(Path.Combine(root, (string)now["assemblyFile"]))) == newHash, "atomic target is verified revision");
                 Assert((string)now["loaderSha256"] == (string)old["loaderSha256"] && (string)now["loaderFile"] == (string)old["loaderFile"], "loader metadata preserved");
                 Assert((string)((Dictionary<string,object>)now["futureField"])["message"] == "retained" && !(bool)now["runtimeTested"], "unknown field preserved and test status reset");
                 Assert(File.Exists(Path.Combine(root, oldFile)), "previous revision retained");
-                Assert(updater.Check(Feed, Source(Index(Build(oldName, oldHash, OldDate)), null)).CanApply, "older publication keeps the newer staged update");
+                var behind = updater.Check(Feed, Source(Index(Build(oldName, oldHash, OldDate)), null));
+                Assert(behind.CanApply && !behind.MatchesPublished, "older publication keeps the local staged update without marking it verified online");
                 Assert(updater.Check(Feed, Source(index, null)).CanApply, "already staged build skips asset download");
                 Assert(updater.InspectInstalled().PendingHash == newHash, "pending revision verifies offline");
                 now["builtUtc"] = "2025-01-01T00:00:00Z";

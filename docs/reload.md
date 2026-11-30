@@ -1,6 +1,6 @@
 # BIM TD engine updates
 
-Open **BIM TD > MCP > Check for Updates** to check the official release for the running Revit version. Choose **Apply Update** to activate a verified update. Install the current full setup once and restart Revit on machines that still show **Reload**. The stable command ID remains `BimTd.Reload`.
+Open **BIM TD > MCP > Update** to check the official release for the running Revit version. The command loads a verified newer version when available. **Information** displays the installed version and optionally points to Update. Install the current full setup once and restart Revit on machines that still show **Reload**. The stable command ID remains `BimTd.Reload`.
 
 ## Legacy loader and historical test notes
 

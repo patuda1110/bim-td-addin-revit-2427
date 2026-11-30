@@ -13,9 +13,11 @@ using Color = System.Windows.Media.Color;
 
 namespace BimTd.Loader
 {
+    internal enum UpdateResult { Closed, Unchanged, LoadedInstalled, LoadedLatest }
+
     public sealed class App : IExternalApplication
     {
-        internal const string UpdateButtonName = "Check for Updates";
+        internal const string UpdateButtonName = "Update";
         internal static App Current;
         UIControlledApplication application;
         string root, buildDirectory, runtime;
@@ -50,8 +52,8 @@ namespace BimTd.Loader
                 ((PushButton)buttons[1]).Image = Icon(1);
                 buttons[1].ToolTip = "View the BIM TD connection status and version.";
                 ((PushButton)buttons[2]).Image = Icon(2);
-                buttons[2].ToolTip = "Check online for BIM TD updates.";
-                buttons[2].LongDescription = "Review available updates and install the latest engine without closing Revit. Installing an update preserves the connection state and cancels pending MCP requests.";
+                buttons[2].ToolTip = "Check online and load the latest BIM TD version.";
+                buttons[2].LongDescription = "Checks the official release and automatically loads a verified update without closing Revit. Updating preserves the connection state and cancels pending MCP requests.";
                 try { LoadLatest(); }
                 catch (Exception ex) { ButtonDialog.Show(UpdateButtonName, "Unable to start the BIM TD engine. Install a valid build, then click " + UpdateButtonName + ".\n\n" + ex.Message); }
                 UpdateButton(); return Result.Succeeded;
@@ -81,18 +83,29 @@ namespace BimTd.Loader
         {
             if (slot.IsFaulted) throw new InvalidOperationException("The engine requires cleanup. Save your work and restart Revit.");
         }
-        internal bool? CheckForUpdates(IntPtr owner)
+        internal UpdateResult CheckForUpdates(IntPtr owner, bool showLoading = false)
         {
             EnsureHealthy();
             var engine = (EngineHandle)slot.Current;
-            if (engine != null && engine.CheckForUpdates(buildDirectory, owner) == false) return null;
-            // Stop the running engine only after its update dialog has finished and returned.
-            return LoadLatest();
+            string expectedHash = null;
+            if (engine != null && engine.CanPrepareUpdate)
+            {
+                expectedHash = engine.PrepareUpdate(buildDirectory, owner);
+                if (expectedHash == null) return UpdateResult.Closed;
+            }
+            else if (engine != null && engine.CheckForUpdates(buildDirectory, owner) == false) return UpdateResult.Closed;
+            // Finish the engine's dialog before stopping it. Re-read the approved hash when loading.
+            Func<bool> load = () => LoadLatest(expectedHash);
+            bool loaded = showLoading ? ButtonDialog.LoadWithProgress(owner, expectedHash != null, load) : load();
+            if (!loaded) return UpdateResult.Unchanged;
+            return expectedHash == null ? UpdateResult.LoadedInstalled : UpdateResult.LoadedLatest;
         }
-        internal bool LoadLatest()
+        internal bool LoadLatest(string expectedHash = null)
         {
             EnsureHealthy();
             var build = EngineBuild.Read(buildDirectory, year, runtime);
+            if (expectedHash != null && !String.Equals(expectedHash, build.sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installed revision changed after verification. Click Update to check again.");
             if (slot.Current != null && String.Equals(activeHash, build.sha256, StringComparison.OrdinalIgnoreCase)) return false;
             if (loads >= 16) throw new InvalidOperationException("The session load limit has been reached. Save your work and restart Revit.");
             var assembly = assemblies.Load(build.AssemblyPath); loads++;
@@ -130,7 +143,7 @@ namespace BimTd.Loader
     internal sealed class EngineHandle : IRuntime
     {
         readonly object instance;
-        readonly MethodInfo start, stop, toggle, checkForUpdates;
+        readonly MethodInfo start, stop, toggle, checkForUpdates, prepareUpdate;
         readonly PropertyInfo running;
         readonly UIControlledApplication app;
         readonly string root;
@@ -140,6 +153,7 @@ namespace BimTd.Loader
             var type=assembly.GetType("BimTd.Revit.Engine",true);
             start=type.GetMethod("Start",new[]{typeof(UIControlledApplication),typeof(string)});stop=type.GetMethod("Stop",Type.EmptyTypes);toggle=type.GetMethod("Toggle",Type.EmptyTypes);running=type.GetProperty("IsRunning");
             checkForUpdates = type.GetMethod("CheckForUpdates", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string), typeof(IntPtr) }, null);
+            prepareUpdate = type.GetMethod("PrepareUpdate", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string), typeof(IntPtr) }, null);
             if(start==null||stop==null||toggle==null||running==null)throw new InvalidDataException("The engine reload interface is incomplete.");
             instance=Activator.CreateInstance(type);
         }
@@ -148,6 +162,12 @@ namespace BimTd.Loader
         public void Stop() { Invoke(stop,null); }
         public void Connect() { if(!IsRunning)Toggle(); }
         internal void Toggle() { Invoke(toggle,null); }
+        internal bool CanPrepareUpdate { get { return prepareUpdate != null; } }
+        internal string PrepareUpdate(string buildDirectory, IntPtr owner)
+        {
+            if (prepareUpdate.ReturnType != typeof(string)) throw new InvalidDataException("The engine update interface is incompatible.");
+            return (string)Invoke(prepareUpdate, new object[] { buildDirectory, owner });
+        }
         internal bool? CheckForUpdates(string buildDirectory, IntPtr owner)
         {
             if (checkForUpdates == null) return null;
@@ -183,10 +203,12 @@ namespace BimTd.Loader
             {
                 var app = App.Current;
                 var owner = data.Application.MainWindowHandle;
-                bool? installed = app.CheckForUpdates(owner);
-                if (installed == true)
+                var result = app.CheckForUpdates(owner, true);
+                if (result == UpdateResult.LoadedLatest)
                     ButtonDialog.ShowUpdated(owner, app.EngineVersion, app.Connected);
-                else if (installed == false)
+                else if (result == UpdateResult.LoadedInstalled)
+                    ButtonDialog.Show(App.UpdateButtonName, "The installed BIM TD engine is now running.");
+                else if (result == UpdateResult.Unchanged)
                     ButtonDialog.Show(App.UpdateButtonName, "The latest installed BIM TD engine is already running.");
                 return Result.Succeeded;
             }

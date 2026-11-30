@@ -24,7 +24,7 @@ namespace BimTd.Revit
                     HideButton("BimTd.CheckForUpdates");
                     return;
                 }
-                AddButton("BimTd.CheckForUpdates", "Check for\nUpdates", typeof(InternetUpdateCommand),
+                AddButton("BimTd.CheckForUpdates", "Update", typeof(InternetUpdateCommand),
                     typeof(EngineCommandAvailability), Icon(16), Icon(32),
                     "Check for an engine update for this version of Revit.",
                     "Checks the official BIM TD release. When an update is ready, close the dialog and click Reload.");
@@ -50,7 +50,7 @@ namespace BimTd.Revit
     [Transaction(TransactionMode.ReadOnly)]
     public sealed class InternetUpdateCommand : IExternalCommand
     {
-        internal const string ButtonName = "Check for Updates";
+        internal const string ButtonName = "Update";
 
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
@@ -94,17 +94,16 @@ namespace BimTd.Revit
         readonly InternetEngineUpdate updater;
         readonly bool applyInDialog;
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        readonly Button check = RevitButtonLayout.Center(new Button { Content = "Check", MinWidth = 78, Height = 30 });
-        readonly Button apply = RevitButtonLayout.Center(new Button { Content = "Apply Update", MinWidth = 104, Height = 30,
-            Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed });
+        readonly Button retry = RevitButtonLayout.Center(new Button { Content = "Retry", MinWidth = 78, Height = 30, Visibility = Visibility.Collapsed });
+        readonly ProgressBar progress = new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 10, 0, 0) };
         CancellationTokenSource checking;
         string pendingHash;
 
-        internal static bool ShowUpdates(InternetEngineUpdate updater, IntPtr owner, bool applyInDialog)
+        internal static string ShowUpdates(InternetEngineUpdate updater, IntPtr owner, bool applyInDialog)
         {
             var window = new InternetUpdateWindow(updater, applyInDialog);
             new WindowInteropHelper(window).Owner = owner;
-            return window.ShowDialog() == true;
+            return window.ShowDialog() == true ? window.pendingHash : null;
         }
 
         InternetUpdateWindow(InternetEngineUpdate updater, bool applyInDialog)
@@ -120,85 +119,62 @@ namespace BimTd.Revit
             Background = SystemColors.WindowBrush;
 
             var body = new StackPanel { Margin = new Thickness(16) };
+            status.Text = "Checking for the latest BIM TD version...";
             body.Children.Add(status);
+            body.Children.Add(progress);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 12, 0, 0) };
-            actions.Children.Add(check);
-            actions.Children.Add(apply);
+            actions.Children.Add(retry);
             actions.Children.Add(RevitButtonLayout.Center(new Button { Content = "Close", MinWidth = 78, Height = 30,
                 IsCancel = true, Margin = new Thickness(8, 0, 0, 0) }));
             body.Children.Add(actions);
             Content = body;
-            check.Click += (sender, args) => Check(false);
-            apply.Click += Apply;
-            ContentRendered += (sender, args) => Check(true);
+            retry.Click += (sender, args) => Check();
+            ContentRendered += (sender, args) => Check();
             Closed += (sender, args) => { if (checking != null) checking.Cancel(); };
         }
 
-        async void Check(bool opening)
+        async void Check()
         {
             if (checking != null) return;
             var request = new CancellationTokenSource();
             checking = request;
-            check.IsEnabled = false;
-            SetStatus("Checking for a compatible BIM TD update...");
+            retry.Visibility = Visibility.Collapsed;
+            progress.Visibility = Visibility.Visible;
+            status.Text = "Checking for the latest BIM TD version...";
             try
             {
-                var result = await Task.Run(() => {
-                    if (opening)
-                    {
-                        var local = updater.InspectInstalled();
-                        if (local.CanApply) return local;
-                    }
-                    return updater.Check(request.Token);
-                });
-                if (!request.IsCancellationRequested) ShowResult(result);
+                var result = await Task.Run(() => updater.Check(request.Token));
+                if (request.IsCancellationRequested) return;
+                status.Text = result.Message;
+                if (!result.CanApply) return;
+                if (!result.MatchesPublished) {
+                    status.Text = "The installed update is newer than the published version.";
+                    return;
+                }
+                var local = updater.InspectInstalled();
+                if (local.PendingHash != result.PendingHash)
+                    throw new InvalidDataException("The installed revision changed during the update check.");
+                if (applyInDialog) {
+                    pendingHash = result.PendingHash;
+                    DialogResult = true;
+                } else {
+                    status.Text += " Close this dialog and click Reload.";
+                }
             }
             catch (Exception ex)
             {
                 if (request.IsCancellationRequested) return;
-                string error = "Could not check for updates. " + ex.Message;
-                try
-                {
-                    var local = updater.InspectInstalled();
-                    if (local.CanApply) ShowResult(local, error + "\n");
-                    else SetStatus(error);
-                }
-                catch (Exception validation) { SetStatus(error + "\n" + validation.Message); }
+                status.Text = "Could not verify the latest BIM TD version. " + ex.Message;
+                retry.Visibility = Visibility.Visible;
             }
             finally
             {
                 checking = null;
                 request.Dispose();
-                check.IsEnabled = true;
+                progress.Visibility = Visibility.Collapsed;
             }
         }
 
-        void Apply(object sender, RoutedEventArgs args)
-        {
-            try
-            {
-                var current = updater.InspectInstalled();
-                if (current.CanApply && current.PendingHash == pendingHash) DialogResult = true;
-                else ShowResult(current, "The installed revision changed. ");
-            }
-            catch (Exception ex) { SetStatus("Could not verify the update. " + ex.Message); }
-        }
-
-        void ShowResult(EngineUpdateStatus result, string prefix = "")
-        {
-            SetStatus(prefix + result.Message);
-            pendingHash = result.PendingHash;
-            if (!result.CanApply) return;
-            if (applyInDialog) apply.Visibility = Visibility.Visible;
-            else status.Text += " Close this dialog and click Reload.";
-        }
-
-        void SetStatus(string text)
-        {
-            pendingHash = null;
-            apply.Visibility = Visibility.Collapsed;
-            status.Text = text;
-        }
     }
 }

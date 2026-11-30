@@ -28,6 +28,9 @@
 !/docs/compatibility.md
 !/docs/reload.md
 !/docs/standalone-package.md
+!/docs/ui/
+!/docs/ui/*.png
+!/docs/ui/README.md
 **/obj/
 **/bin/
 **/.env*

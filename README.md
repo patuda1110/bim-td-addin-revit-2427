@@ -2,7 +2,123 @@
 
 [Bộ cài BIM TD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/Cai-BTD-Revit-2024-2027.exe) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
-Bộ cài Windows gồm các công cụ Sheet, Annotation, Family, Selection, Detection, Help và cầu nối MCP. Nếu cài lần đầu hoặc trên ribbon vẫn còn nút **Reload**, đóng Revit và chạy bộ cài mới nhất một lần. Sau đó mở **BIM TD → MCP → Check for Updates**. Công cụ tự kiểm tra kho phát hành chính thức. Khi có bản mới, bấm **Apply Update** để nạp ngay trong Revit. Máy nhận bản cập nhật không cần token GitHub.
+BIM TD bổ sung 15 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
+
+![Các nút trên ribbon BIM TD trong Revit](docs/ui/ribbon.png)
+
+## Cài đặt và cập nhật
+
+1. Đóng Revit, chạy bộ cài Windows ở đầu trang và chọn đúng năm Revit đang dùng.
+2. Trong Revit, mở **BIM TD → MCP → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
+3. Khi muốn nạp bản mới, chọn **BIM TD → MCP → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
+
+## Giao diện các công cụ
+
+Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấm vào ảnh để xem kích thước gốc. Các bảng dùng dữ liệu minh họa từ Revit và môi trường kiểm thử của add-in.
+
+<details>
+
+<summary><strong>Sheet</strong> · Fast Sheets, Fast Views</summary>
+
+**Fast Sheets** · Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc.
+
+![Giao diện Fast Sheets](docs/ui/fast-sheets.png)
+
+**Fast Views** · Chọn view nguồn, đặt tên các bản sao và chọn chế độ nhân bản. Đánh dấu **Place on Sheet** để đặt view lên sheet đích.
+
+![Giao diện Fast Views](docs/ui/fast-views.png)
+
+</details>
+
+<details>
+
+<summary><strong>Annotation</strong> · Empty Tags, Annotation Overlaps, Auto Tag Elevation</summary>
+
+**Empty Tags** · Quét tag và keynote bị trống hoặc hiển thị dấu hỏi. Chọn một kết quả để mở view hoặc sheet chứa nó.
+
+![Giao diện Empty Tags](docs/ui/empty-tags.png)
+
+**Annotation Overlaps** · Chọn phạm vi và cặp loại chú thích cần kiểm tra. Bấm **Scan** để tìm các chú thích chồng lên nhau.
+
+![Giao diện Annotation Overlaps](docs/ui/annotation-overlaps.png)
+
+**Auto Tag Elevation** · Chọn kiểu ghi cao độ cho sàn và trần, phía đặt nhãn và khoảng cách. Đánh dấu các view cần ghi rồi bấm **Apply**.
+
+![Giao diện Auto Tag Elevation](docs/ui/auto-tag-elevation.png)
+
+</details>
+
+<details>
+
+<summary><strong>Family</strong> · Convert In-Place, Create Families, Modify Families</summary>
+
+**Convert In-Place** · Chuyển đối tượng Model In-Place đã chọn thành family có thể nạp lại. Đặt tên và chọn Category, rồi đánh dấu **Duplicate** nếu muốn giữ bản gốc.
+
+![Giao diện Convert In-Place](docs/ui/convert-in-place.png)
+
+**Create Families** · Tạo nhiều tệp RFA theo danh sách. Khai báo Category, kích thước, tham số và thư mục lưu cho các family cần tạo.
+
+![Giao diện Create Families](docs/ui/create-families.png)
+
+**Modify Families** · Tìm family theo tên, đổi tên hoặc Category rồi xem các thay đổi trong **Preview** trước khi áp dụng.
+
+![Giao diện Modify Families](docs/ui/modify-families.png)
+
+</details>
+
+<details>
+
+<summary><strong>Selection</strong> · Elements, Pattern</summary>
+
+**Elements** · Chọn Category rồi thêm điều kiện theo thuộc tính của đối tượng đã đặt. Chạy lại bộ lọc đã lưu trong view hiện tại hoặc toàn mô hình.
+
+![Giao diện Elements](docs/ui/elements.png)
+
+**Pattern** · Tra cứu kiểu nét, mẫu nét, mẫu tô và vật liệu. Chọn nhiều mục để đổi tên hàng loạt hoặc chọn một vật liệu để sửa **Identity Data**.
+
+![Giao diện Pattern](docs/ui/pattern.png)
+
+</details>
+
+<details>
+
+<summary><strong>Detection</strong> · Model Clash</summary>
+
+**Model Clash** · Chọn Scope Box hoặc toàn dự án và đặt dung sai. Bấm **Scan**, chọn cặp va chạm rồi dùng **Show Pair** để tìm hai đối tượng.
+
+![Giao diện Model Clash](docs/ui/model-clash.png)
+
+</details>
+
+<details>
+
+<summary><strong>Help</strong> · Quick Search</summary>
+
+**Quick Search** · Nhập câu hỏi bằng tiếng Việt hoặc tiếng Anh để tìm đúng nút trên ribbon và đọc hướng dẫn sử dụng.
+
+![Giao diện Quick Search](docs/ui/quick-search.png)
+
+</details>
+
+<details>
+
+<summary><strong>MCP</strong> · Connect / Disconnect, Update, Information</summary>
+
+**Connect / Disconnect** · Bật hoặc ngắt kết nối giữa Revit và ứng dụng MCP đã cấu hình. Trạng thái kết nối xuất hiện trên thanh Options Bar.
+
+![Giao diện Connect / Disconnect](docs/ui/mcp-connection.png)
+
+**Update** · Tìm và nạp bản cập nhật tương thích với phiên bản Revit đang dùng. Hộp thoại cho biết tiến trình và kết quả.
+
+![Giao diện Update đang nạp phiên bản mới](docs/ui/update.png)
+
+![Thông báo sau khi nạp thành công](docs/ui/update-success.png)
+
+**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở BIM TD → MCP → Update.
+
+![Giao diện Information](docs/ui/information.png)
+
+</details>
 
 ## Mã nguồn và bản phát hành
 
@@ -18,4 +134,6 @@ Chạy `npm test` với Node.js và Python 3. Có thể đặt biến `PYTHON` t
 
 ## Phát hành từ máy nhà
 
-Commit mã nguồn trên nhánh `main` trước khi build. Tạo bộ cài, kiểm tra SHA-256 của EXE và chạy `scripts/New-InternetRelease.ps1 -BuildRoot <bin> -Destination <Release>` trên máy giữ khóa ký. Chạy `scripts/Publish-GitHubRelease.ps1` với `-SourceCheckout`, `-ReleaseDirectory`, `-BootstrapInstaller` và `-BootstrapSha256`. Công cụ xác minh tài khoản `patuda1110`, đẩy commit theo kiểu fast-forward và phát hành bản cài với các engine đã ký. Nhập token trong cửa sổ riêng trên máy nhà. Máy nhận cập nhật dùng URL công khai của kho.
+Máy phát hành lưu quyền của tài khoản **patuda1110** trong Git Credential Manager của Windows. Lần thiết lập đầu, chạy `scripts/Publish-GitHubRelease.ps1 -Login` và xác nhận tài khoản trong trình duyệt. Các máy sử dụng add-in chỉ cần truy cập Internet.
+
+Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi commit tệp phiên bản cùng các thay đổi đã kiểm tra trên nhánh `main`. Chạy `scripts/Complete-ProductRelease.ps1` để build cùng một phiên bản cho các năm Revit, kiểm thử bộ cài, ký gói cập nhật và đăng GitHub Release. Máy phát hành dùng thư mục `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`, hoặc truyền đường dẫn bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được giữ theo commit để tiếp tục khi mất mạng. Thay đổi riêng tài liệu dùng `scripts/Publish-GitHubRelease.ps1 -SourceOnly`.

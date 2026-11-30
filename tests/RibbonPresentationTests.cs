@@ -55,7 +55,7 @@ class RibbonPresentationTests
         using(var view=new RibbonPresentation(new IRibbonButton[]{connect,status,reload}))
         {
             view.Apply("engine-4.dll","Engine.Toggle","Engine.Information","Engine.Available");
-            Check(!view.LegacyReload && reload.Text=="Check for Updates" && reload.ToolTip.Contains("online"),"stable update button keeps its caption and online update help");
+            Check(!view.LegacyReload && reload.Text=="Update" && reload.ToolTip.Contains("online"),"engine-only upgrade renames an installed Check for Updates button to Update");
             Check(reload.ClassName=="Loader.Reload" && reload.AssemblyName=="loader.dll","stable update button keeps its command bindings");
         }
         Check(reload.Text=="Check for Updates" && reload.ToolTip=="old tip","update presentation restored after shutdown");

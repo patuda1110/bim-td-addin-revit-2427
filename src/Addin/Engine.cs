@@ -9,8 +9,6 @@ using BimTd.Core;
 [assembly: AssemblyDescription("BIM TD local Revit API, Ribbon and C# MCP bridge")]
 [assembly: AssemblyCompany("BIM TD")]
 [assembly: AssemblyProduct("BIM TD")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
 
 namespace BimTd.Revit
 {
@@ -37,6 +35,11 @@ namespace BimTd.Revit
         UIControlledApplication application;
         bool mcpIncluded;
         internal bool McpIncluded { get { return mcpIncluded; } }
+        internal Version NewerPublishedVersion(System.Threading.CancellationToken cancellation)
+        {
+            var service = updater;
+            return service == null ? null : service.NewerPublishedVersion(cancellation);
+        }
         internal const string McpUnavailableMessage = "MCP is not included in this package. Local BIM TD tools do not require MCP. Install an MCP-enabled package to use Connect MCP.";
         public bool IsRunning { get { return Host != null && Host.IsRunning; } }
         public void Start(UIControlledApplication app, string root)
@@ -123,6 +126,12 @@ namespace BimTd.Revit
         }
 
         public bool CheckForUpdates(string buildDirectory, IntPtr owner)
+        {
+            // Retain the original loader interface for existing installations.
+            return PrepareUpdate(buildDirectory, owner) != null;
+        }
+
+        public string PrepareUpdate(string buildDirectory, IntPtr owner)
         {
             var service = GetUpdater();
             if (!String.Equals(Path.GetFullPath(buildDirectory), service.BuildDirectory, StringComparison.OrdinalIgnoreCase))

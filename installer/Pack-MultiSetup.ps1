@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = Join-Path $root 'Cai-BTD-Revit-2024-2027.exe'
 $projectRoot = Split-Path $root -Parent
+$productVersion = & (Join-Path $projectRoot 'scripts\Get-ProductVersion.ps1') -CheckOnly
 $exporter = Join-Path $projectRoot 'scripts\Export-Package.ps1'
 $portableNode = Join-Path $projectRoot 'PortableNode'
 $refs = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
@@ -38,11 +39,13 @@ foreach ($variant in $variants) {
     $folder = Join-Path $payloadRoot $payloadName
     $archive = "$folder.zip"
     & $exporter -Year ([int]$year) -Runtime $runtime -Destination $folder -IncludeMcp
+    $info = Get-Content -Raw -LiteralPath (Join-Path $folder "bin\$year\$runtime\build-info.json") | ConvertFrom-Json
+    if ($info.version -cne $productVersion) { throw "Rebuild $variant for BIM TD $productVersion before packaging." }
     Copy-Item -LiteralPath (Join-Path $root 'KET-NOI-MCP.txt') -Destination $folder
     [IO.Compression.ZipFile]::CreateFromDirectory($folder, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
     $options += "/resource:$archive,$payloadName"
 }
-& $csc @options (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs')
+& $csc @options (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) {
     throw 'Setup compilation failed.'
 }

@@ -48,8 +48,9 @@ namespace BimTd.Revit
             }
             else
             {
-                reload.ToolTip = "Check online for BIM TD updates.";
-                reload.LongDescription = "Review available updates and install the latest engine without closing Revit. Installing an update preserves the connection state and cancels pending MCP requests.";
+                reload.Text = "Update";
+                reload.ToolTip = "Check online and load the latest BIM TD version.";
+                reload.LongDescription = "Checks the official release and automatically loads a verified update without closing Revit. Updating preserves the connection state and cancels pending MCP requests.";
             }
             if (information != null)
             {

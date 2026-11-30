@@ -1,15 +1,59 @@
 ﻿#requires -Version 5.1
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Release')]
 param(
-    [Parameter(Mandatory=$true)][string]$ReleaseDirectory,
-    [string]$PublicKeyFile,
-    [string]$BootstrapInstaller,
-    [string]$BootstrapSha256,
-    [string]$SourceCheckout = (Split-Path $PSScriptRoot -Parent),
-    [switch]$VerifyOnly
+    [Parameter(ParameterSetName='Release')][string]$ReleaseDirectory,
+    [Parameter(ParameterSetName='Release')][string]$PublicKeyFile,
+    [Parameter(ParameterSetName='Release')][string]$BootstrapInstaller,
+    [Parameter(ParameterSetName='Release')][string]$BootstrapSha256,
+    [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Source')][string]$SourceCheckout,
+    [Parameter(ParameterSetName='Release')][switch]$VerifyOnly,
+    [Parameter(ParameterSetName='Login',Mandatory=$true)][switch]$Login,
+    [Parameter(ParameterSetName='Check',Mandatory=$true)][switch]$CheckAccess,
+    [Parameter(ParameterSetName='Source',Mandatory=$true)][switch]$SourceOnly
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
+$owner = 'patuda1110'
+$repo = 'bim-td-addin-revit-2427'
+$repoUrl = "https://github.com/$owner/$repo"
+$repoApi = "https://api.github.com/repos/$owner/$repo"
+if (!$SourceCheckout) { $SourceCheckout = Split-Path $PSScriptRoot -Parent }
+
+function Get-PublisherCredential {
+    # GCM filters accounts by the supplied username. Never invoke a generic Git credential helper.
+    $missing = 'Chưa có phiên GitHub của patuda1110. Chạy Publish-GitHubRelease.ps1 -Login trên máy phát hành.'
+    $accounts = @(git credential-manager github list --url https://github.com --no-ui)
+    if ($LASTEXITCODE -or !($accounts -match '^\s*patuda1110\s*$')) { throw $missing }
+    # Browser login stores the account under the host; a repository path selects a different store key.
+    $inputRecord = "protocol=https`nhost=github.com`nusername=patuda1110`n`n"
+    $previousInteractive = $env:GCM_INTERACTIVE
+    $previousTrace = $env:GCM_TRACE
+    try {
+        $env:GCM_INTERACTIVE = 'never'
+        $env:GCM_TRACE = '0'
+        $reply = @($inputRecord | git -c credential.interactive=false credential-manager get --no-ui)
+        if ($LASTEXITCODE) { throw $missing }
+        $name = @($reply -cmatch '^username=')
+        $password = @($reply -cmatch '^password=.+')
+        if ($name.Count -ne 1 -or $name[0] -ine 'username=patuda1110' -or $password.Count -ne 1) { throw $missing }
+        return [PSCredential]::new($owner, (ConvertTo-SecureString $password[0].Substring(9) -AsPlainText -Force))
+    } finally {
+        $reply = $null
+        $password = $null
+        $env:GCM_INTERACTIVE = $previousInteractive
+        $env:GCM_TRACE = $previousTrace
+    }
+}
+
+function Assert-PublisherAccess {
+    $user = Invoke-GitHub GET 'https://api.github.com/user'
+    if ($user.login -ine $owner) { throw 'Sai tài khoản GitHub. Cần đăng nhập patuda1110.' }
+    $repository = Invoke-GitHub GET $repoApi
+    if ($repository.id -ne 1477744880 -or $repository.owner.login -ine $owner -or
+        $repository.full_name -cne "$owner/$repo" -or $repository.private -ne $false -or !$repository.permissions.push) {
+        throw 'Kho công khai hoặc quyền ghi của patuda1110 không khớp.'
+    }
+}
 
 function Get-Digest([byte[]]$Bytes) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -17,7 +61,7 @@ function Get-Digest([byte[]]$Bytes) {
     finally { $sha.Dispose() }
 }
 
-function Read-SignedAssets {
+function Read-SignedRelease {
     if ($PublicKeyFile) {
         $xml = [IO.File]::ReadAllText((Get-Item -LiteralPath $PublicKeyFile).FullName).Trim()
     } else {
@@ -41,6 +85,12 @@ function Read-SignedAssets {
     } finally { $rsa.Dispose() }
     $manifest = $utf8.GetString($signed) | ConvertFrom-Json
     if ($manifest.product -cne 'BIM TD' -or $manifest.format -ne 1 -or !$manifest.builds) { throw 'Sai định dạng bản phát hành BIM TD.' }
+    $versions = @($manifest.builds | ForEach-Object { [string]$_.version } | Select-Object -Unique)
+    if ($versions.Count -ne 1 -or $versions[0] -cnotmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') {
+        throw 'Các engine đã ký cần có cùng một phiên bản.'
+    }
+    $version = [version]$versions[0]
+    $displayVersion = if ($version.Revision -eq 0) { $version.ToString(3) } else { $version.ToString() }
 
     # Retain the verified bytes so a concurrent rebuild cannot replace an upload.
     $assets = [ordered]@{}
@@ -65,7 +115,7 @@ function Read-SignedAssets {
         $assets['Cai-BTD-Revit-2024-2027.exe'] = @{ Bytes = $bytes; Digest = $BootstrapSha256.ToUpperInvariant() }
     }
     $assets['latest.json'] = @{ Bytes = $index; Digest = (Get-Digest $index) }
-    return $assets
+    return [PSCustomObject]@{ Assets=$assets; Version=$displayVersion }
 }
 
 function Invoke-GitHub([string]$Method, [uri]$Uri, $Json, [byte[]]$Bytes, [switch]$AllowMissing) {
@@ -121,11 +171,27 @@ function Publish-SourceCommit([string]$Commit) {
         if ($LASTEXITCODE) { throw 'Nhánh main trên GitHub đã đổi. Fetch và hợp nhất trước khi phát hành.' }
         $account = 'patuda1110:' + $credential.GetNetworkCredential().Password
         $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($account))
+        $previousPrompt = $env:GIT_TERMINAL_PROMPT
+        $previousAskPass = $env:GIT_ASKPASS
+        $previousSshAskPass = $env:SSH_ASKPASS
+        $previousRedact = $env:GIT_TRACE_REDACT
         try {
+            $env:GIT_TERMINAL_PROMPT = '0'
+            $env:GIT_ASKPASS = $null
+            $env:SSH_ASKPASS = $null
+            $env:GIT_TRACE_REDACT = '1'
             $env:BTD_PUSH_AUTH_HEADER = 'Authorization: Basic ' + $auth
-            git -C $SourceCheckout -c credential.helper= -c http.followRedirects=false --config-env=http.https://github.com/patuda1110/bim-td-addin-revit-2427.git.extraHeader=BTD_PUSH_AUTH_HEADER push $expectedRemote ("${Commit}:refs/heads/main")
+            git -C $SourceCheckout -c credential.helper= -c credential.interactive=false -c core.askPass= -c http.followRedirects=false -c http.extraHeader= --config-env=http.https://github.com/patuda1110/bim-td-addin-revit-2427.git.extraHeader=BTD_PUSH_AUTH_HEADER push $expectedRemote ("${Commit}:refs/heads/main")
             if ($LASTEXITCODE) { throw 'Đẩy commit thất bại. Bản phát hành chưa được tạo.' }
-        } finally { Remove-Item Env:BTD_PUSH_AUTH_HEADER -ErrorAction SilentlyContinue; $account=$null; $auth=$null }
+        } finally {
+            Remove-Item Env:BTD_PUSH_AUTH_HEADER -ErrorAction SilentlyContinue
+            $env:GIT_TERMINAL_PROMPT = $previousPrompt
+            $env:GIT_ASKPASS = $previousAskPass
+            $env:SSH_ASKPASS = $previousSshAskPass
+            $env:GIT_TRACE_REDACT = $previousRedact
+            $account=$null
+            $auth=$null
+        }
         $remoteRef = Invoke-GitHub GET "$repoApi/git/ref/heads/main"
         if ($remoteRef.object.sha -cne $Commit) { throw 'Chưa xác minh được commit mới trên GitHub.' }
     }
@@ -154,49 +220,47 @@ function Test-RemoteAssets([long]$Id) {
     return $result
 }
 
-$ReleaseDirectory = (Get-Item -LiteralPath $ReleaseDirectory).FullName
-$assets = Read-SignedAssets
-$indexHash = $assets['latest.json'].Digest
-$tag = 'bimtd-' + $indexHash.ToLowerInvariant()
-Write-Host "Đã xác minh chỉ mục có chữ ký và toàn bộ $($assets.Count - 1) tệp đi kèm."
-if ($VerifyOnly) { return }
-if (!$BootstrapInstaller) { throw 'Bản phát hành cần có bộ cài .exe và SHA-256 đã kiểm tra.' }
-$branch = git -C $SourceCheckout branch --show-current
-if ($LASTEXITCODE -or $branch -cne 'main') { throw 'Hãy dùng nhánh main trong checkout của BIM TD.' }
-$dirty = git -C $SourceCheckout status --porcelain
-if ($LASTEXITCODE -or $dirty) { throw 'Hãy commit các thay đổi trước khi phát hành.' }
-$commit = git -C $SourceCheckout rev-parse HEAD
-if ($LASTEXITCODE -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Không xác định được commit phát hành.' }
+if ($PSCmdlet.ParameterSetName -eq 'Release') {
+    if (!$ReleaseDirectory) { throw 'Cần cung cấp -ReleaseDirectory.' }
+    $ReleaseDirectory = (Get-Item -LiteralPath $ReleaseDirectory).FullName
+    $signedRelease = Read-SignedRelease
+    $assets = $signedRelease.Assets
+    $indexHash = $assets['latest.json'].Digest
+    $tag = 'bimtd-' + $indexHash.ToLowerInvariant()
+    $releaseName = "BIM TD $($signedRelease.Version) · Revit 2024–2027"
+    Write-Host "Đã xác minh chỉ mục có chữ ký và toàn bộ $($assets.Count - 1) tệp đi kèm."
+    if ($VerifyOnly) { return }
+    if (!$BootstrapInstaller) { throw 'Bản phát hành cần có bộ cài .exe và SHA-256 đã kiểm tra.' }
+}
+if ($Login) {
+    git credential-manager github login --url https://github.com --username patuda1110 --browser
+    if ($LASTEXITCODE) { throw 'Đăng nhập GitHub qua trình duyệt chưa hoàn tất.' }
+}
+if (!$CheckAccess -and !$Login) {
+    $branch = git -C $SourceCheckout branch --show-current
+    if ($LASTEXITCODE -or $branch -cne 'main') { throw 'Hãy dùng nhánh main trong checkout của BIM TD.' }
+    $dirty = git -C $SourceCheckout status --porcelain
+    if ($LASTEXITCODE -or $dirty) { throw 'Hãy commit các thay đổi trước khi phát hành.' }
+    $commit = git -C $SourceCheckout rev-parse HEAD
+    if ($LASTEXITCODE -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Không xác định được commit phát hành.' }
+}
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$secret = Read-Host 'Nhập token GitHub (ký tự được ẩn)' -AsSecureString
+$credential = Get-PublisherCredential
 try {
-    $credential = [PSCredential]::new('GitHub', $secret)
-    $user = Invoke-GitHub GET 'https://api.github.com/user'
-    $owner = [string]$user.login
-    if ($owner -ine 'patuda1110') { throw 'Sai tài khoản GitHub. Chỉ chấp nhận token thuộc patuda1110.' }
-    $repo = 'bim-td-addin-revit-2427'
-    $repoUrl = "https://github.com/$owner/$repo"
-    $repoApi = "https://api.github.com/repos/$owner/$repo"
+    Assert-PublisherAccess
     Write-Host "Tài khoản GitHub: $owner"
     Write-Host "Kho công khai: $repoUrl"
-    Write-Host "Tag: $tag"
+    if ($Login -or $CheckAccess) { return }
     Write-Host "Commit mã nguồn: $commit"
-    Write-Host ('Tệp công khai: ' + ($assets.Keys -join ', '))
-    $repository = Invoke-GitHub GET 'https://api.github.com/repositories/1477744880'
-    if ($repository.id -ne 1477744880 -or $repository.owner.login -ine 'patuda1110' -or $repository.private -or
-       $repository.name -notin @('BIM-TD-Updates',$repo)) { throw 'Kho thực tế không khớp với kho đã xác nhận.' }
-    if ($repository.name -ne $repo) { Write-Host "Sẽ đổi tên kho hiện tại $($repository.full_name) thành $repo." }
-    if ((Read-Host 'Gõ Publish để tiếp tục với kho và commit trên, hoặc Cancel để dừng') -cne 'Publish') { return }
-    if ($repository.name -ne $repo) {
-        $repository = Invoke-GitHub PATCH 'https://api.github.com/repos/patuda1110/BIM-TD-Updates' @{name=$repo}
-    }
-    if ($repository.id -ne 1477744880 -or $repository.full_name -cne "patuda1110/$repo") { throw 'Chưa xác minh được tên mới của kho.' }
     Publish-SourceCommit $commit
+    if ($SourceOnly) { return }
+    Write-Host "Tag: $tag"
+    Write-Host ('Tệp công khai: ' + ($assets.Keys -join ', '))
     $release = Find-Release
     if (!$release) {
         try {
-            $release = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=('BIM TD Revit 2024–2027 · ' + $indexHash.Substring(0,12)); body="Cài BIM TD và MCP bằng Cai-BTD-Revit-2024-2027.exe. Mã nguồn: $commit"; draft=$true; prerelease=$false }
+            $release = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body="Cài BIM TD và MCP bằng Cai-BTD-Revit-2024-2027.exe. Mã nguồn: $commit"; draft=$true; prerelease=$false }
         } catch { throw "$($_.Exception.Message) Kho cần có ít nhất một commit, ví dụ README trên nhánh mặc định." }
     }
     if ($release.tag_name -cne $tag -or $release.prerelease -or [long]$release.id -lt 1) { throw 'Thông tin bản phát hành trên GitHub không khớp.' }
@@ -216,7 +280,7 @@ try {
         if ($result.draft -or [long]$result.id -ne $id) { throw 'GitHub chưa xác nhận bản phát hành công khai.' }
     }
     Write-Host "Bản phát hành: $repoUrl/releases/tag/$tag"
-} finally { $credential = $null; $secret.Dispose() }
+} finally { $credential.Password.Dispose(); $credential = $null }
 
 # A separate anonymous client checks the same stable URL used by Revit.
 $client = [Net.WebClient]::new()

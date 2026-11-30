@@ -51,7 +51,7 @@ namespace BimTd.Revit
                 "model clash", "solid clash", "clash detection", "clash model", "check clash", "element clash", "va cham model", "kiem tra va cham", "kiem tra clash", "va cham mo hinh", "va cham doi tuong"),
             new HelpTool("MCP", "Connect / Disconnect", "Enable or disable the BIM TD connection for a configured MCP client when the package includes MCP.",
                 "connect mcp", "disconnect mcp", "mcp status", "ket noi mcp", "ngat mcp"),
-            new HelpTool("MCP", "Check for Updates", "Check the official BIM TD release for your Revit version. Choose Apply Update when a new engine is ready.",
+            new HelpTool("MCP", "Update", "Check the official BIM TD release and automatically load the latest verified engine for your Revit version.",
                 "check for updates", "update bim td", "cap nhat addin", "cap nhat bim td", "reload addin", "reload bim td", "reload engine", "nap lai addin", "nap lai btd"),
             new HelpTool("MCP", "Information", "Check the installed engine version and author.",
                 "addin version", "bim td version", "addin author", "phien ban addin", "phien ban bim td"),

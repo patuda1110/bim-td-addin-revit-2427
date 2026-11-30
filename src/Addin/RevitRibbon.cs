@@ -54,8 +54,11 @@ namespace BimTd.Revit
     {
         public Result Execute(ExternalCommandData data,ref string message,ElementSet elements)
         {
-            var version=typeof(Engine).Assembly.GetName().Version.ToString(3);
-            ButtonDialog.Show("Information", "Version: " + version + "\nAuthor: Tuan Dat Phan");
+            var engine = Engine.Current;
+            var window = new InformationWindow(typeof(Engine).Assembly.GetName().Version,
+                token => engine == null ? null : engine.NewerPublishedVersion(token));
+            new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
+            window.ShowDialog();
             return Result.Succeeded;
         }
     }

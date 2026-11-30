@@ -75,7 +75,7 @@ if ($hasOldManifest) {
 }
 Write-Output "Add-in : $manifest -> $loader"
 Write-Output "Engine : $dll"
-Write-Output "Tab    : BIM TD | MCP | Check for Updates"
+Write-Output "Tab    : BIM TD | MCP | Update"
 if ($ConfigureCodex) { Write-Output "Codex  : $configPath; add bim-td-revit -> $node $server" }
 if ($hasOldManifest) { Write-Output "Old    : disable $oldManifest (backup first)" }
 if (-not $PSCmdlet.ShouldProcess($root, "Install BIM TD Revit $Year and requested Codex registration")) { return }

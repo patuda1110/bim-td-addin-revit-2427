@@ -17,12 +17,14 @@ namespace BimTd.Revit
     {
         internal readonly string Message;
         internal readonly string PendingHash;
+        internal readonly bool MatchesPublished;
         internal bool CanApply { get { return PendingHash != null; } }
 
-        internal EngineUpdateStatus(string message, string pendingHash = null)
+        internal EngineUpdateStatus(string message, string pendingHash = null, bool matchesPublished = false)
         {
             Message = message;
             PendingHash = pendingHash;
+            MatchesPublished = matchesPublished;
         }
     }
 
@@ -51,11 +53,11 @@ namespace BimTd.Revit
             return InstalledStatus(ReadLocal(metadata));
         }
 
-        EngineUpdateStatus InstalledStatus(Build local)
+        EngineUpdateStatus InstalledStatus(Build local, bool matchesPublished = false)
         {
             int order = Compare(running, local);
             if (order > 0)
-                return new EngineUpdateStatus("BIM TD " + local.VersionText + " is ready to apply.", local.Hash);
+                return new EngineUpdateStatus("BIM TD " + local.VersionText + " is ready to load.", local.Hash, matchesPublished);
             if (order < 0)
                 return new EngineUpdateStatus("The running BIM TD engine is newer than the installed build.");
             return new EngineUpdateStatus("BIM TD " + running.VersionText + " is up to date.");
@@ -66,15 +68,40 @@ namespace BimTd.Revit
             return Check(OfficialFeed, (uri, limit) => Download(uri, limit, cancellation), cancellation);
         }
 
-        internal EngineUpdateStatus Check(string feedBaseUrl, Func<Uri, int, byte[]> download, CancellationToken cancellation = default(CancellationToken))
+        internal Version NewerPublishedVersion(CancellationToken cancellation)
+        {
+            return NewerPublishedVersion(OfficialFeed, (uri, limit) => Download(uri, limit, cancellation), cancellation);
+        }
+
+        internal Version NewerPublishedVersion(string feedBaseUrl, Func<Uri, int, byte[]> download, CancellationToken cancellation)
+        {
+            var release = ReadPublishedBuild(FeedRoot(feedBaseUrl), download, cancellation);
+            if (Compare(running, release) <= 0 || release.Version <= running.Version) return null;
+            return Compare(ReadLocal(metadata), release) >= 0 ? release.Version : null;
+        }
+
+        static Uri FeedRoot(string feedBaseUrl)
         {
             var feed = new Uri(feedBaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
             RequireHttps(feed);
             if (feed.Query.Length != 0 || feed.Fragment.Length != 0)
                 throw new InvalidDataException("Use a public HTTPS feed address without a query string or fragment.");
+            return feed;
+        }
 
+        Build ReadPublishedBuild(Uri feed, Func<Uri, int, byte[]> download, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var index = download(new Uri(feed, "latest.json"), IndexLimit);
+            cancellation.ThrowIfCancellationRequested();
+            return ReadRelease(index, running);
+        }
+
+        internal EngineUpdateStatus Check(string feedBaseUrl, Func<Uri, int, byte[]> download, CancellationToken cancellation = default(CancellationToken))
+        {
+            var feed = FeedRoot(feedBaseUrl);
             var local = ReadLocal(metadata);
-            var release = ReadRelease(download(new Uri(feed, "latest.json"), IndexLimit), running);
+            var release = ReadPublishedBuild(feed, download, cancellation);
             EngineUpdateStatus status = CompareRelease(local, release);
             if (status != null) return status;
 
@@ -88,13 +115,13 @@ namespace BimTd.Revit
                 status = CompareRelease(local, release);
                 if (status != null) return status;
                 Stage(BuildDirectory, metadata, local, release, bytes);
-                return InstalledStatus(release);
+                return InstalledStatus(release, true);
             }
         }
 
         EngineUpdateStatus CompareRelease(Build local, Build release)
         {
-            var installed = InstalledStatus(local);
+            var installed = InstalledStatus(local, local.Hash == release.Hash);
             int installedOrder = Compare(local, release);
             int runningOrder = Compare(running, release);
             if (installedOrder > 0 && runningOrder > 0) return null;
