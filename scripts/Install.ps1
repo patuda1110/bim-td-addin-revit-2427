@@ -1,4 +1,4 @@
-[CmdletBinding(SupportsShouldProcess=$true)]
+﻿[CmdletBinding(SupportsShouldProcess=$true)]
 param(
     [ValidateRange(2022,2027)][int]$Year = 2023,
     [ValidateSet('auto','net48','net8.0-windows','net10.0-windows')][string]$Runtime = 'auto',
@@ -75,7 +75,7 @@ if ($hasOldManifest) {
 }
 Write-Output "Add-in : $manifest -> $loader"
 Write-Output "Engine : $dll"
-Write-Output "Tab    : BIM TD | Connect/Disconnect MCP | Status | Reload (three stacked buttons)"
+Write-Output "Tab    : BIM TD | MCP | Check for Updates"
 if ($ConfigureCodex) { Write-Output "Codex  : $configPath; add bim-td-revit -> $node $server" }
 if ($hasOldManifest) { Write-Output "Old    : disable $oldManifest (backup first)" }
 if (-not $PSCmdlet.ShouldProcess($root, "Install BIM TD Revit $Year and requested Codex registration")) { return }
