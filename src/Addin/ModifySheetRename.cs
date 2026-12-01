@@ -220,18 +220,53 @@ namespace BimTd.Revit
 
         internal static string SheetCount(int count) { return count + (count == 1 ? " sheet" : " sheets"); }
 
-        internal static bool SetSequence(IEnumerable<ModifySheetRenameRow> rows, string first)
+        internal static bool ValidFirstNumber(string first)
         {
-            if (string.IsNullOrEmpty(first) || first.Any(c => c < '0' || c > '9')) return false;
-            string digits = first;
-            foreach (var row in rows.Where(item => item.Included))
+            return !string.IsNullOrWhiteSpace(first) && !first.Any(char.IsControl) && NamingUtils.IsValidName(first);
+        }
+
+        internal static string NextNumber(string value)
+        {
+            // Increment the last run of digits, preserving padding and surrounding text.
+            int end = value.Length - 1;
+            while (end >= 0 && (value[end] < '0' || value[end] > '9')) end--;
+            bool numeric = end >= 0;
+            if (!numeric)
             {
-                row.SetSequence(digits);
-                var next = digits.ToCharArray();
-                int i = next.Length - 1;
-                while (i >= 0 && next[i] == '9') { next[i] = '0'; i--; }
-                if (i < 0) digits = "1" + new string(next);
-                else { next[i]++; digits = new string(next); }
+                end = value.TrimEnd().Length - 1;
+                if (end < 0 || !(value[end] >= 'A' && value[end] <= 'Z' || value[end] >= 'a' && value[end] <= 'z'))
+                    return value.Insert(end + 1, "1");
+            }
+            char low = numeric ? '0' : char.IsUpper(value[end]) ? 'A' : 'a';
+            char high = numeric ? '9' : low == 'A' ? 'Z' : 'z';
+            char[] next = value.ToCharArray();
+            int i = end;
+            while (i >= 0 && next[i] == high) next[i--] = low;
+            if (i >= 0 && next[i] >= low && next[i] < high)
+            {
+                next[i]++;
+                return new string(next);
+            }
+            return new string(next).Insert(i + 1, numeric ? "1" : low.ToString());
+        }
+
+        internal static bool SetSequence(IEnumerable<ModifySheetRenameRow> rows, string first, bool allSheets = false)
+        {
+            if (!ValidFirstNumber(first)) return false;
+            string next = first;
+            foreach (var row in rows.Where(item => allSheets || item.Included))
+            {
+                if (allSheets)
+                {
+                    if (!row.Included)
+                    {
+                        row.Included = true;
+                        row.NewName = row.OriginalName;
+                    }
+                    row.RestoreNumber();
+                }
+                row.SetSequence(next);
+                next = NextNumber(next);
             }
             return true;
         }

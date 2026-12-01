@@ -33,7 +33,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Giao diện Fast Views](docs/ui/fast-views.png)
 
-**Modify Sheets** · Trong **Export Sheets to Excel**, tick các parameter cần xuất, kéo tiêu đề cột vào vị trí mong muốn và chọn **Group by** / **Then by**. Bạn có thể nhóm theo cả parameter chưa tick. Chỉ tick khi muốn xuất thêm cột đó. Cột **No.** đánh số các sheet trong preview, bỏ qua tiêu đề nhóm. Preview hiển thị đường dẫn nhóm trên một dòng. Excel giữ đúng thứ tự cột và từng cấp nhóm. Trong **Rename & Renumber Sheets**, cột **No.** đếm các bản vẽ. Bạn có thể sửa tên hoặc số hiệu từng sheet, dùng **Renumber** để đánh số liên tiếp cho các sheet đã tick, và mở danh sách viewport của từng sheet. Ctrl chọn các hàng rời nhau, Shift chọn một dải. Bấm một ô tick để áp dụng cho các hàng đang chọn.
+**Modify Sheets** · Trong **Export Sheets to Excel**, tick các parameter cần xuất, kéo tiêu đề cột vào vị trí mong muốn và chọn **Group by** / **Then by**. Bạn có thể nhóm theo cả parameter chưa tick. Chỉ tick khi muốn xuất thêm cột đó. Cột **No.** đánh số các sheet trong preview, bỏ qua tiêu đề nhóm. Preview hiển thị đường dẫn nhóm trên một dòng. Excel giữ đúng thứ tự cột và từng cấp nhóm. Trong **Rename & Renumber Sheets**, cột **No.** đếm các bản vẽ. Bạn có thể sửa tên hoặc số hiệu từng sheet, chọn **Renumber Specified Sheets** cho các sheet đã tick hoặc **Renumber All Sheets** cho toàn bộ danh sách. Nhập số bắt đầu như `ARC 009` hoặc `zz` rồi xem kết quả ở **New number** trước khi bấm **Apply**, và mở danh sách viewport của từng sheet. Ctrl chọn các hàng rời nhau, Shift chọn một dải. Bấm một ô tick để áp dụng cho các hàng đang chọn.
 
 ![Chọn thao tác với sheet](docs/ui/modify-sheets-actions.png)
 
@@ -155,6 +155,6 @@ Máy phát hành lưu quyền của tài khoản **patuda1110** trong Git Creden
 
 Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi commit tệp phiên bản cùng các thay đổi đã kiểm tra trên nhánh `main`. Các bước build, kiểm thử và commit thực hiện trên máy nhà.
 
-Chỉ đẩy mã nguồn, tag hoặc tài sản lên GitHub khi người dùng yêu cầu rõ `Release`. Khi đó, chạy `scripts/Complete-ProductRelease.ps1 -Release` để build các biến thể Revit, kiểm thử bộ cài, ký gói cập nhật và đăng bản phát hành. Nếu chỉ thay đổi tài liệu, dùng `scripts/Publish-GitHubRelease.ps1 -Release -SourceOnly` để đẩy commit tài liệu.
+Sau mỗi thay đổi tính năng đã kiểm thử, quy trình bimTD lưu mã nguồn trên GitHub và tự phát hành các bản đã biên dịch, có chữ ký qua `scripts/Complete-ProductRelease.ps1 -Release`. Ở máy sử dụng, bấm **bimTD → MCP → Update** để nạp tính năng mới. Nếu bản cập nhật thay đổi loader, MCP Server hoặc bộ cài, chạy EXE trong Latest để cập nhật đầy đủ.
 
 Máy phát hành dùng `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`. Có thể truyền đường dẫn khác bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được lưu theo commit để tiếp tục khi kết nối mạng trở lại.

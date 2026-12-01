@@ -16,7 +16,6 @@ namespace BimTd.Revit
         readonly IList<ModifySheetRenameRow> rows;
         readonly IList<string> existingNumbers;
         readonly TextBox[] nameFields = new TextBox[4], numberFields = new TextBox[4];
-        readonly Button sequence = Button("Renumber\u2026");
         ModifySheetRule names = new ModifySheetRule(), numbers = new ModifySheetRule();
         readonly TextBlock ruleHint = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)),
             Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
@@ -74,9 +73,6 @@ namespace BimTd.Revit
             none.Click += (s, e) => { foreach (var row in rows) row.Included = false; };
             actions.Children.Add(all);
             actions.Children.Add(none);
-            sequence.ToolTip = "Number included sheets in table order.";
-            sequence.Click += (s, e) => Renumber();
-            actions.Children.Add(sequence);
             actions.Children.Add(count);
             actions.Children.Add(ruleHint);
             top.Children.Add(actions);
@@ -95,6 +91,18 @@ namespace BimTd.Revit
             buttons.Children.Add(cancel);
             DockPanel.SetDock(buttons, Dock.Right);
             bottom.Children.Add(buttons);
+            var scopes = new StackPanel { Orientation = Orientation.Horizontal };
+            var everySheet = Button("Renumber All Sheets");
+            everySheet.Background = rename.Background;
+            everySheet.Foreground = Brushes.White;
+            everySheet.Click += (s, e) => Renumber(true);
+            var specified = Button("Renumber Specified Sheets");
+            specified.ToolTip = "Tick Include for the sheets to renumber.";
+            specified.Click += (s, e) => Renumber(false);
+            scopes.Children.Add(everySheet);
+            scopes.Children.Add(specified);
+            DockPanel.SetDock(scopes, Dock.Left);
+            bottom.Children.Add(scopes);
             bottom.Children.Add(error);
 
             var include = CheckColumn("Include", "Included", 70);
@@ -149,21 +157,33 @@ namespace BimTd.Revit
             Refresh();
         }
 
-        void Renumber()
+        void Renumber(bool allSheets)
         {
             if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) return;
-            var dialog = new Window { Owner = this, Title = Title, Width = 300, SizeToContent = SizeToContent.Height,
+            int total = allSheets ? rows.Count : rows.Count(row => row.Included);
+            if (total == 0)
+            {
+                error.Text = rows.Count == 0 ? "This project has no sheets to renumber." : "Tick Include for the sheets you want to renumber.";
+                error.Visibility = Visibility.Visible;
+                return;
+            }
+            var dialog = new Window { Owner = this, Title = Title, Width = 375, SizeToContent = SizeToContent.Height,
                 ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 FontFamily = FontFamily, FontSize = FontSize, Background = Background };
             var panel = new StackPanel { Margin = new Thickness(16) };
             dialog.Content = panel;
-            panel.Children.Add(new TextBlock { Text = "Renumber " + ModifySheetRename.SheetCount(rows.Count(row => row.Included)),
+            panel.Children.Add(new TextBlock { Text = "Renumber " + ModifySheetRename.SheetCount(total),
                 FontWeight = FontWeights.SemiBold, FontSize = 17, Margin = new Thickness(0, 0, 0, 12) });
+            if (allSheets) panel.Children.Add(new TextBlock { Text = "This will renumber all " + ModifySheetRename.SheetCount(total)
+                + " listed for this project, including unchecked sheets. Review the new numbers before applying them to the model.",
+                TextWrapping = TextWrapping.Wrap, Foreground = ruleHint.Foreground, Margin = new Thickness(0, 0, 0, 10) });
             var input = new TextBox { Text = firstNumber, Height = 28, Padding = new Thickness(5, 0, 5, 0),
                 VerticalContentAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(input, "First number");
             panel.Children.Add(new Label { Content = "_First number", Target = input, Padding = new Thickness(0, 0, 0, 3) });
             panel.Children.Add(input);
+            var example = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) };
+            panel.Children.Add(example);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 12, 0, 0) };
             var apply = Button("Apply");
@@ -175,9 +195,16 @@ namespace BimTd.Revit
             actions.Children.Add(apply);
             actions.Children.Add(cancel);
             panel.Children.Add(actions);
-            input.TextChanged += (s, e) => apply.IsEnabled = input.Text.Length > 0 && input.Text.All(c => c >= '0' && c <= '9');
+            Action preview = () =>
+            {
+                apply.IsEnabled = ModifySheetRename.ValidFirstNumber(input.Text);
+                example.Text = apply.IsEnabled ? "Sequence: " + input.Text + " → " + ModifySheetRename.NextNumber(input.Text)
+                    : "Enter a sheet number using characters allowed by Revit.";
+            };
+            input.TextChanged += (s, e) => preview();
+            preview();
             dialog.ContentRendered += (s, e) => { input.Focus(); input.SelectAll(); };
-            if (dialog.ShowDialog() == true && ModifySheetRename.SetSequence(grid.Items.Cast<ModifySheetRenameRow>(), input.Text))
+            if (dialog.ShowDialog() == true && ModifySheetRename.SetSequence(grid.Items.Cast<ModifySheetRenameRow>(), input.Text, allSheets))
                 firstNumber = input.Text;
         }
 
@@ -319,7 +346,6 @@ namespace BimTd.Revit
             }
             ruleHint.Text = hint;
             ruleHint.Visibility = hint.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            sequence.IsEnabled = selected > 0;
             count.Text = selected + " selected  ·  " + changed + " changed";
             rename.IsEnabled = changed > 0;
             error.Visibility = Visibility.Collapsed;

@@ -122,7 +122,9 @@ class ModifySheetRenameTests
             row.Included = row.Number != "A6";
         }
         rows[1].NewNumber = "Manual";
-        Check(!ModifySheetRename.SetSequence(rows, "0A1") && rows[0].NewNumber == "AR-B8-S", "Invalid sequence changed a draft.");
+        Check(!ModifySheetRename.SetSequence(rows, "   ") && rows[0].NewNumber == "AR-B8-S", "Blank sequence changed a draft.");
+        Check(ModifySheetRename.NextNumber("  ARC 009 zz ") == "  ARC 010 zz " && ModifySheetRename.NextNumber("zz") == "aaa", "Mixed identifiers or spaces were lost.");
+        Check(new ModifySheetRule(" ", "zz").Apply(" a  b ") == "zzazzzzbzz" && new ModifySheetRule("zz", " ").Apply("xZZx") == "x x", "Literal space or text replacement failed.");
         Check(ModifySheetRename.SetSequence(rows, "009"), "Starting number was rejected.");
         Check(rows.Select(row => row.NewNumber).SequenceEqual(new[] { "AR-009-S", "Manual", "A6", "AR-011-S" }),
             "Sequence lost leading zeros, table order, affixes or manual numbers.");
@@ -148,6 +150,7 @@ class ModifySheetRenameTests
             var grid = Descendants<DataGrid>(window).Single();
             Check(grid.Items.Count == size && grid.Columns.Count == 7 && Equals(grid.Columns[0].Header, "No."), "Unexpected sheet list.");
             Check(!Descendants<Button>(window).Single(b => Equals(b.Content, "Apply")).IsEnabled, "No-op batch was enabled.");
+            Check(Descendants<Button>(window).Single(b => Equals(b.Content, "Renumber All Sheets")).IsEnabled, "All sheets must remain available.");
             Check(rows.Select(row => row.RowNumber).SequenceEqual(Enumerable.Range(1, size)), "Wrong sheet row indices.");
             Check(!Descendants<Button>(window).Any(b => Equals(b.Content, "Use rule") || Equals(b.Content, "Number in sequence")), "Removed toolbar controls are visible.");
             Check(!Descendants<TextBox>(window).Any(box => System.Windows.Automation.AutomationProperties.GetName(box) == "First number"),
@@ -287,6 +290,11 @@ class ModifySheetRenameTests
             grid.CommitEdit(DataGridEditingUnit.Cell, true);
             grid.CommitEdit(DataGridEditingUnit.Row, true);
             Check(rows[3].CurrentName == "Updated sheet" && rows[3].OriginalName == "S4" && rows[3].NewName == "Updated sheet", "Editing Current name lost the draft.");
+            var before = rows.Select(r => r.NewNumber).ToArray();
+            RenumberDialog(window, " zz ", false, true);
+            Check(rows.Count(r => r.Included) == 1 && rows.Select(r => r.NewNumber).SequenceEqual(before), "Cancel changed the all-sheets scope.");
+            RenumberDialog(window, " zz ", true, true);
+            Check(rows.All(r => r.Included) && rows.Select(r => r.NewNumber).SequenceEqual(new[] { " zz ", " aaa ", " aab ", " aac " }), "All sheets did not receive the literal alphabetic sequence.");
         }
         finally { window.Close(); }
     }
@@ -330,9 +338,9 @@ class ModifySheetRenameTests
         Check(key.Handled, "Space was not handled by the checkbox column.");
     }
 
-    static void RenumberDialog(Window window, string first, bool confirm)
+    static void RenumberDialog(Window window, string first, bool confirm, bool all = false)
     {
-        var toolbarButton = Descendants<Button>(window).Single(button => Equals(button.Content, "Renumber\u2026"));
+        var toolbarButton = Descendants<Button>(window).Single(button => Equals(button.Content, all ? "Renumber All Sheets" : "Renumber Specified Sheets"));
         Exception issue = null;
         window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
@@ -341,7 +349,8 @@ class ModifySheetRenameTests
             {
                 var input = Descendants<TextBox>(dialog).Single();
                 var apply = Descendants<Button>(dialog).Single(button => Equals(button.Content, "Apply"));
-                input.Text = "1A";
+                Check(Descendants<TextBlock>(dialog).Any(t => t.Text.Contains("including unchecked sheets")) == all, "Wrong scope warning.");
+                input.Text = " ";
                 Check(!apply.IsEnabled, "Invalid first number can be applied.");
                 input.Text = first;
                 Check(apply.IsEnabled, "Valid first number is disabled.");
