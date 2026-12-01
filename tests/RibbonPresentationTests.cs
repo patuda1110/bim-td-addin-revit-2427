@@ -16,6 +16,17 @@ class RibbonPresentationTests
     }
     static Button Make(string name){return new Button{Name="BimTd."+name,Text="original",ToolTip="old tip",LongDescription="old help",AssemblyName="loader.dll",ClassName="Loader."+name,AvailabilityClassName="Loader.Availability"};}
     static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+    static byte[] Pixels(ImageSource image)
+    {
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen()) context.DrawImage(image, new System.Windows.Rect(0, 0, 16, 16));
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(16, 16, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var pixels = new byte[16 * 16 * 4];
+        bitmap.CopyPixels(pixels, 64, 0);
+        return pixels;
+    }
+    static byte Alpha(byte[] pixels, int x, int y) { return pixels[(y * 16 + x) * 4 + 3]; }
     [STAThread]static void Main()
     {
         var connect=Make("Toggle");var status=Make("Status");var reload=Make("Reload");
@@ -28,11 +39,24 @@ class RibbonPresentationTests
             Check(connect.AssemblyName=="engine-1.dll"&&status.AssemblyName=="engine-1.dll"&&reload.AssemblyName=="loader.dll","commands refreshed while Reload stays stable");
             Check(connect.Image!=null&&status.Image!=null&&reload.Image!=null,"all three icons refreshed");
             Check(status.Text=="Information"&&status.ClassName=="Engine.Information","Information replaces Status in the middle stacked position");
+            var startIcon = connect.Image;
             view.UpdateConnection(true);Check(connect.Text=="Stop MCP Server","connected presentation");
+            var stopIcon = connect.Image;
+            var startPixels = Pixels(startIcon);
+            var stopPixels = Pixels(stopIcon);
+            Check(Alpha(startPixels, 14, 5) < 40 && Alpha(stopPixels, 14, 5) > 200,
+                "Start triangle and Stop square are distinct at native 16px");
+            Check(Alpha(startPixels, 10, 8) > 200 && Alpha(stopPixels, 10, 8) > 200,
+                "both action glyphs remain solid at the center");
+            for (int y = 0; y < 16; y++) for (int x = 0; x < 8; x++)
+                if (Alpha(startPixels, x, y) != Alpha(stopPixels, x, y)) throw new Exception("server rack changes between actions");
+            Check(Alpha(stopPixels, 0, 0) == 0 && Alpha(stopPixels, 15, 15) == 0,
+                "Stop icon retains a transparent background");
             view.UpdateConnection(false);Check(connect.Text=="Start MCP Server","disconnected presentation");
-            connect.Text="loader text";connect.ToolTip="loader tip";
+            Check(ReferenceEquals(startIcon,connect.Image),"stopping the listener restores the Start icon");
+            connect.Text="loader text";connect.ToolTip="loader tip";connect.Image=null;
             view.RefreshAfterLoader(true);
-            Check(connect.Text=="Stop MCP Server"&&connect.ToolTip!="loader tip","deferred refresh overrides stable loader content after startup");
+            Check(connect.Text=="Stop MCP Server"&&connect.ToolTip!="loader tip"&&ReferenceEquals(stopIcon,connect.Image),"deferred refresh restores the running listener icon after legacy loader startup");
             connect.Text="unchanged";view.RefreshAfterLoader(false);
             Check(connect.Text=="unchanged","deferred refresh runs once per engine apply");
         }
@@ -59,10 +83,11 @@ class RibbonPresentationTests
             Check(reload.ClassName=="Loader.Reload" && reload.AssemblyName=="loader.dll","stable update button keeps its command bindings");
         }
         Check(reload.Text=="Check for Updates" && reload.ToolTip=="old tip","update presentation restored after shutdown");
-        for(int i=0;i<4;i++)
+        var icons = new[] { BimTd.McpServerIcon.ForListener(false), BimTd.McpServerIcon.ForListener(true),
+            RibbonPresentation.Icon(1), RibbonPresentation.Icon(2), RibbonPresentation.Icon(3) };
+        for(int i=0;i<icons.Length;i++)
         {
-            var visual=new DrawingVisual();using(var dc=visual.RenderOpen())dc.DrawImage(RibbonPresentation.Icon(i),new System.Windows.Rect(0,0,16,16));
-            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(16,16,96,96,PixelFormats.Pbgra32);bitmap.Render(visual);var pixels=new byte[1024];bitmap.CopyPixels(pixels,64,0);
+            var pixels=Pixels(icons[i]);
             Check(pixels[3]==0&&pixels[1023]==0,"icon "+i+" transparent corners");
             int colored=0;for(int p=0;p<1024;p+=4)if(pixels[p+3]>0){colored++;if(pixels[p+2]<=pixels[p+1]||pixels[p+1]<=pixels[p])throw new Exception("non-orange icon pixel");}
             Check(colored>0,"icon "+i+" dark orange foreground");

@@ -103,6 +103,7 @@ function Invoke-TargetBuild {
         }
         $argsList += "/reference:$api",("/reference:" + (Join-Path $RevitPath 'RevitAPIUI.dll'))
         $argsList += @(Get-ChildItem -LiteralPath (Join-Path $root 'src\Core'),(Join-Path $root 'src\Addin') -Filter '*.cs' | ForEach-Object FullName)
+        $argsList += Join-Path $root 'src\Loader\McpServerIcon.cs'
         & $csc @argsList
         if ($LASTEXITCODE -ne 0) { throw "Engine build failed for Revit $Year." }
         if (-not $EngineOnly) {

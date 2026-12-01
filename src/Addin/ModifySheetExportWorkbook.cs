@@ -1,7 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.ComponentModel;
 using System.IO;
 using System.IO.Packaging;
 using System.Linq;
@@ -12,43 +11,6 @@ using System.Xml;
 
 namespace BimTd.Revit
 {
-    internal sealed class ModifySheetExportField
-    {
-        internal static readonly ModifySheetExportField Number = new ModifySheetExportField { Id = long.MinValue, Name = "Sheet Number" };
-        internal static readonly ModifySheetExportField SheetName = new ModifySheetExportField { Id = long.MinValue + 1, Name = "Sheet Name" };
-        internal long Id;
-        public string Name { get; set; }
-    }
-
-    internal sealed class ModifySheetExportRow : INotifyPropertyChanged
-    {
-        bool included = true;
-        public bool Included
-        {
-            get { return included; }
-            set
-            {
-                if (included == value) return;
-                included = value;
-                var changed = PropertyChanged;
-                if (changed != null) changed(this, new PropertyChangedEventArgs("Included"));
-            }
-        }
-
-        public event PropertyChangedEventHandler PropertyChanged;
-        public string Number { get; set; }
-        public string Name { get; set; }
-        internal readonly Dictionary<long, string> Values = new Dictionary<long, string>();
-
-        internal string Value(ModifySheetExportField field)
-        {
-            if (field == ModifySheetExportField.Number) return Number;
-            if (field == ModifySheetExportField.SheetName) return Name;
-            string value;
-            return field != null && Values.TryGetValue(field.Id, out value) ? value : "";
-        }
-    }
-
     internal static class ModifySheetExportWorkbook
     {
         const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -66,16 +28,13 @@ namespace BimTd.Revit
             return comparison != 0 ? comparison : string.CompareOrdinal(left, right);
         }
 
-        internal static void Write(string path, IList<ModifySheetExportRow> selected, IList<ModifySheetExportField> fields,
-            ModifySheetExportField group)
+        internal static void Write(string path, IList<ModifySheetExportRow> selected, IList<ModifySheetExportField> columns,
+            IList<ModifySheetExportField> groups)
         {
-            var columns = fields.ToList();
-            if (group != null && group != ModifySheetExportField.Number && group != ModifySheetExportField.SheetName && columns.All(field => field.Id != group.Id)) columns.Add(group);
             if (selected.Count == 0) throw new InvalidOperationException("Select at least one sheet.");
-            if (selected.Count >= 1048576 || columns.Count + 2 > 16384)
+            var ordered = ModifySheetExportOrder.Arrange(selected, groups).ToList();
+            if (ordered.Count >= 1048576 || columns.Count > 16384)
                 throw new InvalidOperationException("The selection exceeds Excel's worksheet limits.");
-            var ordered = selected.OrderBy(row => group != null && string.IsNullOrWhiteSpace(row.Value(group)))
-                .ThenBy(row => string.IsNullOrWhiteSpace(row.Value(group)) ? "" : row.Value(group), Natural).ThenBy(row => row.Number, Natural).ThenBy(row => row.Name, Natural);
             var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
@@ -98,30 +57,68 @@ namespace BimTd.Revit
                     using (var xml = Writer(sheet))
                     {
                         xml.WriteStartElement("worksheet", Main);
+                        if (groups.Count > 0)
+                        {
+                            xml.WriteStartElement("sheetPr", Main);
+                            xml.WriteStartElement("outlinePr", Main);
+                            xml.WriteAttributeString("summaryBelow", "0");
+                            xml.WriteEndElement();
+                            xml.WriteEndElement();
+                            xml.WriteStartElement("sheetFormatPr", Main);
+                            xml.WriteAttributeString("defaultRowHeight", "15");
+                            xml.WriteAttributeString("outlineLevelRow", Math.Min(7, groups.Count).ToString(CultureInfo.InvariantCulture));
+                            xml.WriteEndElement();
+                        }
                         xml.WriteStartElement("cols", Main);
-                        for (var n = 0; n < columns.Count + 2; n++)
+                        for (var n = 0; n < columns.Count; n++)
                         {
                             xml.WriteStartElement("col", Main);
                             var index = (n + 1).ToString(CultureInfo.InvariantCulture);
                             xml.WriteAttributeString("min", index);
                             xml.WriteAttributeString("max", index);
-                            xml.WriteAttributeString("width", n == 0 ? "22" : n == 1 ? "48" : "32");
+                            xml.WriteAttributeString("width", columns[n] == ModifySheetExportField.Number ? "22" : columns[n] == ModifySheetExportField.SheetName ? "48" : "32");
                             xml.WriteAttributeString("customWidth", "1");
                             xml.WriteEndElement();
                         }
                         xml.WriteEndElement();
                         xml.WriteStartElement("sheetData", Main);
-                        WriteRow(xml, 1, new[] { "Sheet Number", "Sheet Name" }.Concat(columns.Select(field => field.Name)));
+                        WriteRow(xml, 1, columns.Select(field => field.Name), 0);
                         var rowIndex = 1;
-                        foreach (var row in ordered)
+                        var mergedRows = new List<int>();
+                        foreach (var item in ordered)
                         {
-                            var values = columns.Select(field => group != null && field.Id == group.Id && string.IsNullOrWhiteSpace(row.Value(field))
-                                ? "(No value)" : row.Value(field));
-                            WriteRow(xml, ++rowIndex, new[] { row.Number, row.Name }.Concat(values));
+                            var header = item as ModifySheetExportGroup;
+                            if (header != null)
+                            {
+                                WriteRow(xml, ++rowIndex, new[] { header.IndentedLabel }, header.Depth);
+                                mergedRows.Add(rowIndex);
+                            }
+                            else
+                            {
+                                var row = (ModifySheetExportRow)item;
+                                WriteRow(xml, ++rowIndex, columns.Select(row.Value), groups.Count);
+                            }
                         }
                         xml.WriteEndElement();
-                        xml.WriteStartElement("autoFilter", Main);
-                        xml.WriteAttributeString("ref", "A1:" + ColumnName(columns.Count + 2) + rowIndex.ToString(CultureInfo.InvariantCulture));
+                        string finalColumn = ColumnName(columns.Count);
+                        if (groups.Count == 0)
+                        {
+                            xml.WriteStartElement("autoFilter", Main);
+                            xml.WriteAttributeString("ref", "A1:" + finalColumn + rowIndex.ToString(CultureInfo.InvariantCulture));
+                            xml.WriteEndElement();
+                        }
+                        else if (mergedRows.Count > 0)
+                        {
+                            xml.WriteStartElement("mergeCells", Main);
+                            foreach (int index in mergedRows)
+                            {
+                                string row = index.ToString(CultureInfo.InvariantCulture);
+                                xml.WriteStartElement("mergeCell", Main);
+                                xml.WriteAttributeString("ref", "A" + row + ":" + finalColumn + row);
+                                xml.WriteEndElement();
+                            }
+                            xml.WriteEndElement();
+                        }
                         xml.WriteEndDocument();
                     }
                 }
@@ -145,11 +142,12 @@ namespace BimTd.Revit
                 new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = true, NewLineHandling = NewLineHandling.Entitize });
         }
 
-        static void WriteRow(XmlWriter xml, int rowNumber, IEnumerable<string> values)
+        static void WriteRow(XmlWriter xml, int rowNumber, IEnumerable<string> values, int depth)
         {
             var row = rowNumber.ToString(CultureInfo.InvariantCulture);
             xml.WriteStartElement("row", Main);
             xml.WriteAttributeString("r", row);
+            if (depth > 0) xml.WriteAttributeString("outlineLevel", Math.Min(7, depth).ToString(CultureInfo.InvariantCulture));
             int column = 0;
             foreach (var value in values)
             {

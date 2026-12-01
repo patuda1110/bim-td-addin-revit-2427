@@ -48,7 +48,7 @@ namespace BimTd.Loader
                 var status = Button("Status", "Status", dll, typeof(StatusCommand));
                 var reload = Button("Reload", UpdateButtonName, dll, typeof(ReloadCommand));
                 var buttons = panel.AddStackedItems(connect, status, reload);
-                toggle = (PushButton)buttons[0]; toggle.Image = Icon(0);
+                toggle = (PushButton)buttons[0]; toggle.Image = McpServerIcon.ForListener(false);
                 toggle.LongDescription = "Disconnected by default. Enables model access, ribbon commands, and full-trust C# execution through MCP. Scripts compile without running by default. Run scripts only for tasks you authorize. Script execution is not sandboxed.";
                 ((PushButton)buttons[1]).Image = Icon(1);
                 buttons[1].ToolTip = "View the bimTD connection status and version.";
@@ -118,8 +118,10 @@ namespace BimTd.Loader
         void UpdateButton()
         {
             if (toggle == null) return;
-            toggle.ItemText = Connected ? "Stop MCP Server" : "Start MCP Server";
-            toggle.ToolTip = Connected ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
+            bool listenerRunning = Connected;
+            toggle.ItemText = listenerRunning ? "Stop MCP Server" : "Start MCP Server";
+            toggle.Image = McpServerIcon.ForListener(listenerRunning);
+            toggle.ToolTip = listenerRunning ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
         }
         static PushButtonData Button(string name, string text, string dll, Type command)
         {
@@ -135,8 +137,7 @@ namespace BimTd.Loader
             // Keep a consistent 16px canvas without an opaque background.
             group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new System.Windows.Rect(0,0,16,16))));
             var pen = new Pen(new SolidColorBrush(Color.FromRgb(198,90,17)),1.4);
-            if (kind == 0) group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M5,3 L5,6 M11,3 L11,6 M4,6 L12,6 L12,8 Q12,11 8,11 Q4,11 4,8 Z M8,11 L8,14")));
-            else if (kind == 1) { group.Children.Add(new GeometryDrawing(null,pen,new EllipseGeometry(new System.Windows.Point(8,8),5.5,5.5))); group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M8,7 L8,12 M8,4 L8,5"))); }
+            if (kind == 1) { group.Children.Add(new GeometryDrawing(null,pen,new EllipseGeometry(new System.Windows.Point(8,8),5.5,5.5))); group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M8,7 L8,12 M8,4 L8,5"))); }
             else group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M12,6 A4.5,4.5 0 1 0 12,11 M12,3 L12,6 L9,6")));
             var image = new DrawingImage(group); image.Freeze(); return image;
         }

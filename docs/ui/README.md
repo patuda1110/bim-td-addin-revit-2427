@@ -7,7 +7,7 @@ Chọn tên công cụ để xem ảnh ở kích thước gốc. Ảnh phía tr�
 | Nhóm | Công cụ | Cách dùng |
 | --- | --- | --- |
 | Sheet | [Fast Sheets](fast-sheets.png) | Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc. |
-| Sheet | Modify Sheets · [Export](modify-sheets.png) / [Rename](rename-sheets.png) | Xuất danh sách sheet theo nhóm hoặc xem trước rồi đổi tên hàng loạt. |
+| Sheet | Modify Sheets · [Export](modify-sheets.png) / [Rename](rename-sheets.png) | Chọn và kéo cột Preview, thêm cấp nhóm rồi xuất Excel. Đổi tên hoặc số hiệu hàng loạt và mở danh sách viewport theo sheet. |
 | Sheet | [Fast Views](fast-views.png) | Chọn view nguồn, đặt tên các bản sao và chọn chế độ nhân bản. Đánh dấu **Place on Sheet** để đặt view lên sheet đích. |
 | Annotation | [Empty Tags](empty-tags.png) | Quét tag và keynote bị trống hoặc hiển thị dấu hỏi. Chọn một kết quả để mở view hoặc sheet chứa nó. |
 | Annotation | [Annotation Overlaps](annotation-overlaps.png) | Chọn phạm vi và cặp loại chú thích cần kiểm tra. Bấm **Scan** để tìm các chú thích chồng lên nhau. |

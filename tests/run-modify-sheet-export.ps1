@@ -6,7 +6,7 @@ $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Frame
 $references = @('WindowsBase','PresentationCore','PresentationFramework','System.Xaml') | ForEach-Object {
     '/reference:' + (Join-Path $refs ($_ + '.dll'))
 }
-$sources = @('RevitToolWindow','RevitTableLayout','RevitButtonLayout','ModifySheetExportWorkbook','ModifySheetExportWindow') | ForEach-Object {
+$sources = @('RevitToolWindow','RevitTableLayout','RevitButtonLayout','SheetSelectionUi','ModifySheetExportLayout','ModifySheetExportWorkbook','ModifySheetExportWindow') | ForEach-Object {
     Join-Path $root ('src/Addin/' + $_ + '.cs')
 }
 try {

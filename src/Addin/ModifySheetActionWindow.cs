@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -31,7 +31,7 @@ namespace BimTd.Revit
             var export = Card("Export sheet list", "Export sheet names, numbers and parameters to Excel.",
                 "M3,3 H19 V11 M3,3 V21 H13 M3,8 H17 M8,8 V20 M3,14 H12 M15,16 H23 M19,12 L23,16 19,20");
             export.Margin = new Thickness(0, 0, 5, 0);
-            var rename = Card("Rename sheets", "Edit sheet names in bulk and review the changes.",
+            var rename = Card("Rename sheets", "Rename or renumber sheets and review their viewports.",
                 "M3,3 H18 V7 M3,3 V21 H12 M6,8 H13 M6,12 H10 M12,18 L13,14 20,7 23,10 16,17 Z M18,9 L21,12");
             rename.Margin = new Thickness(5, 0, 0, 0);
             cards.Children.Add(export);

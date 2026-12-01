@@ -8,21 +8,47 @@ using Autodesk.Revit.UI;
 
 namespace BimTd.Revit
 {
+    internal sealed class ModifySheetRule
+    {
+        readonly string find, replacement, prefix, suffix;
+        internal ModifySheetRule(string find = "", string replacement = "", string prefix = "", string suffix = "")
+        {
+            this.find = find; this.replacement = replacement; this.prefix = prefix; this.suffix = suffix;
+        }
+        internal string Apply(string value) { return PatternBulkRename.Preview(value, find, replacement, prefix, suffix); }
+        internal string WithAffixes(string value) { return prefix + value + suffix; }
+    }
+
     internal sealed class ModifySheetRenameRow : INotifyPropertyChanged
     {
-        bool included;
-        string ruleName;
-        string manualName;
+        bool included, showViewports;
+        string currentName, ruleName, ruleNumber, manualName, manualNumber, sequenceDigits;
+        ModifySheetRule nameRule = new ModifySheetRule();
+        ModifySheetRule numberRule = new ModifySheetRule();
         internal ElementId Id { get; private set; }
         public string Number { get; private set; }
         public string OriginalName { get; private set; }
+        public IList<string> Viewports { get; private set; }
+        public bool HasViewports { get { return Viewports.Count > 0; } }
 
-        internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected)
+        internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected, IList<string> viewports)
         {
             Id = sheet.Id;
-            Number = sheet.Number;
-            ruleName = OriginalName = sheet.Name;
+            ruleNumber = Number = sheet.Number;
+            ruleName = currentName = OriginalName = sheet.Name;
             included = selected;
+            Viewports = viewports;
+        }
+
+        public bool ShowViewports
+        {
+            get { return showViewports; }
+            set
+            {
+                if (showViewports == value || !HasViewports) return;
+                showViewports = value;
+                Notify("ShowViewports");
+            }
         }
 
         public bool Included
@@ -33,6 +59,22 @@ namespace BimTd.Revit
                 if (included == value) return;
                 included = value;
                 Notify("Included");
+                Notify("NewName");
+                Notify("NewNumber");
+            }
+        }
+
+        public string CurrentName
+        {
+            get { return currentName; }
+            set
+            {
+                if (value == currentName) return;
+                currentName = value ?? "";
+                ruleName = nameRule.Apply(currentName);
+                manualName = null;
+                Included = true;
+                Notify("CurrentName");
                 Notify("NewName");
             }
         }
@@ -48,21 +90,49 @@ namespace BimTd.Revit
             }
         }
 
-        internal bool Changed { get { return Included && OriginalName != NewName; } }
-
-        internal void UpdateRule(string find, string replacement, string prefix, string suffix)
+        public string NewNumber
         {
-            var updated = PatternBulkRename.Preview(OriginalName, find, replacement, prefix, suffix);
-            if (ruleName == updated) return;
-            ruleName = updated;
-            if (included && manualName == null) Notify("NewName");
+            get { return included ? manualNumber ?? ruleNumber : Number; }
+            set
+            {
+                if (NewNumber == value || !included) return;
+                manualNumber = value == ruleNumber ? null : value ?? "";
+                Notify("NewNumber");
+            }
+        }
+
+        internal bool NumberChanged { get { return Included && Number != NewNumber; } }
+        internal bool NameChanged { get { return Included && OriginalName != NewName; } }
+        internal bool Changed { get { return NameChanged || NumberChanged; } }
+
+        internal void UpdateRules(ModifySheetRule names, ModifySheetRule numbers)
+        {
+            nameRule = names;
+            numberRule = numbers;
+            var name = names.Apply(currentName);
+            if (ruleName != name) { ruleName = name; if (included && manualName == null) Notify("NewName"); }
+            RefreshNumber();
+        }
+
+        internal void SetSequence(string digits)
+        {
+            sequenceDigits = digits;
+            RefreshNumber();
+        }
+
+        void RefreshNumber()
+        {
+            string value = sequenceDigits == null ? numberRule.Apply(Number) : numberRule.WithAffixes(sequenceDigits);
+            if (ruleNumber == value) return;
+            ruleNumber = value;
+            if (included && manualNumber == null) Notify("NewNumber");
         }
 
         internal void UseRule()
         {
-            if (manualName == null) return;
-            manualName = null;
-            Notify("NewName");
+            if (manualName != null) { manualName = null; Notify("NewName"); }
+            SetSequence(null);
+            if (manualNumber != null) { manualNumber = null; Notify("NewNumber"); }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -82,66 +152,149 @@ namespace BimTd.Revit
             var ui = app.ActiveUIDocument;
             var doc = ui.Document;
             var selected = new HashSet<ElementId>(ui.Selection.GetElementIds());
-            var rows = SheetViewBatchService.SheetOptions(doc)
-                .Select(sheet => new ModifySheetRenameRow(sheet, selected.Contains(sheet.Id))).ToArray();
-            var window = new ModifySheetRenameWindow(rows);
+            var rows = SheetViewBatchService.SheetOptions(doc).Select(sheet =>
+                new ModifySheetRenameRow(sheet, selected.Contains(sheet.Id), ReadViewports(doc, (ViewSheet)doc.GetElement(sheet.Id)))).ToArray();
+            var window = new ModifySheetRenameWindow(rows, ExistingNumbers(doc));
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             if (window.ShowDialog() == true)
             {
                 Apply(doc, window.Changes);
-                ButtonDialog.Show(ButtonName, "Renamed " + SheetCount(window.Changes.Count) + ".");
+                ButtonDialog.Show(ButtonName, "Updated " + SheetCount(window.Changes.Count) + ".");
             }
             return window.Back;
         }
 
-        internal static string SheetCount(int count)
+        static IList<string> ReadViewports(Document doc, ViewSheet sheet)
         {
-            return count + (count == 1 ? " sheet" : " sheets");
+            var labels = new List<string>();
+            foreach (var id in sheet.GetAllViewports())
+            {
+                var viewport = doc.GetElement(id) as Viewport;
+                if (viewport == null) continue;
+                var view = doc.GetElement(viewport.ViewId) as View;
+                if (view == null) continue;
+                var detail = viewport.get_Parameter(BuiltInParameter.VIEWPORT_DETAIL_NUMBER);
+                var number = detail == null ? null : detail.AsString();
+                labels.Add(string.IsNullOrEmpty(number) ? view.Name : number + "  ·  " + view.Name);
+            }
+            return labels.OrderBy(text => text, ModifySheetExportWorkbook.Natural).ToArray();
         }
 
-        internal static string Validate(IEnumerable<ModifySheetRenameRow> rows)
+        static IList<string> ExistingNumbers(Document doc)
         {
-            foreach (var row in rows)
+            using (var sheets = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)))
+                return sheets.Cast<ViewSheet>().Select(sheet => sheet.SheetNumber).ToArray();
+        }
+
+        internal static string SheetCount(int count) { return count + (count == 1 ? " sheet" : " sheets"); }
+
+        internal static bool SetSequence(IEnumerable<ModifySheetRenameRow> rows, string first)
+        {
+            if (string.IsNullOrEmpty(first) || first.Any(c => c < '0' || c > '9')) return false;
+            string digits = first;
+            foreach (var row in rows.Where(item => item.Included))
             {
-                if (string.IsNullOrWhiteSpace(row.NewName))
-                    return "Enter a name for sheet " + row.Number + ".";
-                if (row.NewName.Any(char.IsControl) || !NamingUtils.IsValidName(row.NewName))
-                    return "Sheet " + row.Number + " contains a character Revit does not allow in a name.";
+                row.SetSequence(digits);
+                var next = digits.ToCharArray();
+                int i = next.Length - 1;
+                while (i >= 0 && next[i] == '9') { next[i] = '0'; i--; }
+                if (i < 0) digits = "1" + new string(next);
+                else { next[i]++; digits = new string(next); }
+            }
+            return true;
+        }
+
+        internal static string Validate(IList<ModifySheetRenameRow> changes, IEnumerable<string> existingNumbers)
+        {
+            var used = existingNumbers.GroupBy(number => number, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+            foreach (var row in changes.Where(r => r.NumberChanged))
+            {
+                int count;
+                if (used.TryGetValue(row.Number, out count)) used[row.Number] = count - 1;
+            }
+            foreach (var row in changes)
+            {
+                if (row.NameChanged)
+                {
+                    if (string.IsNullOrWhiteSpace(row.NewName)) return "Enter a name for sheet " + row.Number + ".";
+                    if (row.NewName.Any(char.IsControl) || !NamingUtils.IsValidName(row.NewName))
+                        return "Sheet " + row.Number + " contains a character Revit does not allow in a name.";
+                }
+                if (!row.NumberChanged) continue;
+                if (string.IsNullOrWhiteSpace(row.NewNumber)) return "Enter a number for sheet " + row.Number + ".";
+                if (row.NewNumber.Any(char.IsControl) || !NamingUtils.IsValidName(row.NewNumber))
+                    return "Sheet " + row.Number + " contains a character Revit does not allow in a number.";
+                int count;
+                if (used.TryGetValue(row.NewNumber, out count) && count > 0)
+                    return "Sheet number '" + row.NewNumber + "' is already in use.";
+                used[row.NewNumber] = 1;
             }
             return null;
         }
 
+        internal static IEnumerable<KeyValuePair<ModifySheetRenameRow, string>> NumberAssignments(
+            IList<ModifySheetRenameRow> changes, IEnumerable<string> existingNumbers)
+        {
+            var renumbered = changes.Where(row => row.NumberChanged).ToArray();
+            var used = new HashSet<string>(existingNumbers.Concat(renumbered.Select(row => row.NewNumber)), StringComparer.OrdinalIgnoreCase);
+            int next = 1;
+            foreach (var row in renumbered)
+            {
+                string temporary;
+                do { temporary = "BIMTD-TEMP-" + next++; } while (!used.Add(temporary));
+                yield return new KeyValuePair<ModifySheetRenameRow, string>(row, temporary);
+            }
+            foreach (var row in renumbered)
+                yield return new KeyValuePair<ModifySheetRenameRow, string>(row, row.NewNumber);
+        }
+
         static void Apply(Document doc, IList<ModifySheetRenameRow> changes)
         {
-            if (doc.IsReadOnly || doc.IsModifiable)
-                throw new InvalidOperationException("The project is unavailable for editing.");
+            if (doc.IsReadOnly || doc.IsModifiable) throw new InvalidOperationException("The project is unavailable for editing.");
+            var existing = ExistingNumbers(doc);
+            var error = Validate(changes, existing);
+            if (error != null) throw new InvalidOperationException(error);
+            var sheets = new Dictionary<ModifySheetRenameRow, ViewSheet>();
+            foreach (var row in changes)
+            {
+                var sheet = doc.GetElement(row.Id) as ViewSheet;
+                if (sheet == null || sheet.IsPlaceholder || sheet.Name != row.OriginalName || sheet.SheetNumber != row.Number)
+                    throw new InvalidOperationException("Sheet " + row.Number + " has changed. Reopen Rename Sheets to refresh the preview.");
+                sheets.Add(row, sheet);
+            }
             using (var transaction = new Transaction(doc, "bimTD - Rename Sheets"))
             {
                 if (transaction.Start() != TransactionStatus.Started)
-                    throw new InvalidOperationException("Revit could not start the sheet rename.");
+                    throw new InvalidOperationException("Revit could not start the sheet update.");
                 var failures = new RenameFailures();
                 transaction.SetFailureHandlingOptions(transaction.GetFailureHandlingOptions()
                     .SetForcedModalHandling(true).SetClearAfterRollback(true).SetFailuresPreprocessor(failures));
-                foreach (var row in changes)
+                ModifySheetRenameRow active = null;
+                try
                 {
-                    var sheet = doc.GetElement(row.Id) as ViewSheet;
-                    if (sheet == null || sheet.IsPlaceholder || sheet.Name != row.OriginalName || sheet.SheetNumber != row.Number)
-                        throw new InvalidOperationException("Sheet " + row.Number + " has changed. Reopen Rename Sheets to refresh the preview.");
-                    try
+                    foreach (var operation in NumberAssignments(changes, existing))
                     {
-                        sheet.Name = row.NewName;
-                        if (sheet.Name != row.NewName)
-                            throw new InvalidOperationException("The stored name differs from the preview.");
+                        active = operation.Key;
+                        sheets[active].SheetNumber = operation.Value;
                     }
-                    catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
-                    catch (Exception ex)
+                    foreach (var row in changes)
                     {
-                        throw new InvalidOperationException("Could not rename sheet " + row.Number + ". " + ex.Message, ex);
+                        active = row;
+                        var sheet = sheets[row];
+                        if (row.NameChanged) sheet.Name = row.NewName;
+                        if (sheet.Name != row.NewName || sheet.SheetNumber != row.NewNumber)
+                            throw new InvalidOperationException("The stored value differs from the preview.");
                     }
                 }
-                var status = transaction.Commit();
-                if (status != TransactionStatus.Committed)
-                    throw new InvalidOperationException(failures.Error ?? "Revit could not confirm the sheet rename.");
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                catch (Exception ex)
+                {
+                    if (transaction.RollBack() != TransactionStatus.RolledBack) throw;
+                    throw new InvalidOperationException("Could not update sheet " + active.Number + ". " + ex.Message, ex);
+                }
+                if (transaction.Commit() != TransactionStatus.Committed)
+                    throw new InvalidOperationException(failures.Error ?? "Revit could not confirm the sheet update.");
             }
         }
 

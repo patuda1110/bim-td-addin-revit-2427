@@ -124,10 +124,11 @@ namespace BimTd.Revit
         internal static void Apply(DataGrid grid, double preferredWidth = 280, bool allowLastColumnGrowth = false,
             bool measureCellContents = true, Func<DataGridColumn, double> extraHeaderWidth = null,
             Func<DataGridTextColumn, object, string> displayText = null,
-            Func<DataGridTextColumn, double> minimumColumnWidth = null, bool allowLastColumnShrink = false)
+            Func<DataGridTextColumn, double> minimumColumnWidth = null, bool allowLastColumnShrink = false,
+            bool allowColumnReorder = false)
         {
             // Assign the remaining viewport to one real column to avoid native header filler.
-            grid.CanUserReorderColumns = false;
+            grid.CanUserReorderColumns = allowColumnReorder;
             var cells = CenterVertically(typeof(DataGridCell));
             cells.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 2, 6, 2)));
             cells.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
@@ -198,6 +199,14 @@ namespace BimTd.Revit
             grid.LayoutUpdated += (s,e) => {
                 if (adjusting || grid.Columns.Count == 0 || grid.ActualWidth <= 0) return;
                 var last = grid.Columns.LastOrDefault(column => column.Visibility == Visibility.Visible);
+                if (allowColumnReorder)
+                    for (int i = grid.Columns.Count - 1; i >= 0; i--)
+                    {
+                        var candidate = grid.ColumnFromDisplayIndex(i);
+                        if (candidate.Visibility != Visibility.Visible) continue;
+                        last = candidate;
+                        break;
+                    }
                 if (last == null) return;
                 adjusting = true;
                 try {

@@ -9,7 +9,7 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $framework = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
 $output = Join-Path ([IO.Path]::GetTempPath()) ('bimtd-rename-sheet-' + [Guid]::NewGuid().ToString('N') + '.exe')
 $references = @('mscorlib','System','System.Core','System.Xml','System.Xaml','System.Web.Extensions',
-    'System.Runtime.Serialization','System.Windows.Forms','WindowsBase','PresentationCore','PresentationFramework') |
+    'System.Runtime.Serialization','System.Windows.Forms','WindowsBase','PresentationCore','PresentationFramework','UIAutomationProvider','UIAutomationTypes') |
     ForEach-Object {
         $file = Join-Path $framework ($_ + '.dll')
         if (!(Test-Path -LiteralPath $file)) { $file = Join-Path $framework ('WPF\' + $_ + '.dll') }
@@ -18,6 +18,7 @@ $references = @('mscorlib','System','System.Core','System.Xml','System.Xaml','Sy
 $references += '/reference:' + (Join-Path $RevitPath 'RevitAPI.dll')
 $references += '/reference:' + (Join-Path $RevitPath 'RevitAPIUI.dll')
 $source = @(Get-ChildItem -LiteralPath "$project\src\Addin","$project\src\Core" -Filter '*.cs' | ForEach-Object FullName)
+$source += Join-Path $project 'src\Loader\McpServerIcon.cs'
 $source += Join-Path $PSScriptRoot 'ModifySheetRenameTests.cs'
 $previousPath = $env:PATH
 try {

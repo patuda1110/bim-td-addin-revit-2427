@@ -21,7 +21,7 @@ namespace BimTd.Revit
             {
                 AddButton("BimTd.ModifySheets", "Modify\nSheets", typeof(ModifySheetsCommand), typeof(SheetToolAvailability),
                     Icon(EditOutline, 16), Icon(EditOutline, 32), "Export a sheet list or rename project sheets.",
-                    "Choose Export for a sheet list with additional parameters, or Rename to preview and apply sheet names.");
+                    "Choose Export to arrange columns and group the sheet list. Choose Rename to edit sheet names or numbers and review placed views.");
                 AddButton("BimTd.CreateSheets", "Fast\nSheets", typeof(CreateSheetsCommand), typeof(SheetToolAvailability),
                     Icon(SheetOutline, 16), Icon(SheetOutline, 32), "Create Revit sheets and set their parameters in a batch.",
                     "1. Enter the sheet name and number, and choose a title block.\n" +

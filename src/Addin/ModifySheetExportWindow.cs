@@ -1,11 +1,12 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Windows.Automation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
-using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 
@@ -14,8 +15,13 @@ namespace BimTd.Revit
     internal sealed class ModifySheetExportWindow : RevitToolWindow
     {
         readonly IList<ModifySheetExportRow> rows;
-        readonly List<CheckBox> optional = new List<CheckBox>();
-        readonly ComboBox group = new ComboBox { Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
+        readonly IList<ModifySheetExportField> fields;
+        readonly List<ModifySheetExportField> rules = new List<ModifySheetExportField> { null };
+        readonly Dictionary<DataGridColumn, ModifySheetExportField> columns = new Dictionary<DataGridColumn, ModifySheetExportField>();
+        readonly StackPanel rulePanel = new StackPanel();
+        readonly DataGrid sheets = Table();
+        readonly DataGrid parameters = Table();
+        readonly Button addRule = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "Rule", "Add grouping rule", "Group sheets by another parameter.");
         readonly TextBlock count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick,
             Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
@@ -26,10 +32,11 @@ namespace BimTd.Revit
         internal ModifySheetExportWindow(IList<ModifySheetExportRow> rows, IList<ModifySheetExportField> fields)
         {
             this.rows = rows;
+            this.fields = new[] { ModifySheetExportField.Number, ModifySheetExportField.SheetName }.Concat(fields).ToList();
             Title = "bimTD - Modify Sheets";
-            Width = 900;
-            Height = 550;
-            MinWidth = 645;
+            Width = 1070;
+            Height = 580;
+            MinWidth = 730;
             MinHeight = 340;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
@@ -40,7 +47,8 @@ namespace BimTd.Revit
             var root = new DockPanel { Margin = new Thickness(16) };
             Content = root;
             var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            var back = ActionButton("← Back");
+            var back = SheetSelectionUi.BackButton();
+            back.Margin = new Thickness(0, 0, 8, 0);
             back.Click += (s, e) => { BackRequested = true; Close(); };
             toolbar.Children.Add(back);
             toolbar.Children.Add(new TextBlock { Text = "Sheet Export", FontSize = 18, FontWeight = FontWeights.SemiBold,
@@ -66,7 +74,7 @@ namespace BimTd.Revit
             root.Children.Add(error);
 
             var body = new Grid();
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star) });
             body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
             var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0) };
             var sheetTools = new DockPanel { LastChildFill = false, Height = 32, Margin = new Thickness(0, 0, 0, 6) };
@@ -82,7 +90,8 @@ namespace BimTd.Revit
             sheetTools.Children.Add(Heading("Sheets"));
             DockPanel.SetDock(sheetTools, Dock.Top);
             left.Children.Add(sheetTools);
-            left.Children.Add(BuildTable());
+            BuildSheets();
+            left.Children.Add(sheets);
             body.Children.Add(left);
 
             var right = new DockPanel();
@@ -92,76 +101,175 @@ namespace BimTd.Revit
             DockPanel.SetDock(fieldsHeading, Dock.Top);
             right.Children.Add(fieldsHeading);
             var grouping = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var label = new Label { Content = "Group by", Target = group, Padding = new Thickness(0, 0, 0, 4) };
-            grouping.Children.Add(label);
-            group.Items.Add(new ComboBoxItem { Content = "No grouping" });
-            foreach (var field in new[] { ModifySheetExportField.Number, ModifySheetExportField.SheetName }.Concat(fields))
-                group.Items.Add(new ComboBoxItem { Content = field.Name, Tag = field });
-            group.SelectedIndex = 0;
-            grouping.Children.Add(group);
+            grouping.Children.Add(new ScrollViewer { Content = rulePanel, MaxHeight = 185, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            addRule.HorizontalAlignment = HorizontalAlignment.Left;
+            addRule.Click += (s, e) => { rules.Add(null); RefreshRules(); };
+            grouping.Children.Add(addRule);
             DockPanel.SetDock(grouping, Dock.Bottom);
             right.Children.Add(grouping);
-            var options = new StackPanel { Margin = new Thickness(8, 4, 8, 4) };
-            foreach (var field in new[] { ModifySheetExportField.Number, ModifySheetExportField.SheetName }.Concat(fields))
-            {
-                var required = field == ModifySheetExportField.Number || field == ModifySheetExportField.SheetName;
-                var choice = new CheckBox { Content = field.Name, Tag = field, IsChecked = required, IsEnabled = !required,
-                    VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 3),
-                    ToolTip = required ? "Always included in the workbook." : field.Name };
-                options.Children.Add(choice);
-                if (!required) optional.Add(choice);
-            }
-            CheckBox groupedColumn = null;
-            bool wasChecked = false;
-            group.SelectionChanged += (s, e) =>
-            {
-                if (groupedColumn != null)
-                {
-                    groupedColumn.IsEnabled = true;
-                    groupedColumn.IsChecked = wasChecked;
-                }
-                var selected = (ComboBoxItem)group.SelectedItem;
-                groupedColumn = optional.FirstOrDefault(choice => choice.Tag == selected.Tag);
-                if (groupedColumn == null) return;
-                wasChecked = groupedColumn.IsChecked == true;
-                groupedColumn.IsChecked = true;
-                groupedColumn.IsEnabled = false;
-            };
-            right.Children.Add(new Border { BorderThickness = new Thickness(1), BorderBrush = Brushes.LightGray, Background = Brushes.White,
-                Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Content = options } });
+            BuildParameters();
+            right.Children.Add(parameters);
             Grid.SetColumn(right, 1);
             body.Children.Add(right);
             root.Children.Add(body);
-            foreach (var row in rows) row.PropertyChanged += (s, e) => { if (!updating) UpdateCount(); };
+            foreach (var row in rows) row.PropertyChanged += (s, e) => QueueCount();
+            RefreshRules();
             UpdateCount();
         }
 
-        DataGrid BuildTable()
+        static DataGrid Table()
         {
-            var grid = new DataGrid { AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false,
+            return new DataGrid { AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false,
                 IsReadOnly = true, CanUserSortColumns = false, HeadersVisibility = DataGridHeadersVisibility.Column,
                 SelectionMode = DataGridSelectionMode.Extended, SelectionUnit = DataGridSelectionUnit.FullRow,
-                RowHeight = 29, ColumnHeaderHeight = 31, ItemsSource = rows };
-            var check = new FrameworkElementFactory(typeof(CheckBox));
+                RowHeight = 29, ColumnHeaderHeight = 31 };
+        }
+
+        static DataGridTemplateColumn IncludeColumn(bool parameter)
+        {
+            var check = new FrameworkElementFactory(typeof(SheetSelectionUi.RowCheckBox));
             check.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             check.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            check.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Included") { Mode = BindingMode.TwoWay,
-                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
-            grid.Columns.Add(new DataGridTemplateColumn { Header = "Include", MinWidth = 75, Width = 75,
-                CellTemplate = new DataTemplate { VisualTree = check } });
-            grid.Columns.Add(new DataGridTextColumn { Header = "Sheet Number", Width = 145, Binding = new Binding("Number") });
-            grid.Columns.Add(new DataGridTextColumn { Header = "Sheet Name", Width = 215, Binding = new Binding("Name") });
-            grid.PreviewKeyDown += (s, e) =>
+            check.SetValue(FrameworkElement.TagProperty, "Included");
+            check.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Included") { Mode = BindingMode.OneWay });
+            if (parameter) check.SetBinding(UIElement.IsEnabledProperty, new Binding("Editable"));
+            check.SetBinding(AutomationProperties.NameProperty, new Binding(parameter ? "Name" : "Number") { StringFormat = "Include {0}" });
+            return new DataGridTemplateColumn { Header = "Include", MinWidth = 70, Width = 70, SortMemberPath = "Included",
+                CanUserReorder = false, CellTemplate = new DataTemplate { VisualTree = check } };
+        }
+
+        void BuildSheets()
+        {
+            sheets.Columns.Add(IncludeColumn(false));
+            sheets.FrozenColumnCount = 1;
+            var heading = new FrameworkElementFactory(typeof(TextBlock));
+            heading.SetBinding(TextBlock.TextProperty, new Binding("IndentedLabel"));
+            heading.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            heading.SetValue(FrameworkElement.MarginProperty, new Thickness(9, 0, 0, 0));
+            heading.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            var band = new FrameworkElementFactory(typeof(Border));
+            band.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(250, 231, 215)));
+            band.AppendChild(heading);
+            var groupStyle = new Style(typeof(DataGridRow));
+            groupStyle.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(DataGridRow)) { VisualTree = band }));
+            groupStyle.Setters.Add(new Setter(UIElement.FocusableProperty, false));
+            groupStyle.Setters.Add(new Setter(UIElement.IsHitTestVisibleProperty, false));
+            sheets.RowStyleSelector = new GroupRowStyle(groupStyle);
+            RevitTableLayout.Apply(sheets, allowColumnReorder: true, displayText: (column, item) =>
             {
-                if (e.Key != Key.Space || grid.SelectedItems.Count == 0) return;
-                var highlighted = grid.SelectedItems.Cast<ModifySheetExportRow>().ToList();
-                SetIncluded(highlighted, highlighted.Any(row => !row.Included));
-                e.Handled = true;
-            };
-            RevitTableLayout.Apply(grid);
-            RevitTableLayout.EnableClickAwaySelection(this, grid);
-            return grid;
+                var row = item as ModifySheetExportRow;
+                ModifySheetExportField field;
+                return row != null && columns.TryGetValue(column, out field) ? row.Value(field) : "";
+            });
+            SheetSelectionUi.EnableCheckbox(sheets, "Included", item => item is ModifySheetExportRow,
+                item => ((ModifySheetExportRow)item).Included, (item, value) => ((ModifySheetExportRow)item).Included = value);
+            RevitTableLayout.EnableClickAwaySelection(this, sheets);
+        }
+
+        sealed class GroupRowStyle : StyleSelector
+        {
+            readonly Style header;
+            internal GroupRowStyle(Style header) { this.header = header; }
+            public override Style SelectStyle(object item, DependencyObject container)
+            {
+                return item is ModifySheetExportGroup ? header : null;
+            }
+        }
+
+        void BuildParameters()
+        {
+            parameters.Columns.Add(IncludeColumn(true));
+            parameters.Columns.Add(new DataGridTextColumn { Header = "Parameter", Width = 150, Binding = new Binding("Name") });
+            parameters.ItemsSource = fields;
+            RevitTableLayout.Apply(parameters);
+            SheetSelectionUi.EnableCheckbox(parameters, "Included",
+                item => item is ModifySheetExportField && ((ModifySheetExportField)item).Editable,
+                item => ((ModifySheetExportField)item).Included,
+                (item, value) => { ((ModifySheetExportField)item).Choose(value); UpdateColumns(); });
+            RevitTableLayout.EnableClickAwaySelection(this, parameters);
+        }
+
+        void UpdateColumns()
+        {
+            foreach (var pair in columns.Where(pair => !pair.Value.Included).ToArray())
+            {
+                columns.Remove(pair.Key);
+                sheets.Columns.Remove(pair.Key);
+            }
+            var existing = new HashSet<ModifySheetExportField>(columns.Values);
+            foreach (var field in fields.Where(field => field.Included && !existing.Contains(field)))
+            {
+                var path = field == ModifySheetExportField.Number ? "Number" : field == ModifySheetExportField.SheetName ? "Name" :
+                    "[" + field.Id.ToString(CultureInfo.InvariantCulture) + "]";
+                var column = new DataGridTextColumn { Header = field.Name, Width = field == ModifySheetExportField.SheetName ? 180 : 130,
+                    Binding = new Binding(path) { Mode = BindingMode.OneWay } };
+                columns.Add(column, field);
+                sheets.Columns.Add(column);
+            }
+        }
+
+        internal IList<ModifySheetExportField> OrderedColumns()
+        {
+            return columns.OrderBy(pair => pair.Key.DisplayIndex).Select(pair => pair.Value).ToList();
+        }
+
+        internal IList<ModifySheetExportField> GroupFields()
+        {
+            return rules.Where(field => field != null).ToList();
+        }
+
+        void RefreshRules()
+        {
+            rulePanel.Children.Clear();
+            for (int i = 0; i < rules.Count; i++)
+            {
+                int index = i;
+                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+                var combo = new ComboBox { Height = 28, VerticalContentAlignment = VerticalAlignment.Center };
+                var label = new Label { Content = i == 0 ? "Group by" : "Then by", Target = combo, Width = 61,
+                    Padding = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(label, Dock.Left);
+                line.Children.Add(label);
+                AutomationProperties.SetName(combo, (i == 0 ? "Group by" : "Then by " + i));
+                var remove = RevitButtonLayout.IconAction(RevitButtonLayout.DeleteGlyph, "", "Remove grouping rule", "Remove this grouping rule.");
+                remove.Height = 28;
+                remove.Margin = new Thickness(4, 0, 0, 0);
+                remove.IsEnabled = rules.Count > 1 || rules[i] != null;
+                remove.Click += (s, e) => { rules.RemoveAt(index); if (rules.Count == 0) rules.Add(null); RefreshRules(); };
+                DockPanel.SetDock(remove, Dock.Right);
+                line.Children.Add(remove);
+                combo.Items.Add(new ComboBoxItem { Content = i == 0 ? "No grouping" : "Select a parameter" });
+                foreach (var field in fields.Where(field => field == rules[index] || !rules.Contains(field)))
+                {
+                    var option = new ComboBoxItem { Content = field.Name, Tag = field };
+                    combo.Items.Add(option);
+                    if (field == rules[index]) combo.SelectedItem = option;
+                }
+                if (combo.SelectedIndex < 0) combo.SelectedIndex = 0;
+                combo.SelectionChanged += (s, e) =>
+                {
+                    var selection = combo.SelectedItem as ComboBoxItem;
+                    if (selection == null) return;
+                    rules[index] = selection.Tag as ModifySheetExportField;
+                    if (rules[index] == null) rules.RemoveRange(index + 1, rules.Count - index - 1);
+                    RefreshRules();
+                };
+                line.Children.Add(combo);
+                rulePanel.Children.Add(line);
+            }
+            var grouped = GroupFields();
+            addRule.IsEnabled = grouped.Count < fields.Count && rules.All(field => field != null);
+            foreach (var field in fields.Where(field => !field.Required)) field.SetGrouped(grouped.Contains(field));
+            UpdateColumns();
+            sheets.ItemsSource = ModifySheetExportOrder.Arrange(rows, grouped).ToList();
+        }
+
+        bool countQueued;
+        void QueueCount()
+        {
+            if (updating || countQueued) return;
+            countQueued = true;
+            Dispatcher.BeginInvoke(new Action(() => { countQueued = false; UpdateCount(); }));
         }
 
         void SetIncluded(IEnumerable<ModifySheetExportRow> sheets, bool included)
@@ -186,9 +294,7 @@ namespace BimTd.Revit
             if (picker.ShowDialog(this) != true) return;
             try
             {
-                var columns = optional.Where(choice => choice.IsChecked == true).Select(choice => (ModifySheetExportField)choice.Tag).ToList();
-                var selectedGroup = (ModifySheetExportField)((ComboBoxItem)group.SelectedItem).Tag;
-                ModifySheetExportWorkbook.Write(picker.FileName, rows.Where(row => row.Included).ToList(), columns, selectedGroup);
+                ModifySheetExportWorkbook.Write(picker.FileName, rows.Where(row => row.Included).ToList(), OrderedColumns(), GroupFields());
                 Close();
             }
             catch (Exception ex)

@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Input;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -35,35 +39,103 @@ class ModifySheetRenameTests
         window.UpdateLayout();
     }
 
-    static ModifySheetRenameRow Row(int index, string name)
+    static ModifySheetRenameRow Row(int index, string name, params string[] viewports)
     {
-        return new ModifySheetRenameRow(new SheetViewTargetOption { Number = "A" + index, Name = name }, false);
+        return new ModifySheetRenameRow(new SheetViewTargetOption { Number = "A" + index, Name = name }, false, viewports);
     }
 
     static void Drafts()
     {
         var row = Row(1, "Level [1]");
-        row.UpdateRule("level", "$1", "P-", "-S");
-        Check(!row.Changed && row.NewName == row.OriginalName, "Excluded sheets were modified.");
+        var blankRule = new ModifySheetRule();
+        row.UpdateRules(new ModifySheetRule("level", "$1", "P-", "-S"), new ModifySheetRule("A", "B", "", ""));
+        Check(!row.Changed && row.NewName == row.OriginalName && row.NewNumber == row.Number, "Excluded sheets were modified.");
         row.Included = true;
-        Check(row.Changed && row.NewName == "P-$1 [1]-S", "Case or literal replacement failed.");
+        Check(row.NewName == "P-$1 [1]-S" && row.NewNumber == "B1", "Find or literal replacement failed.");
         row.NewName = "Manual name";
-        row.UpdateRule("[1]", "2", "", "");
+        row.NewNumber = "XX1";
+        row.UpdateRules(new ModifySheetRule("[1]", "2"), blankRule);
         row.Included = false;
         row.Included = true;
-        Check(row.NewName == "Manual name", "Manual edit was discarded.");
+        Check(row.NewName == "Manual name" && row.NewNumber == "XX1", "Manual edits were discarded.");
+        row.CurrentName = "Level [1] mezzanine";
+        Check(row.OriginalName == "Level [1]" && row.NewName == "Level 2 mezzanine" && row.NewNumber == "XX1", "Draft or true original lost.");
         row.UseRule();
-        Check(row.NewName == "Level 2", "Reset did not use the latest rule.");
-        row.UpdateRule("", "", "", "");
+        Check(row.NewNumber == "A1", "Reset did not remove manual number.");
+        row.UpdateRules(blankRule, blankRule);
+        row.CurrentName = row.OriginalName;
         Check(!row.Changed, "No-op change survived.");
         row.NewName = "   ";
-        Check(ModifySheetRename.Validate(new[] { row }).Contains(row.Number), "Blank name was accepted.");
+        Check(ModifySheetRename.Validate(new[] { row }, new[] { row.Number }).Contains(row.Number), "Blank name was accepted.");
+        row.UseRule();
+        row.NewNumber = "  ";
+        Check(ModifySheetRename.Validate(new[] { row }, new[] { row.Number }).Contains(row.Number), "Blank number was accepted.");
+        row.NewNumber = "A|1";
+        Check(ModifySheetRename.Validate(new[] { row }, new[] { row.Number }).Contains(row.Number), "Invalid number was accepted.");
+    }
+
+    static void Numbers()
+    {
+        var rows = new[] { Row(1, "Plan"), Row(2, "Plan"), Row(3, "Sections") };
+        foreach (var row in rows) row.Included = true;
+        var occupied = new[] { "A1", "A2", "A3", "P01", "BIMTD-TEMP-1" };
+        rows[0].NewNumber = "a2";
+        Check(ModifySheetRename.Validate(new[] {rows[0]}, occupied) != null, "Collision with unselected sheet.");
+        rows[0].NewNumber = "p01";
+        Check(ModifySheetRename.Validate(new[] {rows[0]}, occupied) != null, "Collision with placeholder.");
+        rows[0].NewNumber = "R1";
+        rows[1].NewNumber = "r1";
+        Check(ModifySheetRename.Validate(rows, occupied) != null, "Duplicate new number.");
+        rows[0].NewNumber = "A2";
+        rows[1].NewNumber = "A3";
+        rows[2].NewNumber = "A1";
+        Check(ModifySheetRename.Validate(rows, occupied) == null, "Legal number rotation rejected.");
+        var assigned = rows.ToDictionary(row => row, row => row.Number);
+        var used = new HashSet<string>(occupied, StringComparer.OrdinalIgnoreCase);
+        foreach (var change in ModifySheetRename.NumberAssignments(rows, occupied))
+        {
+            used.Remove(assigned[change.Key]);
+            Check(used.Add(change.Value), "Intermediate number assignment collided.");
+            assigned[change.Key] = change.Value;
+        }
+        Check(rows.All(row => assigned[row] == row.NewNumber), "Rotation failed.");
+        rows[0].NewNumber = "a1";
+        rows[1].NewNumber = "A2";
+        rows[2].NewNumber = "A3";
+        Check(ModifySheetRename.Validate(rows, occupied) == null, "Case-only number edit rejected.");
+    }
+
+    static ModifySheetRenameWindow Window(IList<ModifySheetRenameRow> rows)
+    {
+        return new ModifySheetRenameWindow(rows, rows.Select(row => row.Number).ToArray());
+    }
+
+    static void Sequence()
+    {
+        var rows = new[] { Row(8, "Plan"), Row(3, "Plan"), Row(6, "Unused"), Row(2, "Plan") };
+        var rule = new ModifySheetRule("A", "B", "AR-", "-S");
+        foreach (var row in rows)
+        {
+            row.UpdateRules(new ModifySheetRule(), rule);
+            row.Included = row.Number != "A6";
+        }
+        rows[1].NewNumber = "Manual";
+        Check(!ModifySheetRename.SetSequence(rows, "0A1") && rows[0].NewNumber == "AR-B8-S", "Invalid sequence changed a draft.");
+        Check(ModifySheetRename.SetSequence(rows, "009"), "Starting number was rejected.");
+        Check(rows.Select(row => row.NewNumber).SequenceEqual(new[] { "AR-009-S", "Manual", "A6", "AR-011-S" }),
+            "Sequence lost leading zeros, table order, affixes or manual numbers.");
+        var occupied = rows.Select(row => row.Number).Concat(new[] { "ar-009-s" });
+        Check(ModifySheetRename.Validate(rows, occupied) != null, "Sequence collided with a reserved number.");
+        rows[1].UseRule();
+        Check(rows[1].NewNumber == "AR-B3-S", "Use rule failed to restore replacement after sequence.");
+        ModifySheetRename.SetSequence(rows, "999");
+        Check(rows[1].NewNumber == "AR-1000-S", "Sequence overflow did not grow by one digit.");
     }
 
     static void Table(int size)
     {
         var rows = Enumerable.Range(0, size).Select(i => Row(i, i == 79 ? new string('W', 65) : "General plan")).ToList();
-        var window = new ModifySheetRenameWindow(rows);
+        var window = Window(rows);
         window.Left = -10000;
         window.Top = -10000;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -72,12 +144,12 @@ class ModifySheetRenameTests
             window.Show();
             Layout(window);
             var grid = Descendants<DataGrid>(window).Single();
-            Check(grid.Items.Count == size && grid.Columns.Count == 4, "Unexpected sheet list.");
+            Check(grid.Items.Count == size && grid.Columns.Count == 6, "Unexpected sheet list.");
             Check(!Descendants<Button>(window).Single(b => Equals(b.Content, "Rename")).IsEnabled, "No-op batch was enabled.");
             if (size > 0)
             {
                 Descendants<Button>(window).Single(b => Equals(b.Content, "Select all")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var prefix = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Prefix");
+                var prefix = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet name Prefix");
                 prefix.Text = "P-";
                 Layout(window);
                 Check(rows.All(row => row.Changed && row.NewName == "P-" + row.OriginalName), "Selected sheets were omitted.");
@@ -89,7 +161,7 @@ class ModifySheetRenameTests
                 Layout(window);
                 foreach (var delta in new[] { -1000d, 85d })
                 {
-                    var header = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns[1]);
+                    var header = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns[2]);
                     var grip = (Thumb)header.Template.FindName("PART_RightHeaderGripper", header);
                     grip.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
                     grip.RaiseEvent(new DragDeltaEventArgs(delta, 0) { RoutedEvent = Thumb.DragDeltaEvent });
@@ -99,7 +171,7 @@ class ModifySheetRenameTests
                     var last = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns.Last());
                     double edge = last.TranslatePoint(new Point(), grid).X + last.ActualWidth;
                     Check(edge >= viewer.ViewportWidth - 1, "A trailing filler column is visible.");
-                    if (size == 80) Check(grid.Columns[2].MinWidth > 500, "Virtualized name lost its minimum width.");
+                    if (size == 80) Check(grid.Columns[4].MinWidth > 500, "Virtualized name lost its minimum width.");
                 }
             }
             var minimize = Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Minimize");
@@ -113,22 +185,117 @@ class ModifySheetRenameTests
         finally { window.Close(); }
     }
 
+    static void MultipleSelection()
+    {
+        var rows = new[] { Row(1, "S1", "1  ·  Ground floor"), Row(2, "S2"), Row(3, "S3", "2  ·  Sections"), Row(4, "S4") };
+        var window = Window(rows);
+        window.Left = window.Top = -10000;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        try
+        {
+            window.Show();
+            Layout(window);
+            var grid = Descendants<DataGrid>(window).Single();
+            Check(grid.SelectionMode == DataGridSelectionMode.Extended && grid.SelectionUnit == DataGridSelectionUnit.FullRow, "Native multi-selection disabled.");
+            SelectRow(grid, rows[0], ModifierKeys.None);
+            SelectRow(grid, rows[2], ModifierKeys.Control);
+            Check(grid.SelectedItems.Contains(rows[0]) && grid.SelectedItems.Contains(rows[2]) && grid.SelectedItems.Count == 2,
+                "Ctrl selection failed: " + string.Join(",", grid.SelectedItems.Cast<ModifySheetRenameRow>().Select(row => row.Number)));
+            SelectRow(grid, rows[0], ModifierKeys.None);
+            SelectRow(grid, rows[2], ModifierKeys.Shift);
+            Check(grid.SelectedItems.Count == 3 && !grid.SelectedItems.Contains(rows[3]), "Ctrl/Shift row selection failed.");
+            var cells = Descendants<CheckBox>(grid).ToList();
+            var include = cells.Single(c => c.DataContext == rows[0] && Equals(c.Tag, "Included"));
+            var viewport = cells.Single(c => c.DataContext == rows[2] && Equals(c.Tag, "ShowViewports"));
+            var disabled = cells.Single(c => c.DataContext == rows[1] && Equals(c.Tag, "ShowViewports"));
+            Check(!disabled.IsEnabled, "Sheet without viewports has an active checkbox.");
+            Toggle(include);
+            Check(rows.Take(3).All(row => row.Included) && !rows[3].Included, "Batch Include lost multi-selection.");
+            Toggle(viewport);
+            Layout(window);
+            Check(rows[0].ShowViewports && rows[2].ShowViewports && !rows[1].ShowViewports && !rows[3].ShowViewports, "Viewport selection ignored eligibility.");
+            Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).DetailsVisibility == Visibility.Visible, "Selected detail did not expand.");
+            Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[1])).DetailsVisibility == Visibility.Collapsed, "Empty sheet details remained open.");
+            Check(Descendants<TextBlock>(grid).Any(block => block.IsVisible && block.Text == "1  ·  Ground floor"), "Viewport name was not rendered.");
+            Toggle(viewport);
+            Layout(window);
+            Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).DetailsVisibility == Visibility.Collapsed, "Details did not collapse.");
+            grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[1]);
+            Space(grid);
+            Check(rows[0].ShowViewports && rows[2].ShowViewports && !rows[1].ShowViewports, "Space on Viewports did not use eligible rows.");
+            grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[0]);
+            Space(grid);
+            Check(rows.All(row => !row.Included) && rows[0].ShowViewports, "Space on Include changed the wrong property.");
+            var current = grid.Columns.Single(c => c.SortMemberPath == "CurrentName" || Equals(c.Header, "Current name"));
+            grid.CurrentCell = new DataGridCellInfo(rows[3], current);
+            Check(grid.BeginEdit(), "Current name cannot be edited.");
+            var editor = (TextBox)current.GetCellContent(rows[3]);
+            editor.Text = "Updated sheet";
+            grid.CommitEdit(DataGridEditingUnit.Cell, true);
+            grid.CommitEdit(DataGridEditingUnit.Row, true);
+            Check(rows[3].CurrentName == "Updated sheet" && rows[3].OriginalName == "S4" && rows[3].NewName == "Updated sheet", "Editing Current name lost the draft.");
+        }
+        finally { window.Close(); }
+    }
+
+    static void Toggle(CheckBox box)
+    {
+        var peer = UIElementAutomationPeer.CreatePeerForElement(box) ?? new CheckBoxAutomationPeer(box);
+        ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool GetKeyboardState(byte[] state);
+    [DllImport("user32.dll")]
+    static extern bool SetKeyboardState(byte[] state);
+
+    static void SelectRow(DataGrid grid, ModifySheetRenameRow item, ModifierKeys modifiers)
+    {
+        var visualRow = (DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(item);
+        var cell = Descendants<DataGridCell>(visualRow).Single(c => c.Column == grid.Columns[2]);
+        var previous = new byte[256];
+        Check(GetKeyboardState(previous), "Could not inspect keyboard modifiers.");
+        var keys = (byte[])previous.Clone();
+        keys[0x11] = keys[0xa2] = modifiers == ModifierKeys.Control ? (byte)128 : (byte)0;
+        keys[0x10] = keys[0xa0] = modifiers == ModifierKeys.Shift ? (byte)128 : (byte)0;
+        try
+        {
+            Check(SetKeyboardState(keys), "Could not set modifiers on the test thread.");
+            cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = Mouse.MouseDownEvent });
+            cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = Mouse.MouseUpEvent });
+        }
+        finally { SetKeyboardState(previous); }
+    }
+
+    static void Space(DataGrid grid)
+    {
+        var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(grid), Environment.TickCount, Key.Space)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        grid.RaiseEvent(key);
+        Check(key.Handled, "Space was not handled by the checkbox column.");
+    }
+
     static void Screenshot(string path)
     {
         var names = new[] { "Cover Sheet", "Level 01 - Floor Plan", "Level 02 - Floor Plan", "Level 01 - Ceiling Plan",
             "Level 02 - Ceiling Plan", "Roof Plan", "North and South Elevations", "Building Sections" };
-        var rows = names.Select((name, i) => Row(100 + i, name)).ToArray();
+        var rows = names.Select((name, i) => Row(100 + i, name, i == 0 ? new string[0] : new[] { "1  ·  " + name })).ToArray();
         foreach (var row in rows.Skip(1).Take(4)) row.Included = true;
-        var window = new ModifySheetRenameWindow(rows) { Left = -10000, Top = -10000,
-            WindowStartupLocation = WindowStartupLocation.Manual };
+        rows[1].ShowViewports = true;
+        var window = Window(rows);
+        window.Left = window.Top = -10000;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
         try
         {
             window.Show();
             Layout(window);
             var fields = Descendants<TextBox>(window).ToDictionary(box => System.Windows.Automation.AutomationProperties.GetName(box));
-            fields["Find"].Text = "Level";
-            fields["Replace with"].Text = "Floor";
-            fields["Prefix"].Text = "GA - ";
+            fields["Sheet name Find"].Text = "Level";
+            fields["Sheet name Replace with"].Text = "Floor";
+            fields["Sheet number Prefix"].Text = "GA-";
+            Descendants<Button>(window).Single(b => Equals(b.Content, "Number in sequence")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout(window);
             var content = (FrameworkElement)window.Content;
             var image = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth), (int)Math.Ceiling(content.ActualHeight),
@@ -160,9 +327,12 @@ class ModifySheetRenameTests
                     return File.Exists(path) ? Assembly.LoadFrom(path) : null;
                 };
             Drafts();
+            Numbers();
+            Sequence();
+            MultipleSelection();
             foreach (int size in new[] { 0, 1, 80 }) Table(size);
             if (args.Length > 1) Screenshot(args[1]);
-            Console.WriteLine("PASS Rename Sheets drafts, selection, native header drags and restore (0, 1 and 80 sheets).");
+            Console.WriteLine("PASS Rename Sheets drafts, number collisions and swaps, batch inclusion and viewport details, header drags and restore (0, 1 and 80 sheets).");
             return 0;
         }
         catch (Exception ex) { Console.WriteLine(ex); return 1; }

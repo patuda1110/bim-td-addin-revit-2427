@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="Core\*.cs" />
     <Compile Include="Addin\*.cs" />
+    <Compile Include="Loader\McpServerIcon.cs" />
     <Reference Include="RevitAPI"><HintPath>$(RevitPath)\RevitAPI.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="RevitAPIUI"><HintPath>$(RevitPath)\RevitAPIUI.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>

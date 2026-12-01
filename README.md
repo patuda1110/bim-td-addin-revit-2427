@@ -30,7 +30,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Giao diện Fast Views](docs/ui/fast-views.png)
 
-**Modify Sheets** · Chọn **Export sheet list** để xuất danh sách bản vẽ, thêm cột parameter và tùy chọn nhóm. Chọn **Rename sheets** để xem trước và đổi tên nhiều sheet cùng lúc.
+**Modify Sheets** · Trong **Export sheet list**, tick các parameter cần xuất, kéo tiêu đề cột vào vị trí mong muốn và chọn **Group by** / **Then by**. Excel dùng thứ tự cột và cấp nhóm trong Preview. Trong **Rename sheets**, bạn có thể sửa tên, đổi số hiệu và mở danh sách viewport của từng sheet. Ctrl chọn các hàng rời nhau, Shift chọn một dải. Bấm một ô tick để áp dụng cho các hàng đang chọn.
 
 ![Chọn thao tác với sheet](docs/ui/modify-sheets-actions.png)
 
@@ -114,9 +114,11 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>MCP</strong> · Start MCP Server / Stop MCP Server, Update, Information</summary>
 
-**Start MCP Server / Stop MCP Server** · Bật server trong Revit. Thanh trạng thái hiện Waiting for client khi đang chờ và chỉ chuyển sang Connected khi Claude Desktop hoặc Codex Desktop đã kết nối.
+**Start MCP Server / Stop MCP Server** · Biểu tượng máy chủ có tam giác khi có thể bấm Start và có ô vuông khi có thể bấm Stop. Thanh trạng thái hiện Waiting for client khi đang chờ và chỉ chuyển sang Connected khi Claude Desktop hoặc Codex Desktop đã kết nối.
 
-![Giao diện Start MCP Server / Stop MCP Server](docs/ui/mcp-connection.png)
+![Biểu tượng Start và Stop trên nền sáng và tối](docs/ui/mcp-server-icons.png)
+
+![Trạng thái kết nối MCP](docs/ui/mcp-connection.png)
 
 **Update** · Tìm và nạp bản cập nhật tương thích với phiên bản Revit đang dùng. Hộp thoại cho biết tiến trình và kết quả.
 

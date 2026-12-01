@@ -1,10 +1,13 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Packaging;
 using System.Linq;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -30,26 +33,40 @@ class ModifySheetExportTests
         rows[2].Values[51] = "Group 10";
         rows[4].Values[51] = " ";
         rows[1].Values[84] = "A\r\nB";
-        ModifySheetExportWorkbook.Write(output, rows, new[] { notes }, discipline);
+        var columns = new[] { notes, ModifySheetExportField.SheetName, discipline, ModifySheetExportField.Number };
+        var groups = new[] { discipline, notes };
+        ModifySheetExportWorkbook.Write(output, rows, columns, groups);
         var xml = ReadSheet(output);
         var table = xml.GetElementsByTagName("row").Cast<XmlElement>()
             .Select(r => r.ChildNodes.Cast<XmlElement>().Select(c => c.InnerText).ToArray()).ToList();
-        Require(table[0].SequenceEqual(new[] { "Sheet Number", "Sheet Name", "Notes", "Discipline" }), "Export columns");
-        Require(table.Skip(1).Select(r => r[0]).SequenceEqual(new[] { "A2", "A10", "001", "A5", "A8" }), "Natural grouping");
-        Require(table[1][1] == "=Δ & <Plan>" && table[1][2] == "A\r\nB" && table[4][3] == "(No value)" &&
-            table[5][3] == "(No value)", "Preserve text and missing values");
+        Require(table[0].SequenceEqual(columns.Select(field => field.Name)), "Custom order of required and optional columns");
+        var actualSheets = table.Skip(1).Where(r => r.Length == 4).ToList();
+        Require(actualSheets.Select(r => r[3]).SequenceEqual(new[] { "A2", "A10", "001", "A5", "A8" }), "Natural nested grouping");
+        Require(actualSheets[0][1] == "=Δ & <Plan>" && actualSheets[0][0] == "A\r\nB", "Preserve text");
+        var arranged = ModifySheetExportOrder.Arrange(rows, groups).ToList();
+        Require(table.Count == arranged.Count + 1, "Outline row count");
+        for (int i = 0; i < arranged.Count; i++)
+        {
+            var header = arranged[i] as ModifySheetExportGroup;
+            var expected = header == null ? columns.Select(((ModifySheetExportRow)arranged[i]).Value).ToArray() : new[] { header.IndentedLabel };
+            Require(expected.SequenceEqual(table[i + 1]), "Mismatch between preview and workbook row " + i);
+        }
+        Require(table.Any(r => r.Length == 1 && r[0] == "Discipline: (No value)"), "Missing blank group");
+        Require(xml.GetElementsByTagName("mergeCell").Count == arranged.OfType<ModifySheetExportGroup>().Count(), "Group bands");
+        Require(xml.GetElementsByTagName("row").Cast<XmlElement>().Any(r => r.GetAttribute("outlineLevel") == "2"), "Excel outline depth");
         Require(xml.GetElementsByTagName("c").Cast<XmlElement>().All(cell => cell.GetAttribute("t") == "inlineStr")
             && xml.GetElementsByTagName("f").Count == 0, "Literal text cells");
         var first = File.ReadAllBytes(output);
         rows[0].Name = new string('x', 32768);
-        try { ModifySheetExportWorkbook.Write(output, rows, new ModifySheetExportField[0], null); throw new Exception("Oversized cell accepted"); }
+        try { ModifySheetExportWorkbook.Write(output, rows, columns, groups); throw new Exception("Oversized cell accepted"); }
         catch (InvalidOperationException) { }
         Require(File.ReadAllBytes(output).SequenceEqual(first), "Failed write changed the previous export");
         rows[0].Name = "Level 10";
-        ModifySheetExportWorkbook.Write(output, rows.Take(1).ToList(), new ModifySheetExportField[0], ModifySheetExportField.Number);
-        Require(ReadSheet(output).GetElementsByTagName("c").Count == 4, "Required grouping column duplicated");
-        ModifySheetExportWorkbook.Write(output, rows, new[] { notes, discipline }, discipline);
-        Console.WriteLine("PASS Excel relationships, grouping, order, required and optional parameters, literal text, and atomic replacement");
+        ModifySheetExportWorkbook.Write(output, rows.Take(1).ToList(), new[] { ModifySheetExportField.SheetName, ModifySheetExportField.Number },
+            new ModifySheetExportField[0]);
+        Require(ReadSheet(output).GetElementsByTagName("c").Count == 4, "Required fields or deselected sheets included unexpectedly");
+        ModifySheetExportWorkbook.Write(output, rows, columns, groups);
+        Console.WriteLine("PASS nested workbook groups and preview hierarchy, reordered columns, Unicode text and atomic replacement");
         foreach (var size in new[] { 0, 1, 80 }) CheckWindow(size);
         Console.WriteLine("PASS empty, one and many sheets, selection controls, window resize and native header dragging");
     }
@@ -84,30 +101,102 @@ class ModifySheetExportTests
         window.UpdateLayout();
     }
 
+    static void DragColumn(DataGrid grid, DataGridColumn source, DataGridColumn target)
+    {
+        var presenter = Children<DataGridColumnHeadersPresenter>(grid).Single();
+        var headers = Children<DataGridColumnHeader>(presenter).Where(header => header.Column != null).ToArray();
+        var from = headers.Single(header => header.Column == source);
+        var to = headers.Single(header => header.Column == target);
+        var localStart = new Point(8, from.ActualHeight / 2);
+        var start = from.TranslatePoint(localStart, presenter);
+        var destination = to.TranslatePoint(new Point(3, to.ActualHeight / 2), presenter);
+        bool reordered = false;
+        grid.ColumnReordered += (sender, e) => reordered = true;
+        // Exercise the .NET Framework WPF header-drag pipeline without moving the user's desktop pointer.
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(DataGridColumnHeadersPresenter);
+        type.GetMethod("PrepareColumnHeaderDrag", flags).Invoke(presenter, new object[] { from, start, localStart });
+        type.GetMethod("StartColumnHeaderDrag", flags).Invoke(presenter, null);
+        type.GetField("_columnHeaderDragCurrentPosition", flags).SetValue(presenter, destination);
+        type.GetMethod("FinishColumnHeaderDrag", flags).Invoke(presenter, new object[] { false });
+        Require(reordered && source.DisplayIndex == 1, "Native WPF header drag failed to reorder");
+    }
+
+    static void SelectRule(Window window, int index, ModifySheetExportField value)
+    {
+        var combo = Children<ComboBox>(window).ElementAt(index);
+        combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().Single(option => option.Tag == value);
+        Settle(window);
+    }
+
+    static void PressSpace(DataGrid grid)
+    {
+        grid.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(grid), 0, Key.Space)
+            { RoutedEvent = UIElement.PreviewKeyDownEvent });
+    }
+
     static void CheckWindow(int size)
     {
         var rows = Enumerable.Range(1, size).Select(i => new ModifySheetExportRow
             { Number = "A" + i, Name = i == 80 ? new string('W', 100) : "Plan" }).ToList();
         var field = new ModifySheetExportField { Id = 51, Name = "Discipline" };
-        var window = new ModifySheetExportWindow(rows, new[] { field });
+        var notes = new ModifySheetExportField { Id = 84, Name = "Notes" };
+        foreach (var row in rows) { row.Values[51] = "Architecture"; row.Values[84] = "Zone 1"; }
+        var window = new ModifySheetExportWindow(rows, new[] { field, notes });
         try
         {
             window.Show();
             Settle(window);
-            var grouping = Children<ComboBox>(window).Single();
-            var option = Children<CheckBox>(window).Single(choice => choice.Tag == field);
-            grouping.SelectedIndex = 3;
-            Require(option.IsChecked == true && !option.IsEnabled, "Grouped column missing from selected fields");
-            grouping.SelectedIndex = 0;
-            Require(option.IsChecked == false && option.IsEnabled, "Previous field choice lost");
-            var grid = Children<DataGrid>(window).Single();
+            var grids = Children<DataGrid>(window).ToArray();
+            var grid = grids.Single(g => g.FrozenColumnCount == 1);
+            var parameterGrid = grids.Single(g => g != grid);
+
+            var addRule = Children<Button>(window).Single(b => AutomationProperties.GetName(b) == "Add grouping rule");
+            SelectRule(window, 0, field);
+            Require(field.Included && !field.Editable && window.OrderedColumns().Contains(field), "Grouped column missing from live preview");
+            addRule.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SelectRule(window, 1, notes);
+            Require(window.GroupFields().SequenceEqual(new[] { field, notes }), "Then by rule order");
+            if (size > 0)
+            {
+                var labels = grid.Items.OfType<ModifySheetExportGroup>().Select(g => g.IndentedLabel);
+                Require(labels.SequenceEqual(new[] { "Discipline: Architecture", "    Notes: Zone 1" }), "Nested live group labels");
+                Require(Children<TextBlock>(grid).Any(t => t.Text.Trim() == "Notes: Zone 1"), "Group heading was not rendered");
+            }
+            var removals = Children<Button>(window).Where(b => AutomationProperties.GetName(b) == "Remove grouping rule").ToArray();
+            removals[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(!field.Included && field.Editable && window.GroupFields().Single() == notes, "Promote next rule");
+            SelectRule(window, 0, null);
+            Require(parameterGrid.SelectedItems.Count == 0 && !notes.Included && notes.Editable, "Unlock removed grouping parameter");
+            parameterGrid.SelectedItems.Add(field);
+            parameterGrid.SelectedItems.Add(notes);
+            PressSpace(parameterGrid);
+            Require(field.Included && notes.Included && grid.Columns.Count == 5, "Bulk parameter inclusion and preview columns");
+            Settle(window);
+            var reordered = grid.Columns.Single(c => (string)c.Header == "Notes");
+            if (size == 80) reordered.DisplayIndex = 1;
+            else DragColumn(grid, reordered, grid.ColumnFromDisplayIndex(1));
+            Settle(window);
+            Require(window.OrderedColumns().First() == notes && (string)grid.ColumnFromDisplayIndex(0).Header == "Include" &&
+                grid.CanUserReorderColumns && !grid.Columns[0].CanUserReorder, "Drag ordering failed");
+            Require(grid.ColumnFromDisplayIndex(grid.Columns.Count - 1).CanUserResize == false && reordered.CanUserResize,
+                "Width lock followed the old column after reordering");
+            PressSpace(parameterGrid);
+            Require(!field.Included && !notes.Included && grid.Columns.Count == 3, "Bulk exclusion and preview removal");
             var buttons = Children<Button>(window).Where(b => b.Content is string).ToDictionary(b => (string)b.Content);
             Require(buttons["Export"].IsEnabled == (size > 0), "Initial export selection");
             buttons["Clear"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(!buttons["Export"].IsEnabled && rows.All(r => !r.Included), "Clear selection");
             buttons["Select all"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(rows.All(r => r.Included), "Select all");
-            if (size == 80) Require(grid.Columns.Last().MinWidth > 600, "Off-screen name clipping");
+            if (size == 80)
+            {
+                Require(grid.Columns.Last().MinWidth > 600, "Off-screen name clipping");
+                grid.SelectedItems.Add(rows[1]);
+                grid.SelectedItems.Add(rows[3]);
+                PressSpace(grid);
+                Require(!rows[1].Included && !rows[3].Included && rows[2].Included && rows[0].Included, "Bulk sheet checkbox state");
+            }
             foreach (var width in new[] { 850, 650 })
             {
                 window.Width = width;

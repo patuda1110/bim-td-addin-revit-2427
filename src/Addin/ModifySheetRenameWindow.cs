@@ -14,7 +14,11 @@ namespace BimTd.Revit
     internal sealed class ModifySheetRenameWindow : RevitToolWindow
     {
         readonly IList<ModifySheetRenameRow> rows;
-        readonly TextBox find = new TextBox(), replace = new TextBox(), prefix = new TextBox(), suffix = new TextBox();
+        readonly IList<string> existingNumbers;
+        readonly TextBox[] nameFields = new TextBox[4], numberFields = new TextBox[4];
+        readonly TextBox sequenceStart = new TextBox { Text = "001", Width = 72, Height = 27,
+            VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(0, 0, 6, 0) };
+        readonly Button sequence = Button("Number in sequence");
         readonly TextBlock count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
@@ -23,17 +27,19 @@ namespace BimTd.Revit
             CanUserDeleteRows = false, CanUserSortColumns = false, HeadersVisibility = DataGridHeadersVisibility.Column,
             HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(218, 222, 227)),
             VerticalGridLinesBrush = new SolidColorBrush(Color.FromRgb(218, 222, 227)),
+            SelectionMode = DataGridSelectionMode.Extended, SelectionUnit = DataGridSelectionUnit.FullRow,
             RowHeight = 30, ColumnHeaderHeight = 32, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
         bool refreshQueued;
         internal bool Back { get; private set; }
         internal IList<ModifySheetRenameRow> Changes { get; private set; }
 
-        internal ModifySheetRenameWindow(IList<ModifySheetRenameRow> sheets)
+        internal ModifySheetRenameWindow(IList<ModifySheetRenameRow> sheets, IList<string> existingNumbers)
         {
             rows = sheets;
+            this.existingNumbers = existingNumbers;
             Title = "bimTD - " + ModifySheetRename.ButtonName;
-            Width = 880;
-            Height = 530;
+            Width = 1040;
+            Height = 590;
             MinWidth = 590;
             MinHeight = 360;
             FontSize = 13;
@@ -47,28 +53,15 @@ namespace BimTd.Revit
             DockPanel.SetDock(top, Dock.Top);
             layout.Children.Add(top);
             var heading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            var back = Button("Back");
+            var back = SheetSelectionUi.BackButton();
+            back.Margin = new Thickness(0, 0, 8, 0);
             back.Click += (s, e) => { Back = true; DialogResult = false; };
             heading.Children.Add(back);
             heading.Children.Add(new TextBlock { Text = "Rename Sheets", FontSize = 20, FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center });
             top.Children.Add(heading);
 
-            var fields = new UniformGrid { Rows = 1, Columns = 4 };
-            foreach (var pair in new[] { new { Name = "Find", Box = find }, new { Name = "Replace with", Box = replace },
-                new { Name = "Prefix", Box = prefix }, new { Name = "Suffix", Box = suffix } })
-            {
-                var field = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
-                field.Children.Add(new TextBlock { Text = pair.Name, Margin = new Thickness(0, 0, 0, 3) });
-                AutomationProperties.SetName(pair.Box, pair.Name);
-                pair.Box.Height = 28;
-                pair.Box.VerticalContentAlignment = VerticalAlignment.Center;
-                pair.Box.Padding = new Thickness(5, 0, 5, 0);
-                pair.Box.TextChanged += (s, e) => UpdateRules();
-                field.Children.Add(pair.Box);
-                fields.Children.Add(field);
-            }
-            find.ToolTip = "Find literal text in the original sheet name, ignoring case.";
+            var fields = BuildRuleFields();
             top.Children.Add(fields);
 
             var actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 7) };
@@ -77,9 +70,27 @@ namespace BimTd.Revit
             var reset = Button("Use rule");
             all.Click += (s, e) => { foreach (var row in rows) row.Included = true; };
             none.Click += (s, e) => { foreach (var row in rows) row.Included = false; };
-            reset.ToolTip = "Replace manual edits on selected sheets with the current find, replace, prefix and suffix result.";
+            reset.ToolTip = "Restore the name and number rules on included sheets, clearing manual edits and sequential numbers.";
             reset.Click += (s, e) => { foreach (var row in rows.Where(r => r.Included)) row.UseRule(); };
             foreach (var button in new[] { all, none, reset }) actions.Children.Add(button);
+            actions.Children.Add(new TextBlock { Text = "Start at", Margin = new Thickness(8, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center });
+            AutomationProperties.SetName(sequenceStart, "Starting sheet number");
+            actions.Children.Add(sequenceStart);
+            sequence.ToolTip = "Preview successive numbers on included sheets in table order, using the sheet number prefix and suffix. Manual numbers keep their values.";
+            sequence.Click += (s, e) =>
+            {
+                if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) return;
+                error.Visibility = Visibility.Collapsed;
+                if (!ModifySheetRename.SetSequence(grid.Items.Cast<ModifySheetRenameRow>(), sequenceStart.Text))
+                {
+                    error.Text = "Enter a starting number using digits, such as 001.";
+                    error.Visibility = Visibility.Visible;
+                    sequenceStart.Focus();
+                    sequenceStart.SelectAll();
+                }
+            };
+            actions.Children.Add(sequence);
             actions.Children.Add(count);
             top.Children.Add(actions);
 
@@ -99,28 +110,34 @@ namespace BimTd.Revit
             bottom.Children.Add(buttons);
             bottom.Children.Add(error);
 
-            var include = new FrameworkElementFactory(typeof(CheckBox));
-            include.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            include.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-            include.SetBinding(AutomationProperties.NameProperty, new Binding("Number") { StringFormat = "Include sheet {0}" });
-            include.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Included") { Mode = BindingMode.TwoWay,
-                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
-            grid.Columns.Add(new DataGridTemplateColumn { Header = "Include", Width = 70, MinWidth = 70, IsReadOnly = true,
-                CellTemplate = new DataTemplate { VisualTree = include } });
-            grid.Columns.Add(Column("Sheet number", "Number", 136, true));
-            grid.Columns.Add(Column("Current name", "OriginalName", 265, true));
-            var name = Column("New name", "NewName", 280, false);
+            var include = CheckColumn("Include", "Included", 70);
+            var viewports = CheckColumn("Show viewports", "ShowViewports", 115, "HasViewports");
+            grid.Columns.Add(include);
+            grid.Columns.Add(viewports);
+            grid.Columns.Add(Column("Current number", "Number", 124, true));
+            var number = Column("New number", "NewNumber", 120, false);
+            var current = Column("Current name", "CurrentName", 225, false);
+            var name = Column("New name", "NewName", 240, false);
+            grid.Columns.Add(number);
+            grid.Columns.Add(current);
             grid.Columns.Add(name);
             RevitTableLayout.Apply(grid);
             RevitTableLayout.EnableClickAwaySelection(this, grid);
-            RevitTableLayout.EditOnDoubleClick(grid, name);
-            var style = new Style(typeof(DataGridCell), grid.CellStyle);
-            var locked = new DataTrigger { Binding = new Binding("Included"), Value = false };
-            locked.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(239, 240, 242))));
-            locked.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.DimGray));
-            style.Triggers.Add(locked);
-            name.CellStyle = style;
-            grid.BeginningEdit += (s, e) => { if (!((ModifySheetRenameRow)e.Row.Item).Included) e.Cancel = true; };
+            SheetSelectionUi.EnableCheckbox(grid, "Included", item => true, item => ((ModifySheetRenameRow)item).Included,
+                (item, value) => ((ModifySheetRenameRow)item).Included = value);
+            SheetSelectionUi.EnableCheckbox(grid, "ShowViewports", item => ((ModifySheetRenameRow)item).HasViewports,
+                item => ((ModifySheetRenameRow)item).ShowViewports, (item, value) => ((ModifySheetRenameRow)item).ShowViewports = value);
+            var originalHint = new Style(typeof(DataGridCell), grid.CellStyle);
+            originalHint.Setters.Add(new Setter(ToolTipProperty, new Binding("OriginalName") { StringFormat = "Original name: {0}" }));
+            current.CellStyle = originalHint;
+            name.CellStyle = number.CellStyle = LockedCells("Included");
+            viewports.CellStyle = LockedCells("HasViewports");
+            foreach (var column in new[] { current, name, number }) RevitTableLayout.EditOnDoubleClick(grid, column);
+            grid.BeginningEdit += (s, e) =>
+            {
+                if (e.Column != current && !((ModifySheetRenameRow)e.Row.Item).Included) e.Cancel = true;
+            };
+            ConfigureViewportDetails();
             grid.ItemsSource = rows;
             var body = new Grid();
             body.Children.Add(grid);
@@ -132,14 +149,96 @@ namespace BimTd.Revit
                     VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
                 fields.IsEnabled = actions.IsEnabled = false;
             }
-            foreach (var row in rows) row.PropertyChanged += (s, e) => QueueRefresh();
+            foreach (var row in rows) row.PropertyChanged += (s, e) => { if (e.PropertyName != "ShowViewports") QueueRefresh(); };
             Refresh();
+        }
+
+        Grid BuildRuleFields()
+        {
+            var fields = new Grid();
+            fields.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (int i = 0; i < 4; i++) fields.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int i = 0; i < 3; i++) fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var labels = new[] { "Find", "Replace with", "Prefix", "Suffix" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var title = new TextBlock { Text = labels[i], Margin = new Thickness(0, 0, 0, 3) };
+                Grid.SetColumn(title, i + 1);
+                fields.Children.Add(title);
+            }
+            for (int line = 1; line <= 2; line++)
+            {
+                string label = line == 1 ? "Sheet name" : "Sheet number";
+                var boxes = line == 1 ? nameFields : numberFields;
+                var title = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 3) };
+                Grid.SetRow(title, line);
+                fields.Children.Add(title);
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    var box = new TextBox { Height = 27, Padding = new Thickness(5, 0, 5, 0),
+                        VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, i == 3 ? 0 : 8, 3) };
+                    boxes[i] = box;
+                    AutomationProperties.SetName(box, label + " " + labels[i]);
+                    Grid.SetRow(box, line);
+                    Grid.SetColumn(box, i + 1);
+                    fields.Children.Add(box);
+                }
+            }
+            foreach (var box in nameFields.Concat(numberFields)) box.TextChanged += (s, e) => UpdateRules();
+            return fields;
+        }
+
+        static DataGridTemplateColumn CheckColumn(string label, string property, double width, string enabled = null)
+        {
+            var check = new FrameworkElementFactory(typeof(SheetSelectionUi.RowCheckBox));
+            check.SetValue(TagProperty, property);
+            check.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            check.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            check.SetBinding(ToggleButton.IsCheckedProperty, new Binding(property) { Mode = BindingMode.OneWay });
+            if (enabled != null) check.SetBinding(IsEnabledProperty, new Binding(enabled));
+            check.SetBinding(AutomationProperties.NameProperty, new Binding("Number") {
+                StringFormat = (property == "Included" ? "Include sheet {0}" : "Show viewports on sheet {0}") });
+            return new DataGridTemplateColumn { Header = label, Width = width, MinWidth = width, IsReadOnly = true,
+                SortMemberPath = property, CellTemplate = new DataTemplate { VisualTree = check } };
+        }
+
+        Style LockedCells(string eligible)
+        {
+            var style = new Style(typeof(DataGridCell), grid.CellStyle);
+            var locked = new DataTrigger { Binding = new Binding(eligible), Value = false };
+            locked.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(239, 240, 242))));
+            locked.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.DimGray));
+            style.Triggers.Add(locked);
+            return style;
+        }
+
+        void ConfigureViewportDetails()
+        {
+            var panel = new FrameworkElementFactory(typeof(StackPanel));
+            panel.SetValue(StackPanel.MarginProperty, new Thickness(21, 4, 8, 6));
+            var heading = new FrameworkElementFactory(typeof(TextBlock));
+            heading.SetBinding(TextBlock.TextProperty, new Binding("Number") { StringFormat = "Viewports on {0}" });
+            heading.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            panel.AppendChild(heading);
+            var list = new FrameworkElementFactory(typeof(ItemsControl));
+            list.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Viewports"));
+            panel.AppendChild(list);
+            var frame = new FrameworkElementFactory(typeof(Border));
+            frame.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(244, 248, 251)));
+            frame.AppendChild(panel);
+            grid.RowDetailsTemplate = new DataTemplate { VisualTree = frame };
+            var style = new Style(typeof(DataGridRow));
+            style.Setters.Add(new Setter(DataGridRow.DetailsVisibilityProperty,
+                new Binding("ShowViewports") { Converter = new BooleanToVisibilityConverter() }));
+            grid.RowStyle = style;
+            grid.AreRowDetailsFrozen = true;
         }
 
         void UpdateRules()
         {
-            foreach (var row in rows)
-                row.UpdateRule(find.Text, replace.Text, prefix.Text, suffix.Text);
+            var names = new ModifySheetRule(nameFields[0].Text, nameFields[1].Text, nameFields[2].Text, nameFields[3].Text);
+            var numbers = new ModifySheetRule(numberFields[0].Text, numberFields[1].Text, numberFields[2].Text, numberFields[3].Text);
+            foreach (var row in rows) row.UpdateRules(names, numbers);
         }
 
         void QueueRefresh()
@@ -156,7 +255,9 @@ namespace BimTd.Revit
         void Refresh()
         {
             int changed = rows.Count(r => r.Changed);
-            count.Text = rows.Count(r => r.Included) + " selected  ·  " + changed + " changed";
+            int selected = rows.Count(r => r.Included);
+            sequence.IsEnabled = selected > 0;
+            count.Text = selected + " selected  ·  " + changed + " changed";
             rename.IsEnabled = changed > 0;
             error.Visibility = Visibility.Collapsed;
             RevitTableLayout.RefreshWidths(grid);
@@ -167,14 +268,14 @@ namespace BimTd.Revit
             if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) return;
             var changes = rows.Where(r => r.Changed).ToArray();
             if (changes.Length == 0) return;
-            var message = ModifySheetRename.Validate(changes);
+            var message = ModifySheetRename.Validate(changes, existingNumbers);
             if (message != null)
             {
                 error.Text = message;
                 error.Visibility = Visibility.Visible;
                 return;
             }
-            if (MessageBox.Show(this, "Rename " + ModifySheetRename.SheetCount(changes.Length) + " as shown in the preview?",
+            if (MessageBox.Show(this, "Update " + ModifySheetRename.SheetCount(changes.Length) + " as shown in the preview?",
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             Changes = changes;
             DialogResult = true;

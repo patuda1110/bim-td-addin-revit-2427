@@ -37,7 +37,7 @@ namespace BimTd.Revit
         {
             Bind(connect, enginePath, toggleClass, availabilityClass);
             Bind(status, enginePath, informationClass ?? statusClass, availabilityClass);
-            connect.Image = Icon(0); status.Image = Icon(3); reload.Image = Icon(2);
+            status.Image = Icon(3); reload.Image = Icon(2);
             connect.LongDescription = "Disconnected by default. Enables model access, ribbon commands, and full-trust C# execution through MCP. Scripts compile without running by default. Run scripts only for tasks you authorize. Script execution is not sandboxed.";
             status.Text = "Information"; status.ToolTip = "View bimTD information.";
             status.LongDescription = "View the bimTD version and author information.";
@@ -71,10 +71,11 @@ namespace BimTd.Revit
             restore.Add(() => write(previous));
             write(false);
         }
-        public void UpdateConnection(bool connected)
+        public void UpdateConnection(bool listenerRunning)
         {
-            connect.Text = connected ? "Stop MCP Server" : "Start MCP Server";
-            connect.ToolTip = connected ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
+            connect.Text = listenerRunning ? "Stop MCP Server" : "Start MCP Server";
+            connect.Image = McpServerIcon.ForListener(listenerRunning);
+            connect.ToolTip = listenerRunning ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
         }
         static void Bind(IRibbonButton button, string assembly, string command, string availability)
         { button.AssemblyName = assembly; button.ClassName = command; button.AvailabilityClassName = availability; }
@@ -113,8 +114,7 @@ namespace BimTd.Revit
             var group=new DrawingGroup();
             group.Children.Add(new GeometryDrawing(Brushes.Transparent,null,new RectangleGeometry(new System.Windows.Rect(0,0,16,16))));
             var pen=new Pen(new SolidColorBrush(Color.FromRgb(198,90,17)),1.4);
-            if(kind==0)group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M5,3 L5,6 M11,3 L11,6 M4,6 L12,6 L12,8 Q12,11 8,11 Q4,11 4,8 Z M8,11 L8,14")));
-            else if(kind==1){group.Children.Add(new GeometryDrawing(null,pen,new EllipseGeometry(new System.Windows.Point(8,8),6,6)));group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M3,8 L4,8 M8,3 L8,4 M12,8 L13,8 M5,12 L11,12 M8,8 L11,5")));group.Children.Add(new GeometryDrawing(pen.Brush,null,new EllipseGeometry(new System.Windows.Point(8,8),1,1)));}
+            if(kind==1){group.Children.Add(new GeometryDrawing(null,pen,new EllipseGeometry(new System.Windows.Point(8,8),6,6)));group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M3,8 L4,8 M8,3 L8,4 M12,8 L13,8 M5,12 L11,12 M8,8 L11,5")));group.Children.Add(new GeometryDrawing(pen.Brush,null,new EllipseGeometry(new System.Windows.Point(8,8),1,1)));}
             else if(kind==2)group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M12,6 A4.5,4.5 0 1 0 12,11 M12,3 L12,6 L9,6")));
             else if(kind==3){group.Children.Add(new GeometryDrawing(null,pen,new EllipseGeometry(new System.Windows.Point(8,8),7,7)));group.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse("M8,6.5 L8,13 M8,3 L8,4.5")));}
             else throw new ArgumentOutOfRangeException("kind");
