@@ -21,6 +21,7 @@ Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 $payloadRoot = Join-Path $root ([Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $payloadRoot | Out-Null
 $options = @('/nologo', '/codepage:65001', '/noconfig', '/nostdlib+', '/target:winexe', '/optimize+', '/platform:x64', "/out:$output")
+$options += "/win32manifest:$(Join-Path $root 'Setup.manifest')"
 $nodeArchive = Join-Path $payloadRoot 'node.zip'
 $nodeZip = [IO.Compression.ZipFile]::Open($nodeArchive, [IO.Compression.ZipArchiveMode]::Create)
 try {

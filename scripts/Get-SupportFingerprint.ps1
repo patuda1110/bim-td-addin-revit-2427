@@ -3,7 +3,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $files = @('package.json','src/BimTd.Loader.csproj','PortableNode/node.exe','PortableNode/LICENSE',
     'scripts/Install.ps1','scripts/Uninstall.ps1','scripts/Configure-Desktop.mjs','scripts/Build.ps1',
     'scripts/Export-Package.ps1','scripts/Get-SupportFingerprint.ps1','installer/Pack-MultiSetup.ps1',
-    'installer/KnownPackageFiles.txt','installer/KET-NOI-MCP.cmd','installer/KET-NOI-MCP.txt')
+    'installer/Setup.manifest','installer/KnownPackageFiles.txt','installer/KET-NOI-MCP.cmd','installer/KET-NOI-MCP.txt')
 foreach ($path in 'src/Loader','server','data','installer') {
     $directory = Join-Path $root $path
     if (!(Test-Path -LiteralPath $directory)) { continue }
