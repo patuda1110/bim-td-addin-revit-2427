@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
@@ -44,7 +44,10 @@ internal sealed class SetupWindow : Form
 
         var folderLabel = new Label { Text = "Thư mục lưu bimTD trên máy này", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
         layout.Controls.Add(folderLabel, 0, 3);
-        folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "bimTD", "Packages");
+        var localData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        if (String.IsNullOrWhiteSpace(localData) || !Path.IsPathRooted(localData))
+            localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        folder.Text = String.IsNullOrWhiteSpace(localData) ? String.Empty : Path.Combine(localData, "bimTD", "Packages");
         folder.Dock = DockStyle.Fill;
         folder.Margin = new Padding(3, 5, 3, 0);
         folder.AccessibleName = folderLabel.Text;
