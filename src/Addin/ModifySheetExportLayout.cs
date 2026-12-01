@@ -43,6 +43,7 @@ namespace BimTd.Revit
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
+        public int RowNumber { get; internal set; }
         public string Number { get; set; }
         public string Name { get; set; }
         internal readonly Dictionary<long, string> Values = new Dictionary<long, string>();
@@ -98,6 +99,7 @@ namespace BimTd.Revit
         internal static IEnumerable<object> Preview(IEnumerable<ModifySheetExportRow> sheets, IList<ModifySheetExportField> groups)
         {
             var path = new List<ModifySheetExportGroup>();
+            int rowNumber = 0;
             bool changed = false;
             foreach (var item in Arrange(sheets, groups))
             {
@@ -114,7 +116,9 @@ namespace BimTd.Revit
                     yield return new ModifySheetExportPath(path);
                     changed = false;
                 }
-                yield return item;
+                var row = (ModifySheetExportRow)item;
+                row.RowNumber = ++rowNumber;
+                yield return row;
             }
         }
 

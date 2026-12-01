@@ -133,7 +133,7 @@ class ModifySheetExportTests
         type.GetMethod("StartColumnHeaderDrag", flags).Invoke(presenter, null);
         type.GetField("_columnHeaderDragCurrentPosition", flags).SetValue(presenter, destination);
         type.GetMethod("FinishColumnHeaderDrag", flags).Invoke(presenter, new object[] { false });
-        Require(reordered && source.DisplayIndex == 1, "Native WPF header drag failed to reorder");
+        Require(reordered && source.DisplayIndex == 2, "Native WPF header drag failed to reorder");
     }
 
     static void SelectRule(Window window, int index, ModifySheetExportField value)
@@ -162,7 +162,7 @@ class ModifySheetExportTests
             window.Show();
             Settle(window);
             var grids = Children<DataGrid>(window).ToArray();
-            var grid = grids.Single(g => g.FrozenColumnCount == 1);
+            var grid = grids.Single(g => g.FrozenColumnCount == 2);
             var parameterGrid = grids.Single(g => g != grid);
 
             var addRule = Children<Button>(window).Single(b => AutomationProperties.GetName(b) == "Add grouping rule");
@@ -181,6 +181,8 @@ class ModifySheetExportTests
                     .SequenceEqual(new[] { path.Ancestors, path.Leaf })), "Full compact path was not rendered");
                 Require(grid.Items.Count == size + 1, "Group header repeated for each sheet");
             }
+            Require(grid.Items.OfType<ModifySheetExportRow>().Select(sheet => sheet.RowNumber).SequenceEqual(Enumerable.Range(1, size)),
+                "Group headings interrupted sheet numbering");
             parameterGrid.SelectedItems.Add(field);
             PressSpace(parameterGrid);
             Require(window.OrderedColumns().Contains(field) && !window.OrderedColumns().Contains(notes), "Grouped field cannot be exported independently");
@@ -195,18 +197,18 @@ class ModifySheetExportTests
             parameterGrid.SelectedItems.Add(field);
             parameterGrid.SelectedItems.Add(notes);
             PressSpace(parameterGrid);
-            Require(field.Included && notes.Included && grid.Columns.Count == 5, "Bulk parameter inclusion and preview columns");
+            Require(field.Included && notes.Included && grid.Columns.Count == 6, "Bulk parameter inclusion and preview columns");
             Settle(window);
             var reordered = grid.Columns.Single(c => (string)c.Header == "Notes");
-            if (size == 80) reordered.DisplayIndex = 1;
-            else DragColumn(grid, reordered, grid.ColumnFromDisplayIndex(1));
+            if (size == 80) reordered.DisplayIndex = 2;
+            else DragColumn(grid, reordered, grid.ColumnFromDisplayIndex(2));
             Settle(window);
-            Require(window.OrderedColumns().First() == notes && (string)grid.ColumnFromDisplayIndex(0).Header == "Include" &&
+            Require(window.OrderedColumns().First() == notes && (string)grid.ColumnFromDisplayIndex(0).Header == "No." && (string)grid.ColumnFromDisplayIndex(1).Header == "Include" &&
                 grid.CanUserReorderColumns && !grid.Columns[0].CanUserReorder, "Drag ordering failed");
             Require(grid.ColumnFromDisplayIndex(grid.Columns.Count - 1).CanUserResize == false && reordered.CanUserResize,
                 "Width lock followed the old column after reordering");
             PressSpace(parameterGrid);
-            Require(!field.Included && !notes.Included && grid.Columns.Count == 3, "Bulk exclusion and preview removal");
+            Require(!field.Included && !notes.Included && grid.Columns.Count == 4, "Bulk exclusion and preview removal");
             var buttons = Children<Button>(window).Where(b => b.Content is string).ToDictionary(b => (string)b.Content);
             Require(buttons["Export"].IsEnabled == (size > 0), "Initial export selection");
             buttons["Clear"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -236,7 +238,7 @@ class ModifySheetExportTests
                 Require(count.TranslatePoint(new Point(count.ActualWidth, 0), window).X < clear.TranslatePoint(new Point(), window).X &&
                     note.TranslatePoint(new Point(note.ActualWidth, 0), window).X <= export.TranslatePoint(new Point(), window).X + 1,
                     "Status text overlaps the toolbar or footer buttons");
-                var first = Children<DataGridColumnHeader>(grid).First(h => h.Column == grid.Columns[1]);
+                var first = Children<DataGridColumnHeader>(grid).First(h => h.Column == grid.Columns[2]);
                 var grip = (Thumb)first.Template.FindName("PART_RightHeaderGripper", first);
                 foreach (var delta in new[] { -140.0, 80.0 })
                 {

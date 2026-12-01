@@ -13,7 +13,7 @@ $source += Join-Path $PSScriptRoot 'ModifySheetActionTests.cs'
 try {
     & $compiler /nologo /target:exe /define:STANDALONE_ACTION_QA /platform:x64 "/out:$output" @references @source
     if ($LASTEXITCODE -ne 0) { throw 'Modify Sheets action window test build failed.' }
-    $arguments = if ($Screenshot) { @($Screenshot) } else { @() }
+    [string[]]$arguments = if ($Screenshot) { @($Screenshot) } else { @() }
     & $output @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Modify Sheets action window tests failed.' }
 }

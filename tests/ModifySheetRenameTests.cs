@@ -147,7 +147,7 @@ class ModifySheetRenameTests
             Layout(window);
             var grid = Descendants<DataGrid>(window).Single();
             Check(grid.Items.Count == size && grid.Columns.Count == 7 && Equals(grid.Columns[0].Header, "No."), "Unexpected sheet list.");
-            Check(!Descendants<Button>(window).Single(b => Equals(b.Content, "Rename")).IsEnabled, "No-op batch was enabled.");
+            Check(!Descendants<Button>(window).Single(b => Equals(b.Content, "Apply")).IsEnabled, "No-op batch was enabled.");
             Check(rows.Select(row => row.RowNumber).SequenceEqual(Enumerable.Range(1, size)), "Wrong sheet row indices.");
             Check(!Descendants<Button>(window).Any(b => Equals(b.Content, "Use rule") || Equals(b.Content, "Number in sequence")), "Removed toolbar controls are visible.");
             Check(!Descendants<TextBox>(window).Any(box => System.Windows.Automation.AutomationProperties.GetName(box) == "First number"),
@@ -155,12 +155,23 @@ class ModifySheetRenameTests
 
             if (size > 0)
             {
+                var find = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet number Find");
+                find.Text = "missing";
+                Layout(window);
+                Check(Descendants<TextBlock>(window).Any(block => block.IsVisible && block.Text == "Please select at least one sheet."), "Missing selection hint.");
+                rows[0].Included = true;
+                Layout(window);
+                Check(Descendants<TextBlock>(window).Any(block => block.IsVisible && block.Text == "No selected sheets match the entered rules."), "Missing unmatched-rule hint.");
+                find.Text = "a0";
+                Layout(window);
+                Check(!Descendants<TextBlock>(window).Any(block => block.IsVisible && block.Text == "No selected sheets match the entered rules."), "Matching number kept the warning.");
+                find.Text = "";
                 Descendants<Button>(window).Single(b => Equals(b.Content, "Select all")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var prefix = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet name Prefix");
                 prefix.Text = "P-";
                 Layout(window);
                 Check(rows.All(row => row.Changed && row.NewName == "P-" + row.OriginalName), "Selected sheets were omitted.");
-                Check(Descendants<Button>(window).Single(b => Equals(b.Content, "Rename")).IsEnabled, "Rename stayed disabled.");
+                Check(Descendants<Button>(window).Single(b => Equals(b.Content, "Apply")).IsEnabled, "Rename stayed disabled.");
             }
             foreach (var width in new[] { 640, 950 })
             {

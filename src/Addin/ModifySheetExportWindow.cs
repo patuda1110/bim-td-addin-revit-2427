@@ -152,8 +152,12 @@ namespace BimTd.Revit
 
         void BuildSheets()
         {
-            sheets.Columns.Add(IncludeColumn(false));
-            sheets.FrozenColumnCount = 1;
+            var index = new DataGridTextColumn { Header = "No.", Binding = new Binding("RowNumber") { Mode = BindingMode.OneWay },
+                Width = 48, IsReadOnly = true, CanUserReorder = false };
+            var include = IncludeColumn(false);
+            sheets.Columns.Add(index);
+            sheets.Columns.Add(include);
+            sheets.FrozenColumnCount = 2;
             var heading = new FrameworkElementFactory(typeof(TextBlock));
             heading.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             heading.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
@@ -177,12 +181,16 @@ namespace BimTd.Revit
             RevitTableLayout.Apply(sheets, allowColumnReorder: true, displayText: (column, item) =>
             {
                 var row = item as ModifySheetExportRow;
+                if (column == index && row != null) return row.RowNumber.ToString();
                 ModifySheetExportField field;
                 return row != null && columns.TryGetValue(column, out field) ? row.Value(field) : "";
             });
             var selectionHeader = new Style(typeof(DataGridColumnHeader), sheets.ColumnHeaderStyle);
             selectionHeader.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Include selects sheets and is omitted from Excel."));
-            sheets.Columns[0].HeaderStyle = selectionHeader;
+            include.HeaderStyle = selectionHeader;
+            var indexHeader = new Style(typeof(DataGridColumnHeader), sheets.ColumnHeaderStyle);
+            indexHeader.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Sheet position in this preview."));
+            index.HeaderStyle = indexHeader;
             SheetSelectionUi.EnableCheckbox(sheets, "Included", item => item is ModifySheetExportRow,
                 item => ((ModifySheetExportRow)item).Included, (item, value) => ((ModifySheetExportRow)item).Included = value);
             RevitTableLayout.EnableClickAwaySelection(this, sheets);

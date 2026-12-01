@@ -16,6 +16,14 @@ namespace BimTd.Revit
             this.find = find; this.replacement = replacement; this.prefix = prefix; this.suffix = suffix;
         }
         internal string Apply(string value) { return PatternBulkRename.Preview(value, find, replacement, prefix, suffix); }
+        internal bool HasInput { get { return find.Length + replacement.Length + prefix.Length + suffix.Length > 0; } }
+        internal bool Matches(string value)
+        {
+            return prefix.Length > 0 || suffix.Length > 0 ||
+                (find.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(value,
+                    System.Text.RegularExpressions.Regex.Escape(find), System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+        }
         internal string WithAffixes(string value) { return prefix + value + suffix; }
     }
 
@@ -284,10 +292,10 @@ namespace BimTd.Revit
             {
                 var sheet = doc.GetElement(row.Id) as ViewSheet;
                 if (sheet == null || sheet.IsPlaceholder || sheet.Name != row.OriginalName || sheet.SheetNumber != row.Number)
-                    throw new InvalidOperationException("Sheet " + row.Number + " has changed. Reopen Rename Sheets to refresh the preview.");
+                    throw new InvalidOperationException("Sheet " + row.Number + " has changed. Reopen Rename & Renumber Sheets to refresh the preview.");
                 sheets.Add(row, sheet);
             }
-            using (var transaction = new Transaction(doc, "bimTD - Rename Sheets"))
+            using (var transaction = new Transaction(doc, "bimTD - Rename & Renumber Sheets"))
             {
                 if (transaction.Start() != TransactionStatus.Started)
                     throw new InvalidOperationException("Revit could not start the sheet update.");

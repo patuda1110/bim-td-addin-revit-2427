@@ -17,11 +17,14 @@ namespace BimTd.Revit
         readonly IList<string> existingNumbers;
         readonly TextBox[] nameFields = new TextBox[4], numberFields = new TextBox[4];
         readonly Button sequence = Button("Renumber\u2026");
+        ModifySheetRule names = new ModifySheetRule(), numbers = new ModifySheetRule();
+        readonly TextBlock ruleHint = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)),
+            Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         string firstNumber = "001";
         readonly TextBlock count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
-        readonly Button rename = Button("Rename");
+        readonly Button rename = Button("Apply");
         readonly DataGrid grid = new DataGrid { AutoGenerateColumns = false, CanUserAddRows = false,
             CanUserDeleteRows = false, CanUserSortColumns = false, HeadersVisibility = DataGridHeadersVisibility.Column,
             HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(218, 222, 227)),
@@ -57,7 +60,7 @@ namespace BimTd.Revit
             back.Margin = new Thickness(0, 0, 8, 0);
             back.Click += (s, e) => { Back = true; DialogResult = false; };
             heading.Children.Add(back);
-            heading.Children.Add(new TextBlock { Text = "Rename Sheets", FontSize = 20, FontWeight = FontWeights.SemiBold,
+            heading.Children.Add(new TextBlock { Text = "Rename & Renumber Sheets", FontSize = 20, FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center });
             top.Children.Add(heading);
 
@@ -75,6 +78,7 @@ namespace BimTd.Revit
             sequence.Click += (s, e) => Renumber();
             actions.Children.Add(sequence);
             actions.Children.Add(count);
+            actions.Children.Add(ruleHint);
             top.Children.Add(actions);
 
             var bottom = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -285,9 +289,10 @@ namespace BimTd.Revit
 
         void UpdateRules()
         {
-            var names = new ModifySheetRule(nameFields[0].Text, nameFields[1].Text, nameFields[2].Text, nameFields[3].Text);
-            var numbers = new ModifySheetRule(numberFields[0].Text, numberFields[1].Text, numberFields[2].Text, numberFields[3].Text);
+            names = new ModifySheetRule(nameFields[0].Text, nameFields[1].Text, nameFields[2].Text, nameFields[3].Text);
+            numbers = new ModifySheetRule(numberFields[0].Text, numberFields[1].Text, numberFields[2].Text, numberFields[3].Text);
             foreach (var row in rows) row.UpdateRules(names, numbers);
+            QueueRefresh();
         }
 
         void QueueRefresh()
@@ -305,6 +310,15 @@ namespace BimTd.Revit
         {
             int changed = rows.Count(r => r.Changed);
             int selected = rows.Count(r => r.Included);
+            string hint = "";
+            if (names.HasInput || numbers.HasInput)
+            {
+                if (selected == 0) hint = "Please select at least one sheet.";
+                else if (!rows.Any(row => row.Included && (names.Matches(row.CurrentName) || numbers.Matches(row.CurrentNumber))))
+                    hint = "No selected sheets match the entered rules.";
+            }
+            ruleHint.Text = hint;
+            ruleHint.Visibility = hint.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             sequence.IsEnabled = selected > 0;
             count.Text = selected + " selected  ·  " + changed + " changed";
             rename.IsEnabled = changed > 0;
