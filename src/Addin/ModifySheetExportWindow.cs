@@ -109,6 +109,7 @@ namespace BimTd.Revit
             var grouping = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             addRule.Height = 28;
             addRule.Width = 28;
+            addRule.Padding = new Thickness(0);
             addRule.Margin = new Thickness(4, 0, 0, 0);
             addRule.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(addRule, Dock.Right);
@@ -255,6 +256,7 @@ namespace BimTd.Revit
                 remove.Height = 28;
                 remove.Margin = new Thickness(4, 0, 0, 0);
                 remove.Width = 28;
+                remove.Padding = new Thickness(0);
                 remove.Visibility = rules.Count > 1 || rules[i] != null ? Visibility.Visible : Visibility.Collapsed;
                 remove.Click += (s, e) => { rules.RemoveAt(index); if (rules.Count == 0) rules.Add(null); RefreshRules(); };
                 DockPanel.SetDock(remove, Dock.Right);
