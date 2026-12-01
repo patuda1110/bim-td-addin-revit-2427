@@ -53,9 +53,9 @@ foreach ($name in @('Install.ps1','Uninstall.ps1')) {
 }
 if ($IncludeMcp) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Configure-Desktop.mjs') -Destination $targetScripts
-    foreach ($name in 'KET-NOI-MCP.cmd','KET-NOI-MCP.txt') {
-        Copy-Item -LiteralPath (Join-Path $root "installer\$name") -Destination $destinationRoot
-    }
+    Copy-Item -LiteralPath (Join-Path $root 'installer\KET-NOI-MCP.txt') -Destination $destinationRoot
+    $launcher = [IO.File]::ReadAllText((Join-Path $root 'installer\KET-NOI-MCP.cmd')) -replace '\r?\n',"`r`n"
+    [IO.File]::WriteAllText((Join-Path $destinationRoot 'KET-NOI-MCP.cmd'), $launcher, [Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $root 'server') -Destination $destinationRoot -Recurse
     Copy-Item -LiteralPath (Join-Path $root 'package.json') -Destination $destinationRoot
     if (Test-Path -LiteralPath (Join-Path $root 'data')) { Copy-Item -LiteralPath (Join-Path $root 'data') -Destination $destinationRoot -Recurse }

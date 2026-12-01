@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { claudeConfigPath, configureClaude } from '../scripts/Configure-Desktop.mjs';
 
 function directory(t) {
@@ -44,5 +46,26 @@ test('an invalid existing Claude document remains intact; first use creates the 
     fs.writeFileSync(file, original);
     assert.throws(() => configureClaude(file, 'node', 'second'));
     assert.equal(fs.readFileSync(file, 'utf8'), original);
+  }
+});
+
+test('the Windows launcher from the exported package dispatches both CHOICE values', { skip: process.platform !== 'win32' }, t => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const destination = path.join(directory(t), 'export with spaces');
+  const exported = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(root, 'scripts/Export-Package.ps1'), '-Year', '2023', '-Runtime', 'net48', '-IncludeMcp', '-Destination', destination],
+    { encoding: 'utf8', windowsHide: true });
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.equal(fs.existsSync(path.join(destination, 'KET-NOI-MCP.txt')), true);
+  const helper = path.join(destination, 'scripts/Configure-Desktop.mjs');
+  assert.equal(fs.existsSync(helper), true);
+  fs.writeFileSync(helper, "console.log('Client=' + process.argv[2]);\n");
+  for (const [choice, client] of [['1', 'Claude'], ['2', 'Codex']]) {
+    const launched = spawnSync(process.env.ComSpec, ['/d', '/c', 'KET-NOI-MCP.cmd'], {
+      cwd: destination, input: choice + '\r\n', encoding: 'utf8', timeout: 10000, windowsHide: true,
+      env: { ...process.env, PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH },
+    });
+    assert.equal(launched.status, 0, launched.stdout + launched.stderr);
+    assert.ok(launched.stdout.includes('Client=' + client), launched.stdout);
   }
 });

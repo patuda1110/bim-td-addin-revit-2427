@@ -70,6 +70,7 @@ function configureCodex(command, server) {
       '\nCommand: ' + command + '\nArgs (một tham số): ' + server + '\nEnvironment: ' + clientKey + '=codex-desktop');
   }
   const directory = process.env.CODEX_HOME || path.join(process.env.USERPROFILE, '.codex');
+  fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, 'config.toml');
   const run = args => {
     const result = spawnSync(cli[0], [...cli.slice(1), 'mcp', ...args], {
