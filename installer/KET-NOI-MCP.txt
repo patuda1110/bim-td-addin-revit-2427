@@ -5,7 +5,8 @@ KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
    nút chuyển sang Stop MCP Server. Dòng MCP Status chỉ chuyển sang
    Connected khi có phiên Claude hoặc Codex kết nối.
 
-2. Mở thư mục cài bimTD của đúng năm Revit (chứa file hướng dẫn này).
+2. Bộ cài EXE đã cấu hình Claude Desktop. Khi muốn kết nối lại hoặc cấu hình
+   Codex Desktop, mở thư mục cài bimTD của đúng năm Revit (chứa file này).
    Bấm đúp KET-NOI-MCP.cmd. Chọn 1 cho Claude Desktop hoặc 2 cho
    Codex Desktop. Chạy lần thứ hai nếu dùng cả hai ứng dụng.
    Chương trình hiển thị vị trí cấu hình và tạo bản sao khi sửa file đã có.

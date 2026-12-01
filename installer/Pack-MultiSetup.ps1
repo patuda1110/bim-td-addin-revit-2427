@@ -30,7 +30,7 @@ try {
 } finally { $nodeZip.Dispose() }
 $options += "/resource:$nodeArchive,BimTd.Node.WindowsX64"
 foreach ($frameworkAssembly in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.IO.Compression.dll',
-    'System.Web.Extensions.dll', 'System.Windows.Forms.dll', 'System.Drawing.dll')) {
+    'System.Xml.dll', 'System.Web.Extensions.dll', 'System.Windows.Forms.dll', 'System.Drawing.dll')) {
     $options += "/reference:$(Join-Path $refs $frameworkAssembly)"
 }
 $inventory = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -53,7 +53,12 @@ foreach ($variant in $variants) {
     [IO.Compression.ZipFile]::CreateFromDirectory($folder, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
     $options += "/resource:$archive,$payloadName"
 }
-& $csc @options (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
+# The setup recognizes unchanged files from previously verified installers as well as this build.
+$knownCatalog = Join-Path $payloadRoot 'known-package-files.txt'
+$knownFiles = @(Get-Content -LiteralPath (Join-Path $root 'KnownPackageFiles.txt')) + @($inventory)
+[IO.File]::WriteAllLines($knownCatalog, [string[]]($knownFiles | Sort-Object -Unique), [Text.UTF8Encoding]::new($false))
+$options += "/resource:$knownCatalog,KnownPackageFiles"
+& $csc @options (Join-Path $root 'OldPackages.cs') (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) {
     throw 'Setup compilation failed.'
 }

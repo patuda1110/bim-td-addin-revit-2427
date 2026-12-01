@@ -11,7 +11,7 @@ function Get-ProductSourceHash {
     # workstation-specific SDK/reference data, docs and tests do not ship as source.
     $files = @('package.json', 'scripts/Build.ps1', 'scripts/Export-Package.ps1',
         'scripts/Install.ps1', 'scripts/Uninstall.ps1', 'installer/Pack-MultiSetup.ps1',
-        'installer/KET-NOI-MCP.txt', 'installer/KET-NOI-MCP.cmd', 'scripts/Configure-Desktop.mjs')
+        'installer/KnownPackageFiles.txt', 'installer/KET-NOI-MCP.txt', 'installer/KET-NOI-MCP.cmd', 'scripts/Configure-Desktop.mjs')
     foreach ($pattern in @('src/*.csproj', 'src/Addin/*.cs', 'src/Core/*.cs',
             'src/Loader/*.cs', 'server/*.mjs', 'installer/*.cs')) {
         $files += @(Get-ChildItem -Path (Join-Path $root $pattern) -File | Where-Object {

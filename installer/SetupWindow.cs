@@ -87,16 +87,17 @@ internal sealed class SetupWindow : Form
                 throw new InvalidOperationException("Phiên bản Revit đã đổi. Mở lại bộ cài để kiểm tra lại.");
             var directory = package.Install(path);
             UseWaitCursor = false;
-            MessageBox.Show(this, "Đã cài bimTD và MCP cho Revit " + package.Year + ".\r\n" +
-                "Thư mục: " + directory + "\r\n\r\n" +
-                "Mở lại Revit và chọn tab bimTD. Xem KET-NOI-MCP.txt trong thư mục cài để kết nối Claude hoặc Codex.",
-                Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            var message = "Đã cài bimTD cho Revit " + package.Year + " và cấu hình Claude Desktop.\r\n" + directory +
+                "\r\n\r\nMở lại Revit, chọn bimTD > Start MCP Server, rồi thoát hẳn và mở lại Claude Desktop.";
+            if (!String.IsNullOrWhiteSpace(package.CleanupWarning)) message += "\r\n\r\n" + package.CleanupWarning;
+            MessageBox.Show(this, message, Text, MessageBoxButtons.OK,
+                String.IsNullOrWhiteSpace(package.CleanupWarning) ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             Close();
         }
         catch (Exception error)
         {
             UseWaitCursor = false;
-            MessageBox.Show(this, "Chưa cài được bimTD.\r\n\r\n" + error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }

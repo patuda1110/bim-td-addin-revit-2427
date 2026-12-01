@@ -26,20 +26,34 @@ $cases = @(
 )
 $expected = @($cases | ForEach-Object { "BimTd.Revit.$($_[0]).$($_[3])" })
 $expected += 'BimTd.Node.WindowsX64'
+$expected += 'KnownPackageFiles'
 if (Compare-Object $expected $resources) { throw 'Unexpected embedded packages.' }
 $qa = Join-Path $PSScriptRoot ('QA ' + [Guid]::NewGuid().ToString('N'))
+$env:USERPROFILE = Join-Path $qa 'User'
+$env:LOCALAPPDATA = Join-Path $qa 'Local'
+$env:PROGRAMDATA = Join-Path $qa 'Machine'
 $env:APPDATA = Join-Path $qa 'Roaming'
 $chosenFolder = [IO.Path]::Combine($qa, 'Thư mục cài bimTD')
-New-Item -ItemType Directory -Path $env:APPDATA | Out-Null
+New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$env:USERPROFILE,$env:PROGRAMDATA | Out-Null
 $env:CODEX_HOME = Join-Path $qa 'CodexConfig'
 New-Item -ItemType Directory -Path $env:CODEX_HOME | Out-Null
 $codexConfig = Join-Path $env:CODEX_HOME 'config.toml'
 $claudeConfig = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
 New-Item -ItemType Directory -Path (Split-Path $claudeConfig -Parent) | Out-Null
 Set-Content -LiteralPath $codexConfig -Value '# Existing Codex settings'
-Set-Content -LiteralPath $claudeConfig -Value '{"mcpServers":{}}'
+Set-Content -LiteralPath $claudeConfig -Value '{"theme":"dark","mcpServers":{"other":{"command":"keep","args":["X"]},"bim-td-revit":{"command":"old","args":["old"],"env":{"KEEP":"yes"},"enabled":true}}}'
 $codexHash = (Get-FileHash -LiteralPath $codexConfig).Hash
-$claudeHash = (Get-FileHash -LiteralPath $claudeConfig).Hash
+
+function Assert-ClaudeRegistration([string]$destination) {
+    $config = Get-Content -LiteralPath $claudeConfig -Encoding UTF8 -Raw | ConvertFrom-Json
+    $entry = $config.mcpServers.'bim-td-revit'
+    if ($entry.command -ne (Join-Path $destination 'node\node.exe') -or
+        $entry.args.Count -ne 1 -or $entry.args[0] -ne (Join-Path $destination 'server\main.mjs') -or
+        $entry.env.BIMTD_MCP_CLIENT -cne 'claude-desktop' -or $entry.env.KEEP -cne 'yes' -or
+        $entry.enabled -ne $true -or $config.theme -cne 'dark' -or $config.mcpServers.other.command -cne 'keep' -or
+        $config.mcpServers.other.args[0] -cne 'X') { throw 'Incorrect Claude registration or unrelated Claude settings changed.' }
+}
+
 $env:PATH = Join-Path $qa 'NoNodeOnPath'
 $nodeReference = Join-Path (Split-Path $PSScriptRoot -Parent) 'PortableNode\node.exe'
 $nodeHash = (Get-FileHash -LiteralPath $nodeReference).Hash
@@ -58,6 +72,7 @@ foreach ($case in $cases) {
         $setupIndex++
     }
     $destination = [string]$install.Invoke($package, [object[]]@($chosenFolder))
+    Assert-ClaudeRegistration $destination
     if (!$destination.StartsWith([IO.Path]::Combine($chosenFolder, "Revit $year") + '\', [StringComparison]::OrdinalIgnoreCase)) {
         throw "Installer ignored the chosen folder for $year / $runtime."
     }
@@ -69,6 +84,7 @@ foreach ($case in $cases) {
     $server = Join-Path $destination 'server\main.mjs'
     if ((Get-FileHash -LiteralPath $node).Hash -ne $nodeHash -or
         !(Test-Path -LiteralPath (Join-Path $destination 'node\LICENSE')) -or
+        !(Test-Path -LiteralPath (Join-Path $destination 'KET-NOI-MCP.cmd')) -or
         !(Test-Path -LiteralPath (Join-Path $destination 'KET-NOI-MCP.txt')) -or
         (Test-Path -LiteralPath (Join-Path $destination 'runtime'))) {
         throw 'Missing MCP assets or unexpected embedded session data.'
@@ -115,8 +131,43 @@ foreach ($case in $cases) {
         (Get-FileHash -LiteralPath (Join-Path $binaryFolder $build.assemblyFile) -Algorithm SHA256).Hash -ne $build.sha256) {
         throw "Binary hashes differ on $year / $runtime."
     }
+    $claudeHash = (Get-FileHash -LiteralPath $claudeConfig).Hash
+    $claudeBackups = @(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count
     $rerun = [string]$install.Invoke($package, [object[]]@($chosenFolder))
     if ($rerun -ne $destination) { throw "Repeated installation extracted a duplicate for $year / $runtime." }
+    if ((Get-FileHash -LiteralPath $claudeConfig).Hash -ne $claudeHash -or
+        @(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count -ne $claudeBackups) {
+        throw 'Repeated install changed the Claude configuration or added redundant backups.'
+    }
+    if ($year -eq 2024) {
+        $oldDestination = $destination
+        $movedFolder = Join-Path $qa 'Autre emplacement'
+        $previousConfig = [IO.File]::ReadAllBytes($claudeConfig)
+        $lockedConfig = [IO.File]::Open($claudeConfig,'Open','Read','None')
+        try {
+            $failure = $null
+            try { $install.Invoke($package,[object[]]@([string]$movedFolder)) | Out-Null }
+            catch { $failure = $_.Exception.ToString() }
+            if ($failure -notlike '*Cấu hình Claude Desktop chưa hoàn tất*') { throw "Expected partial installation: $failure" }
+            $newManifest = [xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)
+            if (!$newManifest.RevitAddIns.AddIn.Assembly.StartsWith($movedFolder + '\',[StringComparison]::OrdinalIgnoreCase) -or
+                !(Test-Path -LiteralPath $node -PathType Leaf)) { throw 'Partial installation did not retain the old package.' }
+        } finally { $lockedConfig.Dispose() }
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($claudeConfig)) -ne [Convert]::ToBase64String($previousConfig)) {
+            throw 'Failed Claude migration changed the previous configuration.'
+        }
+        $note = 'upgrade-user-note.txt'
+        [IO.File]::WriteAllText((Join-Path $oldDestination $note), 'keep')
+        $destination = [string]$install.Invoke($package,[object[]]@([string]$movedFolder))
+        Assert-ClaudeRegistration $destination
+        if ((Test-Path -LiteralPath $oldDestination) -or !(Get-ChildItem -LiteralPath $chosenFolder -Recurse -Filter $note) -or
+            !(Test-Path -LiteralPath (Join-Path $destination 'node\node.exe'))) {
+            throw 'Retry did not recover the old install location or preserve its user files.'
+        }
+        $node = Join-Path $destination 'node\node.exe'
+        $loader = ([xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)).RevitAddIns.AddIn.Assembly
+        Write-Output 'PASS changed installation folder, failed Claude setup preserved the old package, retry completed migration'
+    }
     $userFile = Join-Path $destination 'user-note.txt'
     [IO.File]::WriteAllText($userFile, 'keep')
     $other = Join-Path (Split-Path $manifest) 'Other.addin'
@@ -127,10 +178,10 @@ foreach ($case in $cases) {
     Write-Output "PASS uninstall Revit $year / $runtime and preserve unrelated files"
     Write-Output "PASS $year / $runtime -> chosen folder, manifest, bundled Node, MCP handshake and 13 tools, repeat install"
 }
-if ((Get-FileHash -LiteralPath $codexConfig).Hash -ne $codexHash -or (Get-FileHash -LiteralPath $claudeConfig).Hash -ne $claudeHash) {
-    throw 'Existing desktop client settings changed.'
+if ((Get-FileHash -LiteralPath $codexConfig).Hash -ne $codexHash) {
+    throw 'Codex settings changed.'
 }
-Write-Output 'PASS existing Claude and Codex configurations preserved'
+Write-Output 'PASS automatic Claude migration, preservation of other MCP servers and settings, Codex configuration preserved'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $windowType = $assembly.GetType('SetupWindow', $true)

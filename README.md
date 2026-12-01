@@ -1,6 +1,6 @@
 # bimTD for Autodesk Revit
 
-**Claude Desktop trên máy công ty** · Sau khi cài bimTD cho đúng năm Revit, bấm đúp [Ket-noi-Claude.cmd](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/Ket-noi-Claude.cmd). Nếu có nhiều bản Revit, nhập năm muốn dùng. Mở dự án, bấm **bimTD → MCP → Start MCP Server**, rồi thoát hẳn Claude Desktop bằng **Quit** và mở lại. Hỏi **“Dự án Revit nào đang mở?”** để kiểm tra. File tự tìm thư mục cài, sao lưu cấu hình Claude khi cần và điền đường dẫn MCP trên máy đó.
+**Claude Desktop trên máy công ty** · Bộ cài tự cập nhật kết nối bimTD trong Claude. Mở dự án Revit, bấm **bimTD → MCP → Start MCP Server**, rồi mở Claude và hỏi **“Dự án Revit nào đang mở?”**. Khi cần kết nối lại hoặc chuyển năm Revit, chạy **Ket-noi-Claude.cmd** trong thư mục bộ cài và mở lại Claude.
 
 
 [Bộ cài bimTD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
@@ -11,7 +11,7 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 
 ## Cài đặt và cập nhật
 
-1. Đóng Revit, chạy `bimTD-Revit-2024-2027.exe`, chọn đúng năm Revit và bấm **Install**. Máy đã có bimTD có thể cài đè bằng cùng file này. Bạn có thể giữ thư mục mặc định, kể cả khi lần trước cài ở chỗ khác.
+1. Đóng Revit, thoát Claude Desktop bằng **Quit**, chạy `bimTD-Revit-2024-2027.exe`, chọn đúng năm Revit và bấm **Install**. Máy đã có bimTD có thể cài đè bằng cùng file này. Bạn có thể giữ thư mục mặc định, kể cả khi lần trước cài ở chỗ khác.
 2. Trong Revit, mở **bimTD → MCP → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
 3. Khi muốn nạp bản mới, chọn **bimTD → MCP → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
 

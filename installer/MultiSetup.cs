@@ -7,8 +7,10 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -27,6 +29,7 @@ internal sealed class BtdSetup
 
     internal int Year { get { return year; } }
     internal string Runtime { get { return runtime; } }
+    internal string CleanupWarning { get; private set; }
     public override string ToString() { return "Revit " + Year; }
 
     internal BtdSetup(Stream input)
@@ -155,6 +158,70 @@ internal sealed class BtdSetup
 
     internal string Install(string selectedFolder)
     {
+        using (var user = WindowsIdentity.GetCurrent())
+        using (var mutex = new Mutex(false, @"Global\bimTD.Setup." + user.User.Value))
+        {
+            try
+            {
+                if (!mutex.WaitOne(0))
+                    throw new InvalidOperationException("Một bộ cài bimTD khác đang chạy. Hãy chờ bộ cài đó hoàn tất rồi thử lại.");
+            }
+            catch (AbandonedMutexException) { /* The previous setup process exited. We own the mutex now. */ }
+            try { return InstallForUser(selectedFolder); }
+            finally { mutex.ReleaseMutex(); }
+        }
+    }
+
+    string InstallForUser(string selectedFolder)
+    {
+        CleanupWarning = null;
+        var previous = OldPackages.RegisteredYearFolder(year);
+        var destination = Extract(selectedFolder);
+        var folder = Path.GetDirectoryName(destination);
+        var pending = Path.Combine(Environment.GetEnvironmentVariable("APPDATA"), "bimTD", "Setup", "previous-" + year + ".txt");
+        var priorFolders = new HashSet<string>(File.Exists(pending) ? File.ReadAllLines(pending) : new string[0],
+            StringComparer.OrdinalIgnoreCase);
+        if (!String.IsNullOrEmpty(previous) && !String.Equals(folder, previous, StringComparison.OrdinalIgnoreCase) && priorFolders.Add(previous))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(pending));
+            File.AppendAllLines(pending, new[] { previous });
+        }
+
+        var script = Path.Combine(destination, "scripts", "Install.ps1");
+        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
+            "\" -Year " + year.ToString(CultureInfo.InvariantCulture) + " -Runtime " + runtime;
+        Run(powershell, arguments, destination, null);
+        try
+        {
+            Run(Path.Combine(destination, "node", "node.exe"), "\"scripts\\Configure-Desktop.mjs\" claude", destination, Encoding.UTF8);
+        }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException("Đã cài bimTD cho Revit " + year + ". Cấu hình Claude Desktop chưa hoàn tất. " +
+                "Gói cũ vẫn được giữ. Hãy kiểm tra cấu hình Claude rồi bấm Install để thử lại.\r\n\r\n" + error.Message, error);
+        }
+
+        try
+        {
+            var warnings = new List<string>();
+            foreach (var prior in priorFolders.DefaultIfEmpty(null))
+            {
+                var warning = OldPackages.Clean(year, destination, prior);
+                if (!String.IsNullOrWhiteSpace(warning)) warnings.Add(warning);
+            }
+            if (warnings.Count > 0) CleanupWarning = String.Join("\r\n", warnings.Distinct());
+            else if (File.Exists(pending)) File.Delete(pending);
+        }
+        catch (Exception error)
+        {
+            CleanupWarning = "Hãy chạy lại bộ cài để dọn các gói cũ.\r\n" + error.Message;
+        }
+        return destination;
+    }
+
+    string Extract(string selectedFolder)
+    {
         var folder = Path.Combine(Path.GetFullPath(selectedFolder), "Revit " + year.ToString(CultureInfo.InvariantCulture));
         string destination;
         using (var node = typeof(BtdSetup).Assembly.GetManifestResourceStream(NodePayload))
@@ -171,7 +238,9 @@ internal sealed class BtdSetup
             {
                 var entries = archive.Entries.Concat(nodeArchive.Entries);
                 if (Directory.Exists(destination) && !MatchesPackage(entries, destination))
-                    destination = Path.Combine(folder, revision + "-" + Guid.NewGuid().ToString("N"));
+                    destination = Directory.EnumerateDirectories(folder, revision + "-*")
+                        .FirstOrDefault(dir => Regex.IsMatch(Path.GetFileName(dir).Substring(revision.Length), "^-[a-fA-F0-9]{32}$") &&
+                            MatchesPackage(entries, dir)) ?? Path.Combine(folder, revision + "-" + Guid.NewGuid().ToString("N"));
                 if (!Directory.Exists(destination))
                 {
                     var staging = Path.Combine(folder, ".new-" + Guid.NewGuid().ToString("N"));
@@ -190,12 +259,14 @@ internal sealed class BtdSetup
             }
         }
 
-        var script = Path.Combine(destination, "scripts", "Install.ps1");
-        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-        var arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
-            "\" -Year " + year.ToString(CultureInfo.InvariantCulture) + " -Runtime " + runtime;
-        var start = new ProcessStartInfo(powershell, arguments) { UseShellExecute = false,
+        return destination;
+    }
+
+    static void Run(string executable, string arguments, string destination, Encoding encoding)
+    {
+        var start = new ProcessStartInfo(executable, arguments) { UseShellExecute = false,
             CreateNoWindow = true, WorkingDirectory = destination, RedirectStandardOutput = true, RedirectStandardError = true };
+        if (encoding != null) start.StandardErrorEncoding = start.StandardOutputEncoding = encoding;
         using (var process = Process.Start(start))
         {
             var output = process.StandardOutput.ReadToEndAsync();
@@ -204,7 +275,6 @@ internal sealed class BtdSetup
             if (process.ExitCode != 0)
                 throw new InvalidOperationException(String.IsNullOrWhiteSpace(error.Result) ? output.Result : error.Result);
         }
-        return destination;
     }
 
     static bool MatchesPackage(IEnumerable<ZipArchiveEntry> entries, string destination)
