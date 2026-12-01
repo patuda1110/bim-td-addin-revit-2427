@@ -27,6 +27,19 @@ namespace BimTd.Revit
         internal string WithAffixes(string value) { return prefix + value + suffix; }
     }
 
+    internal sealed class SheetViewportEntry
+    {
+        public int Position { get; internal set; }
+        public string DetailNumber { get; private set; }
+        public string ViewName { get; private set; }
+
+        internal SheetViewportEntry(string number, string name)
+        {
+            DetailNumber = string.IsNullOrWhiteSpace(number) ? null : number;
+            ViewName = name;
+        }
+    }
+
     internal sealed class ModifySheetRenameRow : INotifyPropertyChanged
     {
         bool included, showViewports;
@@ -37,16 +50,19 @@ namespace BimTd.Revit
         public int RowNumber { get; internal set; }
         public string Number { get; private set; }
         public string OriginalName { get; private set; }
-        public IList<string> Viewports { get; private set; }
+        public IList<SheetViewportEntry> Viewports { get; private set; }
         public bool HasViewports { get { return Viewports.Count > 0; } }
 
-        internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected, IList<string> viewports)
+        internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected, IEnumerable<SheetViewportEntry> viewports)
         {
             Id = sheet.Id;
             ruleNumber = currentNumber = Number = sheet.Number;
             ruleName = currentName = OriginalName = sheet.Name;
             included = selected;
-            Viewports = viewports;
+            Viewports = viewports.OrderBy(v => v.DetailNumber == null)
+                .ThenBy(v => v.DetailNumber, ModifySheetExportWorkbook.Natural)
+                .ThenBy(v => v.ViewName, ModifySheetExportWorkbook.Natural).ToArray();
+            for (int i = 0; i < Viewports.Count; i++) Viewports[i].Position = i + 1;
         }
 
         public bool ShowViewports
@@ -196,9 +212,9 @@ namespace BimTd.Revit
             return window.Back;
         }
 
-        static IList<string> ReadViewports(Document doc, ViewSheet sheet)
+        static IList<SheetViewportEntry> ReadViewports(Document doc, ViewSheet sheet)
         {
-            var labels = new List<string>();
+            var entries = new List<SheetViewportEntry>();
             foreach (var id in sheet.GetAllViewports())
             {
                 var viewport = doc.GetElement(id) as Viewport;
@@ -207,9 +223,9 @@ namespace BimTd.Revit
                 if (view == null) continue;
                 var detail = viewport.get_Parameter(BuiltInParameter.VIEWPORT_DETAIL_NUMBER);
                 var number = detail == null ? null : detail.AsString();
-                labels.Add(string.IsNullOrEmpty(number) ? view.Name : number + "  ·  " + view.Name);
+                entries.Add(new SheetViewportEntry(number, view.Name));
             }
-            return labels.OrderBy(text => text, ModifySheetExportWorkbook.Natural).ToArray();
+            return entries;
         }
 
         static IList<string> ExistingNumbers(Document doc)

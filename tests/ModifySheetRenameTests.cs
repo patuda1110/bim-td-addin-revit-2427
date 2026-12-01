@@ -39,7 +39,7 @@ class ModifySheetRenameTests
         window.UpdateLayout();
     }
 
-    static ModifySheetRenameRow Row(int index, string name, params string[] viewports)
+    static ModifySheetRenameRow Row(int index, string name, params SheetViewportEntry[] viewports)
     {
         return new ModifySheetRenameRow(new SheetViewTargetOption { Number = "A" + index, Name = name }, false, viewports);
     }
@@ -208,7 +208,8 @@ class ModifySheetRenameTests
 
     static void MultipleSelection()
     {
-        var rows = new[] { Row(1, "S1", "1  ·  Ground floor"), Row(2, "S2"), Row(3, "S3", "2  ·  Sections"), Row(4, "S4") };
+        var rows = new[] { Row(1, "S1", new SheetViewportEntry(null, "General notes"), new SheetViewportEntry("10", "Roof"), new SheetViewportEntry("2", "Ground floor")),
+            Row(2, "S2"), Row(3, "S3", new SheetViewportEntry(null, "Sections")), Row(4, "S4") };
         var window = Window(rows);
         window.Left = window.Top = -10000;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -237,7 +238,10 @@ class ModifySheetRenameTests
             Check(rows[0].ShowViewports && rows[2].ShowViewports && !rows[1].ShowViewports && !rows[3].ShowViewports, "Viewport selection ignored eligibility.");
             Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).DetailsVisibility == Visibility.Visible, "Selected detail did not expand.");
             Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[1])).DetailsVisibility == Visibility.Collapsed, "Empty sheet details remained open.");
-            Check(Descendants<TextBlock>(grid).Any(block => block.IsVisible && block.Text == "1  ·  Ground floor"), "Viewport name was not rendered.");
+            var titles = Descendants<TextBlock>(grid).Where(b => b.IsVisible && (b.Text == "Ground floor" || b.Text == "General notes" || b.Text == "Sections")).ToArray();
+            Check(titles.Length == 3 && titles.All(t => Math.Abs(t.TranslatePoint(new Point(), grid).X - titles[0].TranslatePoint(new Point(), grid).X) < 1), "Viewport names did not align across sheets.");
+            Check(rows[0].Viewports.Select(v => v.ViewName).SequenceEqual(new[] { "Ground floor", "Roof", "General notes" })
+                && rows[0].Viewports.Select(v => v.Position).SequenceEqual(new[] { 1, 2, 3 }) && rows[2].Viewports[0].Position == 1, "Viewport numbering or ordering changed.");
             Check(rows.Select(item => ((TextBlock)grid.Columns[0].GetCellContent(item)).Text).SequenceEqual(new[] { "1", "2", "3", "4" }),
                 "Opening viewport details changed sheet indices.");
             RenumberDialog(window, "009", false);
@@ -367,7 +371,8 @@ class ModifySheetRenameTests
     {
         var names = new[] { "Cover Sheet", "Level 01 - Floor Plan", "Level 02 - Floor Plan", "Level 01 - Ceiling Plan",
             "Level 02 - Ceiling Plan", "Roof Plan", "North and South Elevations", "Building Sections" };
-        var rows = names.Select((name, i) => Row(100 + i, name, i == 0 ? new string[0] : new[] { "1  ·  " + name })).ToArray();
+        var rows = names.Select((name, i) => Row(100 + i, name, i == 0 ? new SheetViewportEntry[0] :
+            new[] { new SheetViewportEntry("A-01", name), new SheetViewportEntry(null, "General notes") })).ToArray();
         foreach (var row in rows.Skip(1).Take(4)) row.Included = true;
         rows[1].ShowViewports = true;
         var window = Window(rows);

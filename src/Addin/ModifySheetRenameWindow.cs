@@ -300,8 +300,10 @@ namespace BimTd.Revit
             heading.SetBinding(TextBlock.TextProperty, new Binding("Number") { StringFormat = "Viewports on {0}" });
             heading.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
             panel.AppendChild(heading);
+            panel.AppendChild(ViewportLine(true));
             var list = new FrameworkElementFactory(typeof(ItemsControl));
             list.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Viewports"));
+            list.SetValue(ItemsControl.ItemTemplateProperty, new DataTemplate { VisualTree = ViewportLine(false) });
             panel.AppendChild(list);
             var frame = new FrameworkElementFactory(typeof(Border));
             frame.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(244, 248, 251)));
@@ -312,6 +314,28 @@ namespace BimTd.Revit
                 new Binding("ShowViewports") { Converter = new BooleanToVisibilityConverter() }));
             grid.RowStyle = style;
             grid.AreRowDetailsFrozen = true;
+        }
+
+        static FrameworkElementFactory ViewportLine(bool header)
+        {
+            var line = new FrameworkElementFactory(typeof(DockPanel));
+            var labels = new[] { "No.", "Detail no.", "View name" };
+            var fields = new[] { "Position", "DetailNumber", "ViewName" };
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var text = new FrameworkElementFactory(typeof(TextBlock));
+                if (i < 2) text.SetValue(FrameworkElement.WidthProperty, i == 0 ? 42d : 80d);
+                text.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 1, 8, 1));
+                text.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+                if (header)
+                {
+                    text.SetValue(TextBlock.TextProperty, labels[i]);
+                    text.SetValue(TextBlock.ForegroundProperty, Brushes.DimGray);
+                }
+                else text.SetBinding(TextBlock.TextProperty, new Binding(fields[i]) { TargetNullValue = "—" });
+                line.AppendChild(text);
+            }
+            return line;
         }
 
         void UpdateRules()
