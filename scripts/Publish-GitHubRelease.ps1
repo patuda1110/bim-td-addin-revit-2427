@@ -8,6 +8,7 @@ param(
     [Parameter(ParameterSetName='Release')][string]$UninstallSha256,
     [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Source')][string]$SourceCheckout,
     [Parameter(ParameterSetName='Release')][switch]$VerifyOnly,
+    [Parameter(ParameterSetName='Release')][switch]$CommitUpdate,
     [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Source')][switch]$Release,
     [Parameter(ParameterSetName='Login',Mandatory=$true)][switch]$Login,
     [Parameter(ParameterSetName='Check',Mandatory=$true)][switch]$CheckAccess,
@@ -142,7 +143,7 @@ function Read-SignedRelease {
         $assets['bimTD-Revit-2024-2027.exe'] = @{ Bytes = $bytes; Digest = $BootstrapSha256.ToUpperInvariant() }
     }
     $assets['latest.json'] = @{ Bytes = $index; Digest = (Get-Digest $index) }
-    return [PSCustomObject]@{ Assets=$assets; Version=$displayVersion }
+    return [PSCustomObject]@{ Assets=$assets; Version=$displayVersion; Manifest=$manifest }
 }
 
 function Invoke-GitHub([string]$Method, [uri]$Uri, $Json, [byte[]]$Bytes, [switch]$AllowMissing) {
@@ -186,13 +187,52 @@ function Invoke-GitHub([string]$Method, [uri]$Uri, $Json, [byte[]]$Bytes, [switc
     } finally { if ($response) { $response.Dispose() } }
 }
 
-function Publish-SourceCommit([string]$Commit) {
+function New-ChannelCommit([string]$Commit) {
+    if ($signedRelease.Manifest.sourceCommit -cne $Commit -or $signedRelease.Manifest.setupSha256 -cne $BootstrapSha256 -or
+        $signedRelease.Manifest.supportSha256 -cnotmatch '^[0-9A-F]{64}$') { throw 'The signed package does not match this commit.' }
+    $entries = @{}
+    $parentArgs = @()
+    $previous = Invoke-GitHub GET "$repoApi/git/ref/heads/commit-builds" -AllowMissing
+    if ($previous) {
+        $parent = [string]$previous.object.sha
+        git -C $SourceCheckout fetch --quiet --no-tags "$repoUrl.git" refs/heads/commit-builds
+        if ($LASTEXITCODE -or (git -C $SourceCheckout rev-parse FETCH_HEAD) -cne $parent) { throw 'The commit channel changed. Retry the update.' }
+        $parentArgs = @('-p',$parent)
+        # Keep immutable files available to clients that already fetched an earlier index.
+        $oldEntries = git -C $SourceCheckout ls-tree $parent
+        if ($LASTEXITCODE) { throw 'Cannot read the existing commit channel.' }
+        foreach ($entry in $oldEntries) { $entries[$entry.Split("`t")[1]] = $entry }
+    }
+    foreach ($key in $assets.Keys) {
+        if ($key -ceq 'bimTD-Revit-2024-2027.exe') {
+            $name = "$BootstrapSha256.exe"
+            $file = $BootstrapInstaller
+        } elseif ($key -ceq 'latest.json' -or $key.EndsWith('.dll')) {
+            $name = $key
+            $file = Join-Path $ReleaseDirectory $key
+        } else { continue }
+        $blob = git -C $SourceCheckout hash-object -w --no-filters -- $file
+        if ($LASTEXITCODE -or $blob -cnotmatch '^[0-9a-f]{40}$') { throw "Cannot store $name." }
+        $verifyBlob = git -C $SourceCheckout hash-object --no-filters -- $file
+        if ($LASTEXITCODE -or $verifyBlob -cne $blob -or (Get-FileHash -LiteralPath $file).Hash -cne $assets[$key].Digest) { throw "Asset changed: $name" }
+        $entries[$name] = "100644 blob $blob`t$name"
+        if ($key -ceq 'bimTD-Revit-2024-2027.exe') { $entries[$key] = "100644 blob $blob`t$key" }
+    }
+    $tree = $entries.Values | git -C $SourceCheckout mktree
+    if ($LASTEXITCODE -or $tree -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot create commit channel tree.' }
+    if ($previous -and (git -C $SourceCheckout rev-parse "${parent}^{tree}") -ceq $tree) { return $parent }
+    $result = git -C $SourceCheckout -c user.name=bimTD -c user.email=build@bimtd.local commit-tree $tree @parentArgs -m "Verified build of $Commit"
+    if ($LASTEXITCODE -or $result -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot create the verified build commit.' }
+    return $result
+}
+
+function Publish-SourceCommit([string]$Commit, [string]$Channel) {
     $expectedRemote = 'https://github.com/patuda1110/bim-td-addin-revit-2427.git'
     if ((git -C $SourceCheckout remote get-url --push origin) -cne $expectedRemote) {
         throw 'Remote origin không trỏ đến đúng kho của patuda1110.'
     }
     $remoteRef = Invoke-GitHub GET "$repoApi/git/ref/heads/main"
-    if ($remoteRef.object.sha -cne $Commit) {
+    if ($Channel -or $remoteRef.object.sha -cne $Commit) {
         $remoteBase = [string]$remoteRef.object.sha
         git -C $SourceCheckout merge-base --is-ancestor $remoteBase $Commit
         if ($LASTEXITCODE) { throw 'Nhánh main trên GitHub đã đổi. Fetch và hợp nhất trước khi phát hành.' }
@@ -208,7 +248,9 @@ function Publish-SourceCommit([string]$Commit) {
             $env:SSH_ASKPASS = $null
             $env:GIT_TRACE_REDACT = '1'
             $env:BTD_PUSH_AUTH_HEADER = 'Authorization: Basic ' + $auth
-            git -C $SourceCheckout -c credential.helper= -c credential.interactive=false -c core.askPass= -c http.followRedirects=false -c http.extraHeader= --config-env=http.https://github.com/patuda1110/bim-td-addin-revit-2427.git.extraHeader=BTD_PUSH_AUTH_HEADER push $expectedRemote ("${Commit}:refs/heads/main")
+            $refspecs = @("${Commit}:refs/heads/main")
+            if ($Channel) { $refspecs += "${Channel}:refs/heads/commit-builds" }
+            git -C $SourceCheckout -c credential.helper= -c credential.interactive=false -c core.askPass= -c http.followRedirects=false -c http.extraHeader= --config-env=http.https://github.com/patuda1110/bim-td-addin-revit-2427.git.extraHeader=BTD_PUSH_AUTH_HEADER push --atomic $expectedRemote @refspecs
             if ($LASTEXITCODE) { throw 'Đẩy commit thất bại. Bản phát hành chưa được tạo.' }
         } finally {
             Remove-Item Env:BTD_PUSH_AUTH_HEADER -ErrorAction SilentlyContinue
@@ -262,7 +304,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Release') {
     $tag = 'bimtd-' + $indexHash.ToLowerInvariant()
     $releaseName = "bimTD $($signedRelease.Version) · Revit 2024–2027"
     Write-Host "Đã xác minh chỉ mục có chữ ký và toàn bộ $($assets.Count - 1) tệp đi kèm."
-    if ($VerifyOnly -or !$Release) { return }
+    if ($VerifyOnly -or (!$Release -and !$CommitUpdate)) { return }
     if (!$BootstrapInstaller) { throw 'Bản phát hành cần có bộ cài .exe và SHA-256 đã kiểm tra.' }
 }
 if ($Login) {
@@ -270,7 +312,7 @@ if ($Login) {
     if ($LASTEXITCODE) { throw 'Đăng nhập GitHub qua trình duyệt chưa hoàn tất.' }
 }
 if (!$CheckAccess -and !$Login) {
-    if (!$Release) { throw 'Cần -Release để đẩy mã nguồn hoặc đăng bản phát hành.' }
+    if (!$Release -and !$CommitUpdate) { throw 'Specify the commit update or release operation.' }
     $branch = git -C $SourceCheckout branch --show-current
     if ($LASTEXITCODE -or $branch -cne 'main') { throw 'Hãy dùng nhánh main trong checkout của bimTD.' }
     $dirty = git -C $SourceCheckout status --porcelain
@@ -291,6 +333,14 @@ try {
     Write-Host "Kho công khai: $repoUrl"
     if ($Login -or $CheckAccess) { return }
     Write-Host "Commit mã nguồn: $commit"
+    if ($CommitUpdate) {
+        $channel = New-ChannelCommit $commit
+        Publish-SourceCommit $commit $channel
+        $ref = Invoke-GitHub GET "$repoApi/git/ref/heads/commit-builds"
+        if ($ref.object.sha -cne $channel) { throw 'GitHub did not confirm the commit update.' }
+        Write-Host "Signed commit update $commit is on commit-builds ($channel)."
+        return
+    }
     Publish-SourceCommit $commit
     if ($SourceOnly) { return }
     Write-Host "Tag: $tag"

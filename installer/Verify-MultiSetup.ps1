@@ -135,6 +135,18 @@ foreach ($case in $cases) {
     $claudeBackups = @(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count
     $rerun = [string]$install.Invoke($package, [object[]]@($chosenFolder))
     if ($rerun -ne $destination) { throw "Repeated installation extracted a duplicate for $year / $runtime." }
+    if ($packageInfo.supportSha256 -cnotmatch '^[0-9A-F]{64}$') { throw 'Missing package update fingerprint.' }
+    $startUpdate = [Diagnostics.ProcessStartInfo]::new($exe, ('--update-installed {0} {1} "{2}"' -f $year,$runtime,$destination))
+    $startUpdate.UseShellExecute = $false
+    $startUpdate.RedirectStandardError = $true
+    $startUpdate.CreateNoWindow = $true
+    $updating = [Diagnostics.Process]::Start($startUpdate)
+    try {
+        $errorText = $updating.StandardError.ReadToEnd()
+        $updating.WaitForExit()
+        if ($updating.ExitCode) { throw "Silent update failed: $errorText" }
+    } finally { $updating.Dispose() }
+    Assert-ClaudeRegistration $destination
     if ((Get-FileHash -LiteralPath $claudeConfig).Hash -ne $claudeHash -or
         @(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count -ne $claudeBackups) {
         throw 'Repeated install changed the Claude configuration or added redundant backups.'

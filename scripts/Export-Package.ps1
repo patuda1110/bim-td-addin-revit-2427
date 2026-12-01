@@ -3,7 +3,8 @@ param(
     [ValidateRange(2022,2027)][int]$Year = 2023,
     [ValidateSet('auto','net48','net8.0-windows','net10.0-windows')][string]$Runtime = 'auto',
     [Parameter(Mandatory=$true)][string]$Destination,
-    [switch]$IncludeMcp
+    [switch]$IncludeMcp,
+    [ValidatePattern('^[A-F0-9]{64}$')][string]$SupportSha256
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -60,7 +61,9 @@ if ($IncludeMcp) {
     Copy-Item -LiteralPath (Join-Path $root 'package.json') -Destination $destinationRoot
     if (Test-Path -LiteralPath (Join-Path $root 'data')) { Copy-Item -LiteralPath (Join-Path $root 'data') -Destination $destinationRoot -Recurse }
 }
-$marker = [ordered]@{product='BIM TD'; packageFormatVersion=1; year=$Year; runtime=$Runtime; mcpIncluded=[bool]$IncludeMcp} | ConvertTo-Json
+$metadataFields = [ordered]@{product='BIM TD'; packageFormatVersion=1; year=$Year; runtime=$Runtime; mcpIncluded=[bool]$IncludeMcp}
+if ($SupportSha256) { $metadataFields.supportSha256 = $SupportSha256 }
+$marker = $metadataFields | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $destinationRoot 'BIMTD.package.json'), $marker, [Text.UTF8Encoding]::new($false))
 $codexOption = if ($IncludeMcp) { ' Run KET-NOI-MCP.cmd to configure Claude Desktop or Codex Desktop. See KET-NOI-MCP.txt. Standalone folder exports require Node.js >=22 on PATH when node\node.exe is absent.' } else { ' This package does not include the MCP server.' }
 @"

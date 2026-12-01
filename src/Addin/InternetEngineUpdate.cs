@@ -30,7 +30,7 @@ namespace BimTd.Revit
 
     internal sealed class InternetEngineUpdate
     {
-        const string OfficialFeed = "https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/";
+        const string OfficialFeed = "https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/";
         const int IndexLimit = 65536;
         const int EngineLimit = 32 * 1024 * 1024;
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
@@ -105,6 +105,19 @@ namespace BimTd.Revit
             EngineUpdateStatus status = CompareRelease(local, release);
             if (status != null) return status;
 
+            if (release.SetupHash != null && local.Year >= 2024)
+            {
+                string package = Path.GetFullPath(Path.Combine(BuildDirectory, "..", "..", ".."));
+                string marker = Path.Combine(package, "BIMTD.package.json");
+                if (File.Exists(marker))
+                {
+                    var info = ParseObject(File.ReadAllBytes(marker));
+                    object support;
+                    if (!info.TryGetValue("supportSha256", out support) || !Equals(support, release.SupportHash))
+                        return UpdatePackage(feed, release, package, download, cancellation);
+                }
+            }
+
             byte[] bytes = download(new Uri(feed, release.Hash + ".dll"), EngineLimit);
             if (bytes.Length == 0 || bytes.Length > EngineLimit || Hash(bytes) != release.Hash)
                 throw new InvalidDataException("The downloaded engine does not match its signed checksum.");
@@ -117,6 +130,38 @@ namespace BimTd.Revit
                 Stage(BuildDirectory, metadata, local, release, bytes);
                 return InstalledStatus(release, true);
             }
+        }
+
+        static EngineUpdateStatus UpdatePackage(Uri feed, Build target, string package,
+            Func<Uri, int, byte[]> download, CancellationToken cancellation)
+        {
+            const int limit = 96 * 1024 * 1024;
+            byte[] bytes = download(new Uri(feed, target.SetupHash + ".exe"), limit);
+            if (bytes.Length == 0 || bytes.Length > limit || Hash(bytes) != target.SetupHash)
+                throw new InvalidDataException("The package does not match its signed checksum.");
+            string file = Path.Combine(Path.GetTempPath(), "bimTD-" + Guid.NewGuid().ToString("N") + ".exe");
+            try
+            {
+                using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    output.Write(bytes, 0, bytes.Length);
+                using (var locked = File.OpenRead(file))
+                using (var sha = SHA256.Create())
+                {
+                    if (Hex(sha.ComputeHash(locked)) != target.SetupHash) throw new InvalidDataException("The cached update changed.");
+                    cancellation.ThrowIfCancellationRequested();
+                    var start = new ProcessStartInfo(file, "--update-installed " + target.Year.ToString(CultureInfo.InvariantCulture) +
+                        " " + target.Runtime + " \"" + package + "\"") { UseShellExecute = false, CreateNoWindow = true,
+                        RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8 };
+                    using (var process = Process.Start(start))
+                    {
+                        var message = process.StandardError.ReadToEnd();
+                        process.WaitForExit();
+                        if (process.ExitCode != 0) throw new IOException(message.Trim());
+                    }
+                }
+            }
+            finally { if (File.Exists(file)) File.Delete(file); }
+            return new EngineUpdateStatus("bimTD " + target.VersionText + " and its MCP server are installed. Restart Revit and Claude Desktop to use them.");
         }
 
         EngineUpdateStatus CompareRelease(Build local, Build release)
@@ -135,7 +180,7 @@ namespace BimTd.Revit
         {
             internal Dictionary<string, object> Fields;
             internal int Year;
-            internal string Runtime, Hash, Name, VersionText, TimeText, Api;
+            internal string Runtime, Hash, Name, VersionText, TimeText, Api, SupportHash, SetupHash;
             internal Version Version;
             internal DateTimeOffset Time;
         }
@@ -190,6 +235,15 @@ namespace BimTd.Revit
                 ValidateName(result.Name);
             }
             if (result == null) throw new InvalidDataException("No published build matches Revit " + local.Year + " (" + local.Runtime + ").");
+            if (manifest.ContainsKey("sourceCommit"))
+            {
+                if (!Regex.IsMatch(Field(manifest, "sourceCommit"), @"\A[0-9a-f]{40}\z"))
+                    throw new InvalidDataException("Invalid source commit.");
+                result.SetupHash = Field(manifest, "setupSha256");
+                result.SupportHash = Field(manifest, "supportSha256");
+                if (!Regex.IsMatch(result.SetupHash, @"\A[A-F0-9]{64}\z") || !Regex.IsMatch(result.SupportHash, @"\A[A-F0-9]{64}\z"))
+                    throw new InvalidDataException("Invalid signed package metadata.");
+            }
             return result;
         }
 
@@ -346,7 +400,7 @@ namespace BimTd.Revit
             {
                 cancellation.ThrowIfCancellationRequested();
                 RequireHttps(address);
-                int timeout = 60000 - (int)stopwatch.ElapsedMilliseconds;
+                int timeout = (limit > EngineLimit ? 600000 : 60000) - (int)stopwatch.ElapsedMilliseconds;
                 if (timeout <= 0) throw new IOException("The update download timed out.");
                 var request = (HttpWebRequest)WebRequest.Create(address);
                 request.Method = "GET";

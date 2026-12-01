@@ -12,7 +12,7 @@ function Get-ProductSourceHash {
     $files = @('package.json', 'scripts/Build.ps1', 'scripts/Export-Package.ps1',
         'scripts/Install.ps1', 'scripts/Uninstall.ps1', 'installer/Pack-MultiSetup.ps1',
         'installer/KnownPackageFiles.txt', 'installer/KET-NOI-MCP.txt', 'installer/KET-NOI-MCP.cmd', 'scripts/Configure-Desktop.mjs')
-    foreach ($pattern in @('src/*.csproj', 'src/Addin/*.cs', 'src/Core/*.cs',
+    foreach ($pattern in @('scripts/Get-SupportFingerprint.ps1','src/*.csproj', 'src/Addin/*.cs', 'src/Core/*.cs',
             'src/Loader/*.cs', 'server/*.mjs', 'installer/*.cs')) {
         $files += @(Get-ChildItem -Path (Join-Path $root $pattern) -File | Where-Object {
             $_.FullName -ine $versionFile

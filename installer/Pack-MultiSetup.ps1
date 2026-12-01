@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = Join-Path $root 'bimTD-Revit-2024-2027.exe'
 $projectRoot = Split-Path $root -Parent
+$support = & (Join-Path $projectRoot 'scripts\Get-SupportFingerprint.ps1')
 $productVersion = & (Join-Path $projectRoot 'scripts\Get-ProductVersion.ps1') -CheckOnly
 $exporter = Join-Path $projectRoot 'scripts\Export-Package.ps1'
 $portableNode = Join-Path $projectRoot 'PortableNode'
@@ -42,7 +43,7 @@ foreach ($variant in $variants) {
     $payloadName = "BimTd.Revit.$year.$runtime"
     $folder = Join-Path $payloadRoot $payloadName
     $archive = "$folder.zip"
-    & $exporter -Year ([int]$year) -Runtime $runtime -Destination $folder -IncludeMcp
+    & $exporter -Year ([int]$year) -Runtime $runtime -Destination $folder -IncludeMcp -SupportSha256 $support
     $info = Get-Content -Raw -LiteralPath (Join-Path $folder "bin\$year\$runtime\build-info.json") | ConvertFrom-Json
     if ($info.version -cne $productVersion) { throw "Rebuild $variant for bimTD $productVersion before packaging." }
     Copy-Item -LiteralPath (Join-Path $root 'KET-NOI-MCP.txt') -Destination $folder

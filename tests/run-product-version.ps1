@@ -14,7 +14,7 @@ try {
             'scripts/Install.ps1', 'scripts/Uninstall.ps1', 'installer/Pack-MultiSetup.ps1',
             'installer/KnownPackageFiles.txt', 'installer/KET-NOI-MCP.txt', 'installer/KET-NOI-MCP.cmd', 'scripts/Configure-Desktop.mjs', 'src/Addin/Engine.cs', 'src/Core/Contracts.cs',
             'src/Loader/App.cs', 'src/BimTd.Revit.csproj', 'server/main.mjs', 'installer/MultiSetup.cs',
-            'src/Addin/ProductVersion.cs', 'scripts/Get-ProductVersion.ps1') {
+            'src/Addin/ProductVersion.cs', 'scripts/Get-SupportFingerprint.ps1', 'scripts/Get-ProductVersion.ps1') {
         Copy-Item -LiteralPath (Join-Path $project $path) -Destination (Join-Path $fixture $path)
     }
     $tool = Join-Path $fixture 'scripts/Get-ProductVersion.ps1'

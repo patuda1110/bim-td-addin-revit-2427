@@ -3,6 +3,7 @@
 param([string]$BuildTools = (Join-Path $env:LOCALAPPDATA 'BIM TD\BuildTools'),
       [string]$Cache = (Join-Path $env:LOCALAPPDATA 'BIM TD\ReleaseBuilds'),
       [Parameter(ParameterSetName='Local')][switch]$PrepareOnly,
+      [Parameter(ParameterSetName='Commit',Mandatory=$true)][switch]$CommitUpdate,
       [Parameter(ParameterSetName='Publish',Mandatory=$true)][switch]$Release)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -54,7 +55,8 @@ try {
             # The installer tests isolate Windows profile variables in their own process.
             & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File .\installer\Verify-MultiSetup.ps1
             if ($LASTEXITCODE) { throw 'Installer verification failed.' }
-            & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $releaseDir
+            $support = & .\scripts\Get-SupportFingerprint.ps1
+            & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $releaseDir -SourceCommit $commit -SetupSha256 (Get-FileHash -LiteralPath $installer).Hash -SupportSha256 $support
         } finally { Pop-Location }
         $uninstallHash = (Get-FileHash -LiteralPath (Join-Path (Split-Path $installer) 'uninstall.exe')).Hash
         [IO.File]::WriteAllText((Join-Path $work 'verified-uninstall.sha256'), $uninstallHash, [Text.Encoding]::ASCII)
@@ -67,6 +69,7 @@ try {
     if ((git -C $root rev-parse HEAD) -cne $commit) { throw 'The checkout moved during the build. Retry from the intended commit.' }
     $publish = @{SourceCheckout=$root; ReleaseDirectory=$releaseDir; BootstrapInstaller=$installer; BootstrapSha256=$digest; UninstallSha256=[IO.File]::ReadAllText((Join-Path $work 'verified-uninstall.sha256')).Trim()}
     & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -VerifyOnly
+    if ($CommitUpdate -or $Release) { & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -CommitUpdate }
     if ($Release) { & (Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1') @publish -Release }
     Write-Output "bimTD $version | $commit | $installer"
 } finally {

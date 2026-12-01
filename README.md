@@ -3,7 +3,7 @@
 **Claude Desktop trên máy công ty** · Bộ cài tự cập nhật kết nối bimTD trong Claude. Mở dự án Revit, bấm **bimTD → MCP → Start MCP Server**, rồi mở Claude và hỏi **“Dự án Revit nào đang mở?”**. Khi cần kết nối lại hoặc chuyển năm Revit, chạy **Ket-noi-Claude.cmd** trong thư mục bộ cài và mở lại Claude.
 
 
-[Bộ cài bimTD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
+[Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
 bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
 
@@ -155,6 +155,8 @@ Máy phát hành lưu quyền của tài khoản **patuda1110** trong Git Creden
 
 Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi commit tệp phiên bản cùng các thay đổi đã kiểm tra trên nhánh `main`. Các bước build, kiểm thử và commit thực hiện trên máy nhà.
 
-Sau mỗi cập nhật đã kiểm thử, commit và push mã nguồn lên `main`. Bộ cài có thể được đóng gói cục bộ trước. Chỉ tạo GitHub Release khi chủ dự án yêu cầu **Release**. Nút **bimTD → MCP → Update** tải bản đã phát hành trong Latest.
+Sau mỗi cập nhật tính năng, chạy `scripts/Complete-ProductRelease.ps1 -CommitUpdate` từ commit trên `main`. Lệnh build, kiểm thử và ký gói rồi đẩy mã nguồn cùng bản build lên hai nhánh `main` và `commit-builds` trong cùng một lần. Chỉ tạo GitHub Release khi chủ dự án yêu cầu **Release**.
+
+Máy công ty đã dùng bộ cài từ phiên bản 0.3.21 chỉ cần bấm **bimTD → MCP → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn cần chạy bộ cài mới một lần cho mỗi năm Revit đang sử dụng.
 
 Máy phát hành dùng `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`. Có thể truyền đường dẫn khác bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được lưu theo commit để tiếp tục khi kết nối mạng trở lại.

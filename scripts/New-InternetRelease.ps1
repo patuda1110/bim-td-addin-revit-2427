@@ -2,6 +2,9 @@
 [CmdletBinding(DefaultParameterSetName='Release')]
 param(
     [Parameter(ParameterSetName='Release')][string]$BuildRoot,
+    [Parameter(ParameterSetName='Release')][string]$SourceCommit,
+    [Parameter(ParameterSetName='Release')][string]$SetupSha256,
+    [Parameter(ParameterSetName='Release')][string]$SupportSha256,
     [Parameter(ParameterSetName='Release',Mandatory=$true)][string]$Destination,
     [Parameter(ParameterSetName='Initialize',Mandatory=$true)][switch]$InitializeSigningKey
 )
@@ -113,7 +116,14 @@ try {
         throw 'Rebuild all release targets with the same bimTD product version before signing.'
     }
     $utf8 = [Text.UTF8Encoding]::new($false)
-    $payload = [ordered]@{ format = 1; product = 'BIM TD'; builds = $builds } | ConvertTo-Json -Depth 5 -Compress
+    $manifest = [ordered]@{ format = 1; product = 'BIM TD'; builds = $builds }
+    if ($SourceCommit -or $SetupSha256 -or $SupportSha256) {
+        if ($SourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $SetupSha256 -cnotmatch '^[A-F0-9]{64}$' -or $SupportSha256 -cnotmatch '^[A-F0-9]{64}$') { throw 'Incomplete commit build metadata.' }
+        $manifest.sourceCommit = $SourceCommit
+        $manifest.setupSha256 = $SetupSha256
+        $manifest.supportSha256 = $SupportSha256
+    }
+    $payload = $manifest | ConvertTo-Json -Depth 5 -Compress
     $bytes = $utf8.GetBytes($payload)
     $sha256 = [Security.Cryptography.CryptoConfig]::MapNameToOID('SHA256')
     $signature = $signer.SignData($bytes, $sha256)

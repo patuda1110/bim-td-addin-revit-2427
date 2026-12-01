@@ -91,7 +91,7 @@ internal static class OldPackages
             return Paths.Equals(Hash(stream), hash) && AssemblyName.GetAssemblyName(loader).Name == "BimTd.Loader";
     }
 
-    static string RegisteredPackage(int year)
+    internal static string RegisteredPackage(int year)
     {
         var manifest = Path.Combine(Location("APPDATA"), @"Autodesk\Revit\Addins", Year(year), "BIMTD.Revit.addin");
         if (Missing(manifest)) return null;

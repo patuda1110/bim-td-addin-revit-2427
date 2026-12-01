@@ -52,13 +52,26 @@ internal sealed class BtdSetup
     }
 
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try
         {
             var assembly = Assembly.GetExecutingAssembly();
+            if (args.Length != 0)
+            {
+                int targetYear;
+                if (args.Length != 4 || args[0] != "--update-installed" || !int.TryParse(args[1], out targetYear) ||
+                    targetYear < 2024 || targetYear > 2027)
+                    throw new InvalidOperationException("The installed Revit version does not match this update.");
+                using (var resource = assembly.GetManifestResourceStream(PayloadPrefix + targetYear + "." + args[2]))
+                {
+                    if (resource == null) throw new InvalidDataException("Unsupported Revit runtime.");
+                    new BtdSetup(resource).UpdateInstalled(args[3]);
+                }
+                return 0;
+            }
             var available = new List<BtdSetup>();
             foreach (var name in assembly.GetManifestResourceNames())
             {
@@ -79,6 +92,12 @@ internal sealed class BtdSetup
         }
         catch (Exception error)
         {
+            if (args.Length != 0)
+            {
+                using (var writer = new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)))
+                    writer.WriteLine(error.Message);
+                return 1;
+            }
             MessageBox.Show(error.Message, WindowTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
@@ -158,6 +177,18 @@ internal sealed class BtdSetup
 
     internal string Install(string selectedFolder)
     {
+        return InstallWithLock(selectedFolder, null);
+    }
+
+    internal string UpdateInstalled(string runningPackage)
+    {
+        if (String.IsNullOrEmpty(runningPackage) || !Path.IsPathRooted(runningPackage))
+            throw new InvalidDataException("Missing installed package path.");
+        return InstallWithLock(null, Path.GetFullPath(runningPackage));
+    }
+
+    string InstallWithLock(string selectedFolder, string runningPackage)
+    {
         using (var user = WindowsIdentity.GetCurrent())
         using (var mutex = new Mutex(false, @"Global\bimTD.Setup." + user.User.Value))
         {
@@ -167,12 +198,28 @@ internal sealed class BtdSetup
                     throw new InvalidOperationException("Một bộ cài bimTD khác đang chạy. Hãy chờ bộ cài đó hoàn tất rồi thử lại.");
             }
             catch (AbandonedMutexException) { /* The previous setup process exited. We own the mutex now. */ }
-            try { return InstallForUser(selectedFolder); }
+            try
+            {
+                if (runningPackage != null)
+                {
+                    string registered = OldPackages.RegisteredPackage(year);
+                    if (registered == null) throw new InvalidDataException("Cannot verify the registered bimTD package.");
+                    string metadata = Path.Combine("bin", year.ToString(CultureInfo.InvariantCulture), runtime, "build-info.json");
+                    var build = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(registered, metadata)));
+                    var installedVersion = new Version((string)build["version"]);
+                    var targetVersion = typeof(BtdSetup).Assembly.GetName().Version;
+                    if (installedVersion > targetVersion ||
+                        (!String.Equals(registered, runningPackage, StringComparison.OrdinalIgnoreCase) && installedVersion != targetVersion))
+                        throw new InvalidOperationException("The registered package changed. Restart Revit before updating.");
+                    selectedFolder = Directory.GetParent(registered).Parent.FullName;
+                }
+                return InstallForUser(selectedFolder, runningPackage != null);
+            }
             finally { mutex.ReleaseMutex(); }
         }
     }
 
-    string InstallForUser(string selectedFolder)
+    string InstallForUser(string selectedFolder, bool updating)
     {
         CleanupWarning = null;
         var previous = OldPackages.RegisteredYearFolder(year);
@@ -191,17 +238,19 @@ internal sealed class BtdSetup
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
             "\" -Year " + year.ToString(CultureInfo.InvariantCulture) + " -Runtime " + runtime;
-        Run(powershell, arguments, destination, null);
+        if (!updating) Run(powershell, arguments, destination, null);
         try
         {
             Run(Path.Combine(destination, "node", "node.exe"), "\"scripts\\Configure-Desktop.mjs\" claude", destination, Encoding.UTF8);
         }
         catch (Exception error)
         {
+            if (updating) throw new InvalidOperationException("Claude configuration could not be updated. Correct it and retry Update. " + error.Message, error);
             throw new InvalidOperationException("Đã cài bimTD cho Revit " + year + ". Cấu hình Claude Desktop chưa hoàn tất. " +
                 "Gói cũ vẫn được giữ. Hãy kiểm tra cấu hình Claude rồi bấm Install để thử lại.\r\n\r\n" + error.Message, error);
         }
 
+        if (updating) Run(powershell, arguments, destination, null);
         try
         {
             var warnings = new List<string>();
