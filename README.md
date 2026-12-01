@@ -114,7 +114,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>MCP</strong> · Start MCP Server / Stop MCP Server, Update, Information</summary>
 
-**Start MCP Server / Stop MCP Server** · Biểu tượng máy chủ có tam giác khi có thể bấm Start và có ô vuông khi có thể bấm Stop. Thanh trạng thái hiện Waiting for client khi đang chờ và chỉ chuyển sang Connected khi Claude Desktop hoặc Codex Desktop đã kết nối.
+**Start MCP Server / Stop MCP Server** · Tam giác màu cam để khởi động máy chủ. khi máy chủ đang chạy, biểu tượng chuyển thành hình vuông để dừng. Thanh trạng thái hiện Waiting for client khi đang chờ và chỉ chuyển sang Connected khi Claude Desktop hoặc Codex Desktop đã kết nối.
 
 ![Biểu tượng Start và Stop trên nền sáng và tối](docs/ui/mcp-server-icons.png)
 

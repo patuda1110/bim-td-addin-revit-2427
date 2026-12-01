@@ -44,14 +44,19 @@ class RibbonPresentationTests
             var stopIcon = connect.Image;
             var startPixels = Pixels(startIcon);
             var stopPixels = Pixels(stopIcon);
-            Check(Alpha(startPixels, 14, 5) < 40 && Alpha(stopPixels, 14, 5) > 200,
-                "Start triangle and Stop square are distinct at native 16px");
-            Check(Alpha(startPixels, 10, 8) > 200 && Alpha(stopPixels, 10, 8) > 200,
-                "both action glyphs remain solid at the center");
-            for (int y = 0; y < 16; y++) for (int x = 0; x < 8; x++)
-                if (Alpha(startPixels, x, y) != Alpha(stopPixels, x, y)) throw new Exception("server rack changes between actions");
-            Check(Alpha(stopPixels, 0, 0) == 0 && Alpha(stopPixels, 15, 15) == 0,
-                "Stop icon retains a transparent background");
+            Check(Alpha(startPixels, 11, 3) == 0 && Alpha(stopPixels, 11, 3) == 255,
+                "Start tapers to the right while Stop has square corners");
+            Check(Alpha(startPixels, 7, 8) == 255 && Alpha(stopPixels, 7, 8) == 255,
+                "both action glyphs have a solid center");
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++)
+                {
+                    bool insideSquare = x >= 3 && x < 13 && y >= 3 && y < 13;
+                    if (Alpha(stopPixels, x, y) != (insideSquare ? 255 : 0))
+                        throw new Exception("Stop must contain only a centered square");
+                    if ((x < 4 || x >= 14 || y < 2 || y >= 14) && Alpha(startPixels, x, y) != 0)
+                        throw new Exception("Start has unexpected artwork outside the play triangle");
+                }
             view.UpdateConnection(false);Check(connect.Text=="Start MCP Server","disconnected presentation");
             Check(ReferenceEquals(startIcon,connect.Image),"stopping the listener restores the Start icon");
             connect.Text="loader text";connect.ToolTip="loader tip";connect.Image=null;
