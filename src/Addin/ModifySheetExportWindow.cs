@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -52,7 +52,7 @@ namespace BimTd.Revit
             back.Margin = new Thickness(0, 0, 8, 0);
             back.Click += (s, e) => { BackRequested = true; Close(); };
             toolbar.Children.Add(back);
-            toolbar.Children.Add(new TextBlock { Text = "Sheet Export", FontSize = 18, FontWeight = FontWeights.SemiBold,
+            toolbar.Children.Add(new TextBlock { Text = "Export Sheets to Excel", FontSize = 18, FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center });
             DockPanel.SetDock(toolbar, Dock.Top);
             root.Children.Add(toolbar);
@@ -69,7 +69,7 @@ namespace BimTd.Revit
             DockPanel.SetDock(export, Dock.Right);
             footer.Children.Add(export);
             footer.Children.Add(new TextBlock { Text = "Excel uses the column order shown above. Drag headers to reorder.",
-                Foreground = Brushes.DimGray, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                Foreground = export.Background, FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             DockPanel.SetDock(footer, Dock.Bottom);
             root.Children.Add(footer);

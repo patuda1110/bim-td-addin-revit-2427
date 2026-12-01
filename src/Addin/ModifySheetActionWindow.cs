@@ -28,7 +28,7 @@ namespace BimTd.Revit
                 FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14) });
             var cards = new UniformGrid { Rows = 1, Columns = 2 };
             body.Children.Add(cards);
-            var export = Card("Export sheet list", "Export sheet names, numbers and parameters to Excel.",
+            var export = Card("Export Sheets to Excel", "Export sheet names, numbers and parameters to Excel.",
                 "M3,3 H19 V11 M3,3 V21 H13 M3,8 H17 M8,8 V20 M3,14 H12 M15,16 H23 M19,12 L23,16 19,20");
             export.Margin = new Thickness(0, 0, 5, 0);
             var rename = Card("Rename sheets", "Rename or renumber sheets and review their viewports.",
