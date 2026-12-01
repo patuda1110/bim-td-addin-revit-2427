@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createProtocol } from './protocol.mjs';
+import { createDesktopPresence } from './desktop-presence.mjs';
 import { callBridge, MAX_BYTES } from './bridge.mjs';
 
 const options = {};
@@ -15,7 +16,8 @@ for (let i = 2; i < process.argv.length; i++) {
     options.runtimeDir = dir;
   } else { console.error(`Tùy chọn không được hỗ trợ: ${flag}`); process.exit(2); }
 }
-const handle = createProtocol({ callBridge: (op, args, context) => callBridge(op, args, { ...options, ...context }) });
+const presence = createDesktopPresence(options);
+const handle = createProtocol({ presence, callBridge: (op, args, context) => callBridge(op, args, { ...options, ...context }) });
 const active = new Map();
 const output = value => { if (value !== null) process.stdout.write(JSON.stringify(value) + '\n'); };
 let pending = Buffer.alloc(0), discarding = false;
@@ -57,6 +59,7 @@ process.stdin.on('data', chunk => {
   } else if (!discarding) pending = Buffer.concat([pending, rest]);
 });
 process.stdin.on('end', () => {
+  presence.close();
   for (const c of active.values()) c.abort();
   if (pending.length && !discarding) output({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Thông điệp chưa kết thúc bằng newline.'}});
 });

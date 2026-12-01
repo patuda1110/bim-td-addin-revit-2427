@@ -37,6 +37,7 @@ namespace BimTd.Core
         [DataMember] public string token;
         [DataMember] public int port;
         [DataMember] public string version = "0.3.0";
+        [DataMember] public bool desktopPresence = true;
     }
     [DataContract] public class BridgeRequest
     {
@@ -44,6 +45,7 @@ namespace BimTd.Core
         [DataMember] public string token;
         [DataMember] public string session;
         [DataMember] public string operation;
+        [DataMember] public string desktopClient;
         [DataMember] public int limit;
         [DataMember] public int offset;
         [DataMember] public long deadlineUnixMs;
@@ -72,6 +74,7 @@ namespace BimTd.Core
     {
         [DataMember] public string name = "BIM TD";
         [DataMember] public string version = "0.3.0";
+        [DataMember] public bool desktopPresence = true;
         [DataMember] public int pid;
         [DataMember] public string processStartedUtc;
         [DataMember] public string year;

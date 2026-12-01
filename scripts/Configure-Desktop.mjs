@@ -1,0 +1,119 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const name = 'bim-td-revit';
+const clientKey = 'BIMTD_MCP_CLIENT';
+const isFile = file => fs.statSync(file, { throwIfNoEntry: false })?.isFile();
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const backupName = file => file + '.bimTD-' + randomUUID() + '.bak';
+
+export function claudeConfigPath(env) {
+  const packaged = path.join(env.LOCALAPPDATA, 'Packages', 'Claude_pzs8sxrjxfjjc');
+  const directory = fs.existsSync(packaged) ? path.join(packaged, 'LocalCache', 'Roaming', 'Claude') : path.join(env.APPDATA, 'Claude');
+  return path.join(directory, 'claude_desktop_config.json');
+}
+
+export function configureClaude(file, command, server) {
+  const previous = isFile(file) ? fs.readFileSync(file, 'utf8') : null;
+  const doc = previous === null ? {} : JSON.parse(previous.replace(/^\uFEFF/, ''), (_key, value, context) => {
+    if (typeof value === 'number' && typeof JSON.rawJSON === 'function') return JSON.rawJSON(context.source);
+    return value;
+  });
+  if (!isObject(doc)) throw Error('Cấu hình Claude phải là một đối tượng JSON.');
+  if (doc.mcpServers === undefined) doc.mcpServers = {};
+  if (!isObject(doc.mcpServers)) throw Error('Mục mcpServers trong cấu hình Claude không hợp lệ.');
+  const current = doc.mcpServers[name] ?? {};
+  if (!isObject(current) || (current.env !== undefined && !isObject(current.env))) throw Error('Mục bimTD trong cấu hình Claude không hợp lệ.');
+  if (current.command === command && current.args?.length === 1 && current.args[0] === server && current.env?.[clientKey] === 'claude-desktop') return;
+  doc.mcpServers[name] = { ...current, command, args: [server], env: { ...current.env, [clientKey]: 'claude-desktop' } };
+  const next = JSON.stringify(doc, null, 2) + '\n';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temporary, next, { flag: 'wx' });
+    if (previous === null) {
+      fs.copyFileSync(temporary, file, fs.constants.COPYFILE_EXCL);
+      return;
+    }
+    if (fs.readFileSync(file, 'utf8') !== previous) throw Error('Claude vừa thay đổi cấu hình. Hãy chạy lại.');
+    const backup = backupName(file);
+    fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+    fs.renameSync(temporary, file);
+    return backup;
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
+}
+
+function codexCommand() {
+  const find = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
+    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
+    '$app = Get-AppxPackage -Name "*Codex*" -ErrorAction SilentlyContinue',
+    'foreach ($package in $app) { foreach ($part in "app\\resources\\codex.exe","resources\\codex.exe") { $file = Join-Path $package.InstallLocation $part; if (Test-Path -LiteralPath $file -PathType Leaf) { $file; exit } } }',
+    '$exe = Get-Command codex.exe -ErrorAction SilentlyContinue',
+    'if ($exe) { $exe.Source; exit }',
+    '$shim = Get-Command codex.cmd -ErrorAction SilentlyContinue',
+    'if ($shim) { $file = Join-Path (Split-Path $shim.Source) "node_modules\\@openai\\codex\\bin\\codex.js"; if (Test-Path -LiteralPath $file -PathType Leaf) { $file } }',
+  ].join('\n')], { encoding: 'utf8', windowsHide: true });
+  const file = find.stdout?.trim();
+  if (file && isFile(file)) return file.toLowerCase().endsWith('.js') ? [process.execPath, file] : [file];
+  return null;
+}
+
+function configureCodex(command, server) {
+  const cli = codexCommand();
+  if (!cli) {
+    throw Error('Mở Settings > MCP servers của Codex. Thêm hoặc sửa server STDIO ' + name +
+      '\nCommand: ' + command + '\nArgs (một tham số): ' + server + '\nEnvironment: ' + clientKey + '=codex-desktop');
+  }
+  const directory = process.env.CODEX_HOME || path.join(process.env.USERPROFILE, '.codex');
+  const file = path.join(directory, 'config.toml');
+  const run = args => {
+    const result = spawnSync(cli[0], [...cli.slice(1), 'mcp', ...args], {
+      env: { ...process.env, CODEX_HOME: directory }, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024,
+    });
+    if (result.error || result.status !== 0) throw Error('Codex không thực hiện được lệnh mcp ' + args[0] + '. Kiểm tra cấu hình ' + file + '.');
+    return result.stdout;
+  };
+  const previous = JSON.parse(run(['list', '--json'])).find(item => item.name === name);
+  const transport = previous?.transport;
+  const same = value => value?.type === 'stdio' && value.command === command && value.args?.length === 1 &&
+    value.args[0] === server && value.env?.[clientKey] === 'codex-desktop';
+  if (previous?.enabled && same(transport)) return { file };
+  if (previous && (previous.enabled === false || previous.enabled_tools || previous.disabled_tools ||
+    previous.tool_timeout_sec || previous.startup_timeout_sec || transport?.type !== 'stdio' ||
+    transport?.env_vars?.length || transport?.cwd || Object.keys(transport?.env ?? {}).some(key => key !== clientKey))) {
+    throw Error('Mục bimTD hiện có tùy chỉnh. Trong Settings > MCP servers của Codex, cập nhật ba trường sau và giữ các tùy chỉnh khác.' +
+      '\nCommand: ' + command + '\nArgs (một tham số): ' + server + '\nEnvironment: ' + clientKey + '=codex-desktop');
+  }
+  const backup = isFile(file) ? backupName(file) : null;
+  if (backup) fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+  if (backup) console.log('Bản sao: ' + backup);
+  run(['add', name, '--env', clientKey + '=codex-desktop', '--', command, server]);
+  const registered = JSON.parse(run(['get', name, '--json']));
+  if (!registered.enabled || !same(registered.transport)) throw Error('Không xác nhận được cấu hình bimTD trong Codex.');
+  return { file };
+}
+
+function main() {
+  const client = (process.argv[2] ?? '').toLowerCase();
+  const server = fileURLToPath(new URL('../server/main.mjs', import.meta.url));
+  if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
+  if (client === 'claude') {
+    const file = claudeConfigPath(process.env);
+    const backup = configureClaude(file, process.execPath, server);
+    if (backup) console.log('Bản sao: ' + backup);
+    console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
+  } else if (client === 'codex') {
+    const { file } = configureCodex(process.execPath, server);
+    console.log('Đã kiểm tra cấu hình Codex: ' + file);
+  } else throw Error('Chọn Claude hoặc Codex.');
+}
+
+if (process.argv[1] && path.relative(process.argv[1], fileURLToPath(import.meta.url)) === '') {
+  try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+

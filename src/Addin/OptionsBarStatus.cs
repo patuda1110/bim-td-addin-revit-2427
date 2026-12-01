@@ -30,24 +30,26 @@ namespace BimTd.Revit
         EventInfo tabActivated, tabDeactivated;
         bool bimSelected;
         IntPtr mainWindow;
-        bool lastConnected;
+        bool lastConnected, lastWaiting;
+        static string State(bool connected, bool waiting)
+        { return connected ? "Connected" : waiting ? "Waiting for client" : "Disconnected"; }
         string lastYear;
-        internal static string Text(bool connected, string year)
-        { return Prefix + (connected ? "Connected" : "Disconnected") + " | Revit: " + year; }
+        internal static string Text(bool connected, string year, bool waiting = false)
+        { return Prefix + State(connected, waiting) + " | Revit: " + year; }
 
         internal static bool HasSpace(int width, int height, int reservedWidth, int occupiedRight)
         { return height > 0 && 8 + reservedWidth <= width && occupiedRight <= 8; }
 
-        internal void Update(IntPtr main, bool connected, string year)
+        internal void Update(IntPtr main, bool connected, string year, bool waiting = false)
         {
-            mainWindow = main; lastConnected = connected; lastYear = year;
+            mainWindow = main; lastConnected = connected; lastWaiting = waiting; lastYear = year;
             EnsureRibbonWatcher();
             if (!bimSelected)
             {
                 if (IsWindow(label)) ShowWindow(label, 0);
                 return;
             }
-            var text = Text(connected, year);
+            var text = Text(connected, year, waiting);
             if (text == lastText && (DateTime.UtcNow - lastRefresh).TotalMilliseconds < 300) return;
             lastRefresh = DateTime.UtcNow;
             if (main == IntPtr.Zero || !IsWindow(main)) return;
@@ -95,7 +97,7 @@ namespace BimTd.Revit
             if (text != lastText || dark != lastDarkBackground)
             {
                 SetWindowText(label, text);
-                SetStatusText(statusText, connected, year, dark);
+                SetStatusText(statusText, connected, year, dark, waiting);
                 lastText = text; lastDarkBackground = dark;
             }
             int lineHeight = (int)Math.Round(20 * Math.Max(1, GetDpiForWindow(host) / 96.0));
@@ -120,16 +122,16 @@ namespace BimTd.Revit
             return source;
         }
 
-        internal static void SetStatusText(TextBlock target, bool connected, string year, bool? darkBackground)
+        internal static void SetStatusText(TextBlock target, bool connected, string year, bool? darkBackground, bool waiting = false)
         {
             target.Foreground = darkBackground.HasValue
                 ? (darkBackground.Value ? Brushes.WhiteSmoke : Brushes.Black)
                 : SystemColors.WindowTextBrush;
             target.Inlines.Clear();
             target.Inlines.Add(new Run(Prefix));
-            target.Inlines.Add(new Run(connected ? "Connected" : "Disconnected") {
+            target.Inlines.Add(new Run(State(connected, waiting)) {
                 FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(connected ? Color.FromRgb(22, 163, 74) : Color.FromRgb(220, 38, 38))
+                Foreground = new SolidColorBrush(connected ? Color.FromRgb(22, 163, 74) : waiting ? Color.FromRgb(198, 90, 17) : Color.FromRgb(220, 38, 38))
             });
             target.Inlines.Add(new Run(" | Revit: " + year));
         }
@@ -327,7 +329,7 @@ namespace BimTd.Revit
         {
             bimSelected = true;
             lastRefresh = DateTime.MinValue;
-            try { Update(mainWindow, lastConnected, lastYear); }
+            try { Update(mainWindow, lastConnected, lastYear, lastWaiting); }
             catch (Exception ex)
             {
                 if (IsWindow(label)) ShowWindow(label, 0);

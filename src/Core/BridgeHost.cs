@@ -21,6 +21,8 @@ namespace BimTd.Core
         readonly int pid;
         readonly Func<BridgeRequest, Task<BridgeResponse>> dispatch;
         readonly ConcurrentDictionary<TcpClient, byte> clients = new ConcurrentDictionary<TcpClient, byte>();
+        readonly System.Collections.Generic.HashSet<TcpClient> desktopClients = new System.Collections.Generic.HashSet<TcpClient>();
+        public bool HasDesktopClient { get { lock (gate) return desktopClients.Count > 0; } }
         TcpListener listener;
         CancellationTokenSource lifetime;
         Endpoint endpoint;
@@ -72,6 +74,7 @@ namespace BimTd.Core
             {
                 if (listener == null) return;
                 var previous = endpoint; endpoint = null;
+                desktopClients.Clear();
                 lifetime.Cancel(); listener.Stop(); listener = null;
                 foreach (var pair in clients) { pair.Key.Close(); }
                 try
@@ -118,7 +121,7 @@ namespace BimTd.Core
                 try
                 {
                     string line = await ReadLine(stream, ct).ConfigureAwait(false);
-                    Forget(MonitorPeer(client, timeout));
+
                     var request = JsonCodec.Read<BridgeRequest>(line); id = request.id;
                     BridgeResponse response;
                     if (id == null || id.Length > 128) response = BridgeResponse.Failure(id, "REQUEST", "ID yêu cầu không hợp lệ.");
@@ -126,6 +129,23 @@ namespace BimTd.Core
                         response = BridgeResponse.Failure(id, "AUTH", "Không được phép hoặc phiên kết nối đã thay đổi.");
                     else if (request.deadlineUnixMs <= Clock.UnixMilliseconds)
                         response = BridgeResponse.Failure(id, "EXPIRED", "Yêu cầu đã hết hạn.");
+                    else if (request.operation == "desktop_session" &&
+                        (request.desktopClient == "claude-desktop" || request.desktopClient == "codex-desktop"))
+                    {
+                        timeout.CancelAfter(Timeout.Infinite);
+                        await WriteLine(stream, BridgeResponse.Success(id, new BridgeData {
+                            connection = new ConnectionInfo { pid = ep.pid, year = ep.year,
+                                processStartedUtc = ep.processStartedUtc, session = ep.session, observedUtc = DateTime.UtcNow.ToString("o") }
+                        }), ct).ConfigureAwait(false);
+                        lock (gate)
+                        {
+                            if (endpoint != ep || ct.IsCancellationRequested) return;
+                            desktopClients.Add(client);
+                        }
+                        try { await stream.ReadAsync(new byte[1], 0, 1, ct).ConfigureAwait(false); }
+                        finally { lock (gate) desktopClients.Remove(client); }
+                        return;
+                    }
                     else if (request.operation != "status" && request.operation != "document" && request.operation != "levels" && request.operation != "selection" && request.operation != "floor_plans" && request.operation != "rename_floor_plans" && request.operation != "capabilities" && request.operation != "commands" && request.operation != "ribbon" && request.operation != "post_command" && request.operation != "execute_csharp")
                         response = BridgeResponse.Failure(id, "OPERATION", "Thao tác không được hỗ trợ.");
                     else if (request.operation == "selection" && (request.limit < 1 || request.limit > 500))
@@ -134,6 +154,7 @@ namespace BimTd.Core
                     {
                         request.deadlineUnixMs = Math.Min(request.deadlineUnixMs, Clock.UnixMilliseconds + 25000);
                         request.IsCurrent = () => Current(ep, parent) && !ct.IsCancellationRequested;
+                        Forget(MonitorPeer(client, timeout));
                         var work = dispatch(request);
                         var remaining = (int)Math.Max(1, request.deadlineUnixMs - Clock.UnixMilliseconds);
                         await Task.WhenAny(work, Task.Delay(remaining, ct)).ConfigureAwait(false);

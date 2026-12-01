@@ -1,44 +1,55 @@
-﻿KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
+KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
 
-Mở Revit bằng cùng tài khoản Windows đang dùng Claude hoặc Codex. Trong
-Revit, mở dự án rồi bấm Connect ở nhóm MCP trên tab bimTD.
+1. Mở Revit và dự án bằng cùng tài khoản Windows với ứng dụng AI.
+   Trong tab bimTD, nhóm MCP, bấm Start MCP Server. Khi máy chủ đang chạy,
+   nút chuyển sang Stop MCP Server. Dòng MCP Status chỉ chuyển sang
+   Connected khi có phiên Claude hoặc Codex kết nối.
 
-Dùng chính thư mục chứa file hướng dẫn này để lấy hai đường dẫn:
-  Chương trình: <thư mục này>\node\node.exe
-  Tham số:     <thư mục này>\server\main.mjs
+2. Mở thư mục cài bimTD của đúng năm Revit (chứa file hướng dẫn này).
+   Bấm đúp KET-NOI-MCP.cmd. Chọn 1 cho Claude Desktop hoặc 2 cho
+   Codex Desktop. Chạy lần thứ hai nếu dùng cả hai ứng dụng.
+   Chương trình hiển thị vị trí cấu hình và tạo bản sao khi sửa file đã có.
+   Bản cài .exe đã bao gồm Node.js. Nếu dùng bản xuất thư mục riêng,
+   cần Node.js 22 trở lên khi thư mục không chứa node\node.exe.
 
-Node.js đã đi kèm bộ cài. Không cần cài Node.js riêng hay đổi PATH.
+3. Thoát hẳn và mở lại ứng dụng AI đã chọn. Với Claude, dùng Quit trong
+   menu ứng dụng hoặc biểu tượng ở khay hệ thống. Trong cuộc trò chuyện
+   cục bộ mới, thử hỏi “Dự án Revit nào đang mở?”. Đối chiếu tên dự án
+   trong câu trả lời với thanh tiêu đề của Revit.
 
-CODEX DESKTOP
+THIẾT LẬP THỦ CÔNG
 
-Mở Settings → MCP servers → Add server. Đặt tên bim-td-revit, chọn STDIO,
-điền đường dẫn node.exe vào Command và đường dẫn main.mjs làm một tham số.
-Lưu rồi bấm Restart. Trong phiên Codex cục bộ, có thể dùng /mcp để xem
-danh sách server.
+Dùng đúng đường dẫn tuyệt đối của hai file trong thư mục cài đặt:
+  Command: <thư mục cài>\node\node.exe
+  Args (một tham số): <thư mục cài>\server\main.mjs
+  Tên server: bim-td-revit
+  Kiểu kết nối: STDIO
 
-CLAUDE DESKTOP
+Codex Desktop: Mở Settings > MCP servers, thêm hoặc sửa bim-td-revit.
+Nhập Command và Args như trên. Trong Environment, thêm biến
+BIMTD_MCP_CLIENT có giá trị codex-desktop. Lưu và khởi động lại kết nối.
+Nếu công cụ cấu hình không tìm thấy Codex CLI đi kèm ứng dụng, nó hiển
+thị các giá trị thực để nhập tại đây.
 
-Mở phần thiết lập máy này của Claude Desktop để mở file
-claude_desktop_config.json. Thêm mục bim-td-revit vào "mcpServers", giữ
-các server đã có. Ví dụ nếu hai file nằm trong D:\bimTD\Revit 2026\ABC:
+Claude Desktop: Mở Settings của ứng dụng > Developer > Edit Config. Thêm
+mục bim-td-revit vào mcpServers trong file claude_desktop_config.json
+vừa mở, giữ các mục đã có. Bản Microsoft Store sử dụng thư mục riêng
+trong %LOCALAPPDATA%\Packages. Ví dụ (thay đường dẫn bằng đường dẫn thật):
 
 {
   "mcpServers": {
     "bim-td-revit": {
       "command": "D:/bimTD/Revit 2026/ABC/node/node.exe",
-      "args": ["D:/bimTD/Revit 2026/ABC/server/main.mjs"]
+      "args": ["D:/bimTD/Revit 2026/ABC/server/main.mjs"],
+      "env": { "BIMTD_MCP_CLIENT": "claude-desktop" }
     }
   }
 }
 
-Đổi hai đường dẫn ví dụ sang đường dẫn thật. Đóng hẳn rồi mở lại Claude
-Desktop. Mở Connectors để xem bimTD và các công cụ.
-
-KIỂM TRA
-
-Trong Claude hoặc Codex, thử hỏi "Cho tôi biết tên dự án Revit đang mở".
-Nếu đang chạy nhiều năm Revit từ nhiều thư mục cài, dùng đường dẫn MCP
-tương ứng với bản Revit cần kết nối.
+Nếu hai ứng dụng thấy công cụ nhưng chưa đọc được dự án, kiểm tra
+Start MCP Server và đường dẫn thư mục cài của đúng năm Revit. Khi
+có nhiều phiên trong cùng thư mục cài, thêm hai tham số --pid và PID
+của Revit cần dùng sau main.mjs.
 
 Chức năng tra cứu tài liệu Revit API cần chỉ mục đúng năm Revit. Bộ cài
 này chưa kèm các chỉ mục Revit 2024–2027.

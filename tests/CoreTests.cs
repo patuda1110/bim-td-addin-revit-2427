@@ -23,6 +23,18 @@ class CoreTests
             }
         }
     }
+    static TcpClient OpenDesktop(Endpoint ep, string name)
+    {
+        var socket = new TcpClient("127.0.0.1", ep.port);
+        socket.ReceiveTimeout = 3000;
+        var req = new BridgeRequest { id = "presence", token = ep.token, session = ep.session,
+            operation = "desktop_session", desktopClient = name, deadlineUnixMs = Clock.UnixMilliseconds + 3000 };
+        var bytes = Encoding.UTF8.GetBytes(JsonCodec.Write(req) + "\n");
+        socket.GetStream().Write(bytes, 0, bytes.Length);
+        var ack = new StreamReader(socket.GetStream()).ReadLine();
+        Assert(JsonCodec.Read<BridgeResponse>(ack).ok, "Desktop handshake accepted");
+        return socket;
+    }
     static void Main()
     {
         string root = Path.Combine(Path.GetTempPath(), "bimtd-core-" + Guid.NewGuid().ToString("N"));
@@ -42,6 +54,15 @@ class CoreTests
                 var ok = JsonCodec.Read<BridgeResponse>(Send(ep, ep.token, ep.session, "document", Clock.UnixMilliseconds + 2000));
                 Assert(ok.ok && ok.result.message == "Actual core response", "Dispatch through real TCP");
                 Assert(ok.result.connection.session == ep.session, "Authenticated identity in response");
+                Assert(!host.HasDesktopClient, "Starting the listener and reading the model do not connect a desktop");
+                using (var first = OpenDesktop(ep, "claude-desktop"))
+                {
+                    var second = OpenDesktop(ep, "codex-desktop");
+                    first.Close();
+                    Assert(host.HasDesktopClient, "One remaining desktop keeps the status connected");
+                    second.Close();
+                    Assert(SpinWait.SpinUntil(() => !host.HasDesktopClient, 2000), "Closing the final desktop clears connection status");
+                }
                 var denied = JsonCodec.Read<BridgeResponse>(Send(ep, "wrong", ep.session, "document", Clock.UnixMilliseconds + 2000));
                 Assert(!denied.ok && denied.error.code == "AUTH", "Bad token rejected");
                 var expired = JsonCodec.Read<BridgeResponse>(Send(ep, ep.token, ep.session, "document", Clock.UnixMilliseconds - 1));

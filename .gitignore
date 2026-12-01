@@ -23,6 +23,7 @@
 !/installer/*.cs
 !/installer/*.ps1
 !/installer/KET-NOI-MCP.txt
+!/installer/KET-NOI-MCP.cmd
 !/docs/
 !/docs/flexible-mcp.md
 !/docs/compatibility.md

@@ -34,7 +34,7 @@ function Get-VerifiedBinary([string]$RelativePath, [string]$ExpectedHash, [strin
 $engine = Get-VerifiedBinary ([string]$build.assemblyFile) ([string]$build.sha256) 'revisions' '^BimTd\.Revit\.R[a-f0-9]{32}$'
 $loader = Get-VerifiedBinary ([string]$build.loaderFile) ([string]$build.loaderSha256) 'loader' '^BimTd\.Loader$'
 $requiredFiles = @('scripts\Install.ps1', 'scripts\Uninstall.ps1')
-if ($IncludeMcp) { $requiredFiles += @('server\main.mjs', 'package.json') }
+if ($IncludeMcp) { $requiredFiles += @('server\main.mjs', 'package.json', 'scripts\Configure-Desktop.mjs', 'installer\KET-NOI-MCP.cmd', 'installer\KET-NOI-MCP.txt') }
 foreach ($file in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Package file is missing: $file" }
 }
@@ -52,13 +52,17 @@ foreach ($name in @('Install.ps1','Uninstall.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $targetScripts
 }
 if ($IncludeMcp) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Configure-Desktop.mjs') -Destination $targetScripts
+    foreach ($name in 'KET-NOI-MCP.cmd','KET-NOI-MCP.txt') {
+        Copy-Item -LiteralPath (Join-Path $root "installer\$name") -Destination $destinationRoot
+    }
     Copy-Item -LiteralPath (Join-Path $root 'server') -Destination $destinationRoot -Recurse
     Copy-Item -LiteralPath (Join-Path $root 'package.json') -Destination $destinationRoot
     if (Test-Path -LiteralPath (Join-Path $root 'data')) { Copy-Item -LiteralPath (Join-Path $root 'data') -Destination $destinationRoot -Recurse }
 }
 $marker = [ordered]@{product='BIM TD'; packageFormatVersion=1; year=$Year; runtime=$Runtime; mcpIncluded=[bool]$IncludeMcp} | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $destinationRoot 'BIMTD.package.json'), $marker, [Text.UTF8Encoding]::new($false))
-$codexOption = if ($IncludeMcp) { ' Add -ConfigureCodex only if Node.js >=22 and Codex CLI are installed.' } else { ' This package does not include the MCP server.' }
+$codexOption = if ($IncludeMcp) { ' Run KET-NOI-MCP.cmd to configure Claude Desktop or Codex Desktop. See KET-NOI-MCP.txt. Standalone folder exports require Node.js >=22 on PATH when node\node.exe is absent.' } else { ' This package does not include the MCP server.' }
 @"
 bimTD - Revit $Year / $Runtime
 

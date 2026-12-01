@@ -42,11 +42,11 @@ namespace BimTd.Revit
         {
             if (Engine.Current != null && !Engine.Current.McpIncluded)
             {
-                ButtonDialog.Show("Connect", Engine.McpUnavailableMessage);
+                ButtonDialog.Show("Start MCP Server", Engine.McpUnavailableMessage);
                 return Result.Cancelled;
             }
             try {Engine.Current.Toggle();return Result.Succeeded;}
-            catch(System.Exception){message="Unable to change the bimTD connection.";ButtonDialog.Show(Engine.Current != null && Engine.Current.IsRunning ? "Disconnect" : "Connect",message);return Result.Failed;}
+            catch(System.Exception){message="Unable to change the bimTD connection.";ButtonDialog.Show(Engine.Current != null && Engine.Current.IsRunning ? "Stop MCP Server" : "Start MCP Server",message);return Result.Failed;}
         }
     }
     [Transaction(TransactionMode.ReadOnly)]

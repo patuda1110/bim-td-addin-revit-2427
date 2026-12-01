@@ -73,8 +73,8 @@ namespace BimTd.Revit
         }
         public void UpdateConnection(bool connected)
         {
-            connect.Text = connected ? "Disconnect" : "Connect";
-            connect.ToolTip = connected ? "bimTD is connected. Click to stop accepting MCP requests." : "bimTD is disconnected. Click to enable MCP connections.";
+            connect.Text = connected ? "Stop MCP Server" : "Start MCP Server";
+            connect.ToolTip = connected ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
         }
         static void Bind(IRibbonButton button, string assembly, string command, string availability)
         { button.AssemblyName = assembly; button.ClassName = command; button.AvailabilityClassName = availability; }

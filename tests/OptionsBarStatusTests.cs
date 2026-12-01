@@ -16,6 +16,7 @@ class OptionsBarStatusTests
     {
         Check(OptionsBarStatus.Text(true, "2023") == "MCP Status: Connected | Revit: 2023", "connected MCP status uses one line with a pipe separator");
         Check(OptionsBarStatus.Text(false, "2027") == "MCP Status: Disconnected | Revit: 2027", "disconnected MCP status uses the supplied host version");
+        Check(OptionsBarStatus.Text(false, "2025", true) == "MCP Status: Waiting for client | Revit: 2025", "listening without a desktop");
         Check(OptionsBarStatus.HasSpace(1920, 26, 320, 0), "status fits at the far left edge");
         Check(!OptionsBarStatus.HasSpace(400, 26, 320, 300), "status hides instead of covering native controls");
         Check(!OptionsBarStatus.HasSpace(180, 26, 320, 0), "status hides in a narrow window");

@@ -37,7 +37,7 @@ namespace BimTd.Revit
             if (name == title) return title;
             switch (name)
             {
-                case "Reload": case "Update": case "Information": case "Connect": case "Disconnect": case "Status":
+                case "Reload": case "Update": case "Information": case "Connect": case "Disconnect": case "Start MCP Server": case "Stop MCP Server": case "Status":
                     return "bimTD - " + name;
                 default: return title;
             }

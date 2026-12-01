@@ -44,7 +44,7 @@ namespace BimTd.Loader
                 try { app.CreateRibbonTab(RibbonTabName); } catch (Autodesk.Revit.Exceptions.ArgumentException) { }
                 var panel = app.CreateRibbonPanel(RibbonTabName, "MCP");
                 string dll = Assembly.GetExecutingAssembly().Location;
-                var connect = Button("Toggle", "Connect MCP", dll, typeof(ToggleCommand));
+                var connect = Button("Toggle", "Start MCP Server", dll, typeof(ToggleCommand));
                 var status = Button("Status", "Status", dll, typeof(StatusCommand));
                 var reload = Button("Reload", UpdateButtonName, dll, typeof(ReloadCommand));
                 var buttons = panel.AddStackedItems(connect, status, reload);
@@ -118,8 +118,8 @@ namespace BimTd.Loader
         void UpdateButton()
         {
             if (toggle == null) return;
-            toggle.ItemText = Connected ? "Disconnect MCP" : "Connect MCP";
-            toggle.ToolTip = Connected ? "bimTD is connected. Click to stop accepting MCP requests." : "bimTD is disconnected. Click to enable MCP connections.";
+            toggle.ItemText = Connected ? "Stop MCP Server" : "Start MCP Server";
+            toggle.ToolTip = Connected ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
         }
         static PushButtonData Button(string name, string text, string dll, Type command)
         {
@@ -192,13 +192,13 @@ namespace BimTd.Loader
     public sealed class ToggleCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData data,ref string message,ElementSet elements)
-        { try { App.Current.Toggle();return Result.Succeeded; } catch(Exception ex) {message=ex.Message;ButtonDialog.Show(App.Current != null && App.Current.Connected ? "Disconnect" : "Connect",ex.Message);return Result.Failed;} }
+        { try { App.Current.Toggle();return Result.Succeeded; } catch(Exception ex) {message=ex.Message;ButtonDialog.Show(App.Current != null && App.Current.Connected ? "Stop MCP Server" : "Start MCP Server",ex.Message);return Result.Failed;} }
     }
     [Transaction(TransactionMode.ReadOnly)]
     public sealed class StatusCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData data,ref string message,ElementSet elements)
-        {var app=App.Current;ButtonDialog.Show("Status","Status: "+(app.Connected?"Connected":"Disconnected")+"\nVersion: "+(app.EngineVersion??"Not loaded")+"\nRevit: "+data.Application.Application.VersionNumber+"\n\nClick Connect MCP on the bimTD tab, then use your configured MCP client.");return Result.Succeeded;}
+        {var app=App.Current;ButtonDialog.Show("Status","Status: "+(app.Connected?"Server started":"Server stopped")+"\nVersion: "+(app.EngineVersion??"Not loaded")+"\nRevit: "+data.Application.Application.VersionNumber+"\n\nClick Start MCP Server on the bimTD tab, then use your configured MCP client.");return Result.Succeeded;}
     }
     [Transaction(TransactionMode.ReadOnly)]
     public sealed class ReloadCommand : IExternalCommand

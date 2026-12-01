@@ -28,11 +28,11 @@ class RibbonPresentationTests
             Check(connect.AssemblyName=="engine-1.dll"&&status.AssemblyName=="engine-1.dll"&&reload.AssemblyName=="loader.dll","commands refreshed while Reload stays stable");
             Check(connect.Image!=null&&status.Image!=null&&reload.Image!=null,"all three icons refreshed");
             Check(status.Text=="Information"&&status.ClassName=="Engine.Information","Information replaces Status in the middle stacked position");
-            view.UpdateConnection(true);Check(connect.Text=="Disconnect","connected presentation");
-            view.UpdateConnection(false);Check(connect.Text=="Connect","disconnected presentation");
+            view.UpdateConnection(true);Check(connect.Text=="Stop MCP Server","connected presentation");
+            view.UpdateConnection(false);Check(connect.Text=="Start MCP Server","disconnected presentation");
             connect.Text="loader text";connect.ToolTip="loader tip";
             view.RefreshAfterLoader(true);
-            Check(connect.Text=="Disconnect"&&connect.ToolTip!="loader tip","deferred refresh overrides stable loader content after startup");
+            Check(connect.Text=="Stop MCP Server"&&connect.ToolTip!="loader tip","deferred refresh overrides stable loader content after startup");
             connect.Text="unchanged";view.RefreshAfterLoader(false);
             Check(connect.Text=="unchanged","deferred refresh runs once per engine apply");
         }

@@ -2,7 +2,7 @@
 
 [Bộ cài bimTD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
-bimTD bổ sung 15 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
+bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
 
 ![Các nút trên ribbon bimTD trong Revit](docs/ui/ribbon.png)
 
@@ -20,7 +20,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <details>
 
-<summary><strong>Sheet</strong> · Fast Sheets, Fast Views</summary>
+<summary><strong>Sheet</strong> · Fast Sheets, Fast Views, Modify Sheets</summary>
 
 **Fast Sheets** · Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc.
 
@@ -29,6 +29,12 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 **Fast Views** · Chọn view nguồn, đặt tên các bản sao và chọn chế độ nhân bản. Đánh dấu **Place on Sheet** để đặt view lên sheet đích.
 
 ![Giao diện Fast Views](docs/ui/fast-views.png)
+
+**Modify Sheets** · Chọn **Export sheet list** để xuất danh sách bản vẽ, thêm cột parameter và tùy chọn nhóm. Chọn **Rename sheets** để xem trước và đổi tên nhiều sheet cùng lúc.
+
+![Xuất danh sách sheet](docs/ui/modify-sheets.png)
+
+![Đổi tên nhiều sheet](docs/ui/rename-sheets.png)
 
 </details>
 
@@ -104,11 +110,11 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <details>
 
-<summary><strong>MCP</strong> · Connect / Disconnect, Update, Information</summary>
+<summary><strong>MCP</strong> · Start MCP Server / Stop MCP Server, Update, Information</summary>
 
-**Connect / Disconnect** · Bật hoặc ngắt kết nối giữa Revit và ứng dụng MCP đã cấu hình. Trạng thái kết nối xuất hiện trên thanh Options Bar.
+**Start MCP Server / Stop MCP Server** · Bật server trong Revit. Thanh trạng thái hiện Waiting for client khi đang chờ và chỉ chuyển sang Connected khi Claude Desktop hoặc Codex Desktop đã kết nối.
 
-![Giao diện Connect / Disconnect](docs/ui/mcp-connection.png)
+![Giao diện Start MCP Server / Stop MCP Server](docs/ui/mcp-connection.png)
 
 **Update** · Tìm và nạp bản cập nhật tương thích với phiên bản Revit đang dùng. Hộp thoại cho biết tiến trình và kết quả.
 

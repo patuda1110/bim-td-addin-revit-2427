@@ -77,8 +77,8 @@ namespace BimTd.Loader
             if (!String.IsNullOrEmpty(version))
                 body.Children.Add(new TextBlock { Text = "Version: " + version, Margin = new Thickness(0, 8, 0, 0) });
             var connection = new TextBlock { Margin = new Thickness(0, 8, 0, 0) };
-            connection.Inlines.Add(new Run("Connection: "));
-            connection.Inlines.Add(new Run(connected ? "Connected" : "Disconnected") {
+            connection.Inlines.Add(new Run("MCP server: "));
+            connection.Inlines.Add(new Run(connected ? "Started" : "Stopped") {
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(connected ? Color.FromRgb(22, 163, 74) : Color.FromRgb(220, 38, 38))
             });

@@ -122,7 +122,7 @@ try {
     Write-Output "Installed bimTD for Revit $Year. Backup: $backup"
     if (Get-Process -Name Revit -ErrorAction SilentlyContinue) { Write-Warning 'Revit dang chay: luu cong viec va khoi dong lai de nap add-in moi. Khong tu dong dong Revit.' }
     if ($ConfigureCodex) {
-        Write-Output 'Start Revit, open bimTD > MCP and click Connect, then reload the Codex connection.'
+        Write-Output 'Start Revit, open bimTD > MCP and click Start MCP Server, then reload the Codex connection.'
     } else {
         Write-Output 'Start Revit and use local bimTD tools. No MCP connection or Codex setup is required.'
     }

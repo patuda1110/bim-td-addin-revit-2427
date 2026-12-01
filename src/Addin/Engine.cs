@@ -40,7 +40,7 @@ namespace BimTd.Revit
             var service = updater;
             return service == null ? null : service.NewerPublishedVersion(cancellation);
         }
-        internal const string McpUnavailableMessage = "MCP is not included in this package. Local bimTD tools do not require MCP. Install an MCP-enabled package to use Connect MCP.";
+        internal const string McpUnavailableMessage = "MCP is not included in this package. Local bimTD tools do not require MCP. Install an MCP-enabled package to use Start MCP Server.";
         public bool IsRunning { get { return Host != null && Host.IsRunning; } }
         internal static string RibbonTabName { get { return Current == null ? "bimTD" : Current.tabName; } }
         string tabName;
@@ -176,7 +176,7 @@ namespace BimTd.Revit
         void UpdateOptionsStatus()
         {
             if (optionsStatus == null) return;
-            try { optionsStatus.Update(mainWindow, IsRunning, application.ControlledApplication.VersionNumber); }
+            try { optionsStatus.Update(mainWindow, Host != null && Host.HasDesktopClient, application.ControlledApplication.VersionNumber, IsRunning); }
             catch (Exception ex)
             {
                 optionsStatus.Dispose(); optionsStatus = null;
