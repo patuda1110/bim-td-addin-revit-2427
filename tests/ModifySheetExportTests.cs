@@ -65,6 +65,11 @@ class ModifySheetExportTests
         Require(xml.GetElementsByTagName("row").Cast<XmlElement>().Any(r => r.GetAttribute("outlineLevel") == "2"), "Excel outline depth");
         Require(xml.GetElementsByTagName("c").Cast<XmlElement>().All(cell => cell.GetAttribute("t") == "inlineStr")
             && xml.GetElementsByTagName("f").Count == 0, "Literal text cells");
+        var visible = new[] { ModifySheetExportField.Number, ModifySheetExportField.SheetName };
+        ModifySheetExportWorkbook.Write(output, rows, visible, groups);
+        var groupedRows = ReadSheet(output).GetElementsByTagName("row").Cast<XmlElement>().ToList();
+        Require(groupedRows.First().ChildNodes.Cast<XmlElement>().Select(c => c.InnerText).SequenceEqual(visible.Select(f => f.Name)), "Hidden grouping field in Excel columns");
+        Require(groupedRows.Any(r => r.InnerText == "Discipline: Group 2") && groupedRows.Any(r => r.InnerText.TrimStart() == "Notes: (No value)"), "Hidden grouping fields lost their Excel group headers");
         var first = File.ReadAllBytes(output);
         rows[0].Name = new string('x', 32768);
         try { ModifySheetExportWorkbook.Write(output, rows, columns, groups); throw new Exception("Oversized cell accepted"); }
@@ -164,7 +169,7 @@ class ModifySheetExportTests
             Require(Children<ComboBox>(window).Count() == 1 && addRule.Visibility == Visibility.Collapsed, "Empty rule editor");
             SelectRule(window, 0, field);
             Require(Children<ComboBox>(window).Count() == 1 && addRule.IsVisible, "Unexpected automatic Then by row");
-            Require(field.Included && !field.Editable && window.OrderedColumns().Contains(field), "Grouped column missing from live preview");
+            Require(!field.Included && field.Editable && !window.OrderedColumns().Contains(field), "Grouping forced the export column on");
             addRule.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelectRule(window, 1, notes);
             Require(window.GroupFields().SequenceEqual(new[] { field, notes }), "Then by rule order");
@@ -176,6 +181,12 @@ class ModifySheetExportTests
                     .SequenceEqual(new[] { path.Ancestors, path.Leaf })), "Full compact path was not rendered");
                 Require(grid.Items.Count == size + 1, "Group header repeated for each sheet");
             }
+            parameterGrid.SelectedItems.Add(field);
+            PressSpace(parameterGrid);
+            Require(window.OrderedColumns().Contains(field) && !window.OrderedColumns().Contains(notes), "Grouped field cannot be exported independently");
+            PressSpace(parameterGrid);
+            Require(window.GroupFields().SequenceEqual(new[] { field, notes }) && !window.OrderedColumns().Contains(field), "Clearing the column lost its grouping rule");
+            parameterGrid.SelectedItems.Clear();
             var removals = Children<Button>(window).Where(b => AutomationProperties.GetName(b) == "Remove grouping rule").ToArray();
             removals[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(!field.Included && field.Editable && window.GroupFields().Single() == notes, "Promote next rule");

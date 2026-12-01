@@ -124,6 +124,7 @@ namespace BimTd.Revit
             body.Children.Add(right);
             root.Children.Add(body);
             foreach (var row in rows) row.PropertyChanged += (s, e) => QueueCount();
+            UpdateColumns();
             RefreshRules();
             UpdateCount();
         }
@@ -282,8 +283,6 @@ namespace BimTd.Revit
             }
             var grouped = GroupFields();
             addRule.Visibility = grouped.Count < fields.Count && rules.All(field => field != null) ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var field in fields.Where(field => !field.Required)) field.SetGrouped(grouped.Contains(field));
-            UpdateColumns();
             sheets.ItemsSource = ModifySheetExportOrder.Preview(rows, grouped).ToList();
         }
 

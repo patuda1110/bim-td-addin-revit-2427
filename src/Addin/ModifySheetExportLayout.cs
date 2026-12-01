@@ -13,29 +13,17 @@ namespace BimTd.Revit
         internal long Id;
         public string Name { get; set; }
         internal bool Required { get; private set; }
-        bool chosen, grouped;
-        public bool Editable { get { return !Required && !grouped; } }
-        public bool Included { get { return Required || grouped || chosen; } }
+        bool chosen;
+        public bool Editable { get { return !Required; } }
+        public bool Included { get { return Required || chosen; } }
         public event PropertyChangedEventHandler PropertyChanged;
 
         internal void Choose(bool value)
         {
             if (!Editable || chosen == value) return;
             chosen = value;
-            Notify();
-        }
-
-        internal void SetGrouped(bool value)
-        {
-            if (grouped == value) return;
-            grouped = value;
-            Notify();
-        }
-
-        void Notify()
-        {
             var changed = PropertyChanged;
-            if (changed != null) changed(this, new PropertyChangedEventArgs(""));
+            if (changed != null) changed(this, new PropertyChangedEventArgs("Included"));
         }
     }
 

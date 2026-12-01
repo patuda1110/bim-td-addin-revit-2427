@@ -30,7 +30,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Giao diện Fast Views](docs/ui/fast-views.png)
 
-**Modify Sheets** · Trong **Export Sheets to Excel**, tick các parameter cần xuất, kéo tiêu đề cột vào vị trí mong muốn và chọn **Group by** / **Then by**. Preview hiển thị đường dẫn nhóm trên một dòng. Excel giữ đúng thứ tự cột và từng cấp nhóm. Trong **Rename sheets**, cột **No.** đếm các bản vẽ. Bạn có thể sửa tên hoặc số hiệu từng sheet, dùng **Renumber** để đánh số liên tiếp cho các sheet đã tick, và mở danh sách viewport của từng sheet. Ctrl chọn các hàng rời nhau, Shift chọn một dải. Bấm một ô tick để áp dụng cho các hàng đang chọn.
+**Modify Sheets** · Trong **Export Sheets to Excel**, tick các parameter cần xuất, kéo tiêu đề cột vào vị trí mong muốn và chọn **Group by** / **Then by**. Bạn có thể nhóm theo cả parameter chưa tick. Chỉ tick khi muốn xuất thêm cột đó. Preview hiển thị đường dẫn nhóm trên một dòng. Excel giữ đúng thứ tự cột và từng cấp nhóm. Trong **Rename sheets**, cột **No.** đếm các bản vẽ. Bạn có thể sửa tên hoặc số hiệu từng sheet, dùng **Renumber** để đánh số liên tiếp cho các sheet đã tick, và mở danh sách viewport của từng sheet. Ctrl chọn các hàng rời nhau, Shift chọn một dải. Bấm một ô tick để áp dụng cho các hàng đang chọn.
 
 ![Chọn thao tác với sheet](docs/ui/modify-sheets-actions.png)
 
