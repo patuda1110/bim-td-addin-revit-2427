@@ -106,6 +106,10 @@ class InternetEngineUpdateTests
 
             using (key = RSA.Create())
             {
+                var commit = new string('a', 40);
+                var advertised = Encoding.ASCII.GetBytes("0000abcd" + new string('b',40) + " HEAD\0capabilities\n0044" + commit + " refs/heads/commit-builds\n0000");
+                Assert(InternetEngineUpdate.ChannelCommit(advertised) == commit, "pin downloads to the advertised commit-builds SHA");
+                Reject(delegate { InternetEngineUpdate.ChannelCommit(Encoding.ASCII.GetBytes("0044" + commit + " refs/heads/commit-builds-old\n")); }, "reject a similarly named channel");
                 UpdateTrust.PublicKey = key.ToXmlString(false);
                 var updater = new InternetEngineUpdate(root, "2023", "net48");
                 Assert(!updater.InspectInstalled().CanApply, "active engine cannot be applied again");

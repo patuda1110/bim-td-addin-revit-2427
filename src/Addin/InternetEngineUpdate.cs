@@ -30,7 +30,7 @@ namespace BimTd.Revit
 
     internal sealed class InternetEngineUpdate
     {
-        const string OfficialFeed = "https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/";
+        const string Repository = "patuda1110/bim-td-addin-revit-2427";
         const int IndexLimit = 65536;
         const int EngineLimit = 32 * 1024 * 1024;
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
@@ -65,12 +65,28 @@ namespace BimTd.Revit
 
         internal EngineUpdateStatus Check(CancellationToken cancellation)
         {
-            return Check(OfficialFeed, (uri, limit) => Download(uri, limit, cancellation), cancellation);
+            return Check(OfficialFeed(cancellation), (uri, limit) => Download(uri, limit, cancellation), cancellation);
         }
 
         internal Version NewerPublishedVersion(CancellationToken cancellation)
         {
-            return NewerPublishedVersion(OfficialFeed, (uri, limit) => Download(uri, limit, cancellation), cancellation);
+            return NewerPublishedVersion(OfficialFeed(cancellation), (uri, limit) => Download(uri, limit, cancellation), cancellation);
+        }
+
+        static string OfficialFeed(CancellationToken cancellation)
+        {
+            var address = new Uri("https://github.com/" + Repository + ".git/info/refs?service=git-upload-pack");
+            var refs = Download(address, 1024 * 1024, cancellation);
+            return "https://raw.githubusercontent.com/" + Repository + "/" + ChannelCommit(refs) + "/";
+        }
+
+        internal static string ChannelCommit(byte[] refs)
+        {
+            // Git's read-only advertisement resolves the branch before the CDN serves any files.
+            var matches = Regex.Matches(Encoding.ASCII.GetString(refs),
+                @"(?:\A|\n)[0-9a-f]{4}(?<commit>[0-9a-f]{40}) refs/heads/commit-builds(?=[\x00\r\n])");
+            if (matches.Count != 1) throw new InvalidDataException("GitHub did not identify the current bimTD update commit.");
+            return matches[0].Groups["commit"].Value;
         }
 
         internal Version NewerPublishedVersion(string feedBaseUrl, Func<Uri, int, byte[]> download, CancellationToken cancellation)

@@ -157,6 +157,6 @@ Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi 
 
 Sau mỗi cập nhật tính năng, chạy `scripts/Complete-ProductRelease.ps1 -CommitUpdate` từ commit trên `main`. Lệnh build, kiểm thử và ký gói rồi đẩy mã nguồn cùng bản build lên hai nhánh `main` và `commit-builds` trong cùng một lần. Chỉ tạo GitHub Release khi chủ dự án yêu cầu **Release**.
 
-Máy công ty đã dùng bộ cài từ phiên bản 0.3.24 chỉ cần bấm **bimTD → MCP → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn cần chạy bộ cài mới một lần cho mỗi năm Revit đang sử dụng.
+Máy công ty đã dùng bộ cài từ phiên bản 0.3.25 chỉ cần bấm **bimTD → MCP → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn cần chạy bộ cài mới một lần cho mỗi năm Revit đang sử dụng.
 
 Máy phát hành dùng `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`. Có thể truyền đường dẫn khác bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được lưu theo commit để tiếp tục khi kết nối mạng trở lại.
