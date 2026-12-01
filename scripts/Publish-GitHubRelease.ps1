@@ -66,8 +66,8 @@ function Get-Digest([byte[]]$Bytes) {
 }
 
 # Read the exact guide bytes committed alongside the product without PowerShell text conversion.
-function Read-ReleaseGuide([string]$Commit) {
-    $start = [Diagnostics.ProcessStartInfo]::new('git.exe', ('cat-file blob {0}:docs/{1}' -f $Commit, $guideName))
+function Read-ReleaseDocument([string]$Commit, [string]$Name, [string]$Prefix) {
+    $start = [Diagnostics.ProcessStartInfo]::new('git.exe', ('cat-file blob {0}:docs/{1}' -f $Commit, $Name))
     $start.WorkingDirectory = (Get-Item -LiteralPath $SourceCheckout).FullName
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -78,8 +78,8 @@ function Read-ReleaseGuide([string]$Commit) {
         $git.StandardOutput.BaseStream.CopyTo($buffer)
         $git.WaitForExit()
         $bytes = $buffer.ToArray()
-        if ($git.ExitCode -or $bytes.Length -lt 5 -or [Text.Encoding]::ASCII.GetString($bytes, 0, 5) -cne '%PDF-') {
-            throw "Commit $Commit thiếu hướng dẫn PDF hợp lệ trong docs/$guideName."
+        if ($git.ExitCode -or $bytes.Length -lt $Prefix.Length -or [Text.Encoding]::ASCII.GetString($bytes, 0, $Prefix.Length) -cne $Prefix) {
+            throw "Commit $Commit thiếu tệp hợp lệ trong docs/$Name."
         }
         return @{ Bytes=$bytes; Digest=(Get-Digest $bytes) }
     } finally { $buffer.Dispose(); $git.Dispose() }
@@ -255,7 +255,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Release') {
     if ($BootstrapInstaller) {
         $guideCommit = git -C $SourceCheckout rev-parse --verify HEAD
         if ($LASTEXITCODE -or $guideCommit -cnotmatch '^[0-9a-f]{40}$') { throw 'Không xác định được commit của hướng dẫn PDF.' }
-        $assets[$guideName] = Read-ReleaseGuide $guideCommit
+        $assets[$guideName] = Read-ReleaseDocument $guideCommit $guideName '%PDF-'
+        $assets['Ket-noi-Claude.cmd'] = Read-ReleaseDocument $guideCommit 'Ket-noi-Claude.cmd' '@echo off'
     }
     $indexHash = $assets['latest.json'].Digest
     $tag = 'bimtd-' + $indexHash.ToLowerInvariant()
@@ -297,7 +298,7 @@ try {
     $githubRelease = Find-Release
     if (!$githubRelease) {
         try {
-            $githubRelease = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body="Cài bimTD và MCP bằng bimTD-Revit-2024-2027.exe. Gỡ bằng uninstall.exe. Hướng dẫn: $guideName. Mã nguồn: $commit"; draft=$true; prerelease=$false }
+            $githubRelease = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body="Cài bimTD và MCP bằng bimTD-Revit-2024-2027.exe. Chạy Ket-noi-Claude.cmd để kết nối Claude Desktop. Gỡ bằng uninstall.exe. Hướng dẫn: $guideName. Mã nguồn: $commit"; draft=$true; prerelease=$false }
         } catch { throw "$($_.Exception.Message) Kho cần có ít nhất một commit, ví dụ README trên nhánh mặc định." }
     }
     if ($githubRelease.tag_name -cne $tag -or $githubRelease.prerelease -or [long]$githubRelease.id -lt 1) { throw 'Thông tin bản phát hành trên GitHub không khớp.' }

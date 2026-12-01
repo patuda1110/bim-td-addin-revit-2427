@@ -1,5 +1,8 @@
 # bimTD for Autodesk Revit
 
+**Claude Desktop trên máy công ty** · Sau khi cài bimTD cho đúng năm Revit, bấm đúp [Ket-noi-Claude.cmd](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/Ket-noi-Claude.cmd). Nếu có nhiều bản Revit, nhập năm muốn dùng. Mở dự án, bấm **bimTD → MCP → Start MCP Server**, rồi thoát hẳn Claude Desktop bằng **Quit** và mở lại. Hỏi **“Dự án Revit nào đang mở?”** để kiểm tra. File tự tìm thư mục cài, sao lưu cấu hình Claude khi cần và điền đường dẫn MCP trên máy đó.
+
+
 [Bộ cài bimTD cho Revit 2024–2027](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest/download/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
 bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
