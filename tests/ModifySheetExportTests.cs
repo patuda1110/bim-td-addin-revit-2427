@@ -43,6 +43,15 @@ class ModifySheetExportTests
         var actualSheets = table.Skip(1).Where(r => r.Length == 4).ToList();
         Require(actualSheets.Select(r => r[3]).SequenceEqual(new[] { "A2", "A10", "001", "A5", "A8" }), "Natural nested grouping");
         Require(actualSheets[0][1] == "=Δ & <Plan>" && actualSheets[0][0] == "A\r\nB", "Preserve text");
+        var compact = ModifySheetExportOrder.Preview(rows, groups).ToList();
+        var paths = compact.OfType<ModifySheetExportPath>().ToArray();
+        Require(paths.Length == 4 && paths[0].Ancestors == "Group 2  ›  " && paths[0].Leaf == "A B" &&
+            paths[1].Leaf == "(No value)" && paths[2].Ancestors == "Group 10  ›  " &&
+            paths[3].Description.StartsWith("Discipline: (No value)"), "Sibling branches, blank values or shared groups lost");
+        Require(!compact.Zip(compact.Skip(1), (a, b) => a is ModifySheetExportPath && b is ModifySheetExportPath).Any(b => b),
+            "Stacked preview headers");
+        Require(compact.OfType<ModifySheetExportRow>().Select(r => r.Number).SequenceEqual(actualSheets.Select(c => c[3])),
+            "Preview and workbook sheets differ in order");
         var arranged = ModifySheetExportOrder.Arrange(rows, groups).ToList();
         Require(table.Count == arranged.Count + 1, "Outline row count");
         for (int i = 0; i < arranged.Count; i++)
@@ -152,16 +161,20 @@ class ModifySheetExportTests
             var parameterGrid = grids.Single(g => g != grid);
 
             var addRule = Children<Button>(window).Single(b => AutomationProperties.GetName(b) == "Add grouping rule");
+            Require(Children<ComboBox>(window).Count() == 1 && addRule.Visibility == Visibility.Collapsed, "Empty rule editor");
             SelectRule(window, 0, field);
+            Require(Children<ComboBox>(window).Count() == 1 && addRule.IsVisible, "Unexpected automatic Then by row");
             Require(field.Included && !field.Editable && window.OrderedColumns().Contains(field), "Grouped column missing from live preview");
             addRule.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelectRule(window, 1, notes);
             Require(window.GroupFields().SequenceEqual(new[] { field, notes }), "Then by rule order");
             if (size > 0)
             {
-                var labels = grid.Items.OfType<ModifySheetExportGroup>().Select(g => g.IndentedLabel);
-                Require(labels.SequenceEqual(new[] { "Discipline: Architecture", "    Notes: Zone 1" }), "Nested live group labels");
-                Require(Children<TextBlock>(grid).Any(t => t.Text.Trim() == "Notes: Zone 1"), "Group heading was not rendered");
+                var path = grid.Items.OfType<ModifySheetExportPath>().Single();
+                Require(path.Ancestors == "Architecture  ›  " && path.Leaf == "Zone 1", "Compact path lost a single-child level");
+                Require(Children<TextBlock>(grid).Any(t => t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)
+                    .SequenceEqual(new[] { path.Ancestors, path.Leaf })), "Full compact path was not rendered");
+                Require(grid.Items.Count == size + 1, "Group header repeated for each sheet");
             }
             var removals = Children<Button>(window).Where(b => AutomationProperties.GetName(b) == "Remove grouping rule").ToArray();
             removals[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -201,6 +214,17 @@ class ModifySheetExportTests
             {
                 window.Width = width;
                 Settle(window);
+                var labels = Children<TextBlock>(window).ToArray();
+                var count = labels.Single(t => t.Text.StartsWith("Sheets   ", StringComparison.Ordinal));
+                var note = labels.Single(t => t.Text.StartsWith("Excel uses the column order", StringComparison.Ordinal));
+                var clear = buttons["Clear"];
+                var export = buttons["Export"];
+                Require(count.TranslatePoint(new Point(), window).Y < grid.TranslatePoint(new Point(), window).Y &&
+                    note.TranslatePoint(new Point(), window).Y > grid.TranslatePoint(new Point(0, grid.ActualHeight), window).Y,
+                    "Sheet count or column-order hint placed incorrectly");
+                Require(count.TranslatePoint(new Point(count.ActualWidth, 0), window).X < clear.TranslatePoint(new Point(), window).X &&
+                    note.TranslatePoint(new Point(note.ActualWidth, 0), window).X <= export.TranslatePoint(new Point(), window).X + 1,
+                    "Status text overlaps the toolbar or footer buttons");
                 var first = Children<DataGridColumnHeader>(grid).First(h => h.Column == grid.Columns[1]);
                 var grip = (Thumb)first.Template.FindName("PART_RightHeaderGripper", first);
                 foreach (var delta in new[] { -140.0, 80.0 })

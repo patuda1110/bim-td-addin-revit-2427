@@ -26,6 +26,7 @@ namespace BimTd.Revit
         ModifySheetRule nameRule = new ModifySheetRule();
         ModifySheetRule numberRule = new ModifySheetRule();
         internal ElementId Id { get; private set; }
+        public int RowNumber { get; internal set; }
         public string Number { get; private set; }
         public string OriginalName { get; private set; }
         public IList<string> Viewports { get; private set; }
@@ -128,10 +129,18 @@ namespace BimTd.Revit
             if (included && manualNumber == null) Notify("NewNumber");
         }
 
-        internal void UseRule()
+        internal bool HasManualName { get { return manualName != null; } }
+        internal bool HasManualNumber { get { return manualNumber != null; } }
+        internal bool HasSequence { get { return sequenceDigits != null; } }
+
+        internal void RestoreName()
         {
             if (manualName != null) { manualName = null; Notify("NewName"); }
-            SetSequence(null);
+        }
+
+        internal void RestoreNumber(bool clearSequence = false)
+        {
+            if (clearSequence) SetSequence(null);
             if (manualNumber != null) { manualNumber = null; Notify("NewNumber"); }
         }
 

@@ -60,14 +60,16 @@ class ModifySheetRenameTests
         Check(row.NewName == "Manual name" && row.NewNumber == "XX1", "Manual edits were discarded.");
         row.CurrentName = "Level [1] mezzanine";
         Check(row.OriginalName == "Level [1]" && row.NewName == "Level 2 mezzanine" && row.NewNumber == "XX1", "Draft or true original lost.");
-        row.UseRule();
+        row.RestoreName();
+        row.RestoreNumber(true);
         Check(row.NewNumber == "A1", "Reset did not remove manual number.");
         row.UpdateRules(blankRule, blankRule);
         row.CurrentName = row.OriginalName;
         Check(!row.Changed, "No-op change survived.");
         row.NewName = "   ";
         Check(ModifySheetRename.Validate(new[] { row }, new[] { row.Number }).Contains(row.Number), "Blank name was accepted.");
-        row.UseRule();
+        row.RestoreName();
+        row.RestoreNumber(true);
         row.NewNumber = "  ";
         Check(ModifySheetRename.Validate(new[] { row }, new[] { row.Number }).Contains(row.Number), "Blank number was accepted.");
         row.NewNumber = "A|1";
@@ -126,7 +128,7 @@ class ModifySheetRenameTests
             "Sequence lost leading zeros, table order, affixes or manual numbers.");
         var occupied = rows.Select(row => row.Number).Concat(new[] { "ar-009-s" });
         Check(ModifySheetRename.Validate(rows, occupied) != null, "Sequence collided with a reserved number.");
-        rows[1].UseRule();
+        rows[1].RestoreNumber(true);
         Check(rows[1].NewNumber == "AR-B3-S", "Use rule failed to restore replacement after sequence.");
         ModifySheetRename.SetSequence(rows, "999");
         Check(rows[1].NewNumber == "AR-1000-S", "Sequence overflow did not grow by one digit.");
@@ -144,8 +146,13 @@ class ModifySheetRenameTests
             window.Show();
             Layout(window);
             var grid = Descendants<DataGrid>(window).Single();
-            Check(grid.Items.Count == size && grid.Columns.Count == 6, "Unexpected sheet list.");
+            Check(grid.Items.Count == size && grid.Columns.Count == 7 && Equals(grid.Columns[0].Header, "No."), "Unexpected sheet list.");
             Check(!Descendants<Button>(window).Single(b => Equals(b.Content, "Rename")).IsEnabled, "No-op batch was enabled.");
+            Check(rows.Select(row => row.RowNumber).SequenceEqual(Enumerable.Range(1, size)), "Wrong sheet row indices.");
+            Check(!Descendants<Button>(window).Any(b => Equals(b.Content, "Use rule") || Equals(b.Content, "Number in sequence")), "Removed toolbar controls are visible.");
+            Check(!Descendants<TextBox>(window).Any(box => System.Windows.Automation.AutomationProperties.GetName(box) == "First number"),
+                "Sequence input is permanently displayed.");
+
             if (size > 0)
             {
                 Descendants<Button>(window).Single(b => Equals(b.Content, "Select all")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -161,7 +168,7 @@ class ModifySheetRenameTests
                 Layout(window);
                 foreach (var delta in new[] { -1000d, 85d })
                 {
-                    var header = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns[2]);
+                    var header = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns[3]);
                     var grip = (Thumb)header.Template.FindName("PART_RightHeaderGripper", header);
                     grip.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
                     grip.RaiseEvent(new DragDeltaEventArgs(delta, 0) { RoutedEvent = Thumb.DragDeltaEvent });
@@ -171,7 +178,7 @@ class ModifySheetRenameTests
                     var last = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns.Last());
                     double edge = last.TranslatePoint(new Point(), grid).X + last.ActualWidth;
                     Check(edge >= viewer.ViewportWidth - 1, "A trailing filler column is visible.");
-                    if (size == 80) Check(grid.Columns[4].MinWidth > 500, "Virtualized name lost its minimum width.");
+                    if (size == 80) Check(grid.Columns[5].MinWidth > 500, "Virtualized name lost its minimum width.");
                 }
             }
             var minimize = Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Minimize");
@@ -217,13 +224,29 @@ class ModifySheetRenameTests
             Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).DetailsVisibility == Visibility.Visible, "Selected detail did not expand.");
             Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[1])).DetailsVisibility == Visibility.Collapsed, "Empty sheet details remained open.");
             Check(Descendants<TextBlock>(grid).Any(block => block.IsVisible && block.Text == "1  ·  Ground floor"), "Viewport name was not rendered.");
+            Check(rows.Select(item => ((TextBlock)grid.Columns[0].GetCellContent(item)).Text).SequenceEqual(new[] { "1", "2", "3", "4" }),
+                "Opening viewport details changed sheet indices.");
+            RenumberDialog(window, "009", false);
+            Check(rows[0].NewNumber == "A1", "Cancelling Renumber changed the preview.");
+            RenumberDialog(window, "009", true);
+            Check(rows.Select(item => item.NewNumber).SequenceEqual(new[] { "009", "010", "011", "A4" }), "Renumber did not use included sheets in table order.");
+            rows[0].NewNumber = "MANUAL";
+            var changedNumber = grid.Columns.Single(c => Equals(c.Header, "New number"));
+            var ownerCell = Descendants<DataGridCell>((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).Single(c => c.Column == changedNumber);
+            var menu = ownerCell.ContextMenu;
+            menu.PlacementTarget = ownerCell;
+            menu.IsOpen = true;
+            ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            Check(rows[0].NewNumber == "009", "Restoring a manually edited number lost the generated sequence.");
+
             Toggle(viewport);
             Layout(window);
             Check(((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).DetailsVisibility == Visibility.Collapsed, "Details did not collapse.");
-            grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[1]);
+            grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[2]);
             Space(grid);
             Check(rows[0].ShowViewports && rows[2].ShowViewports && !rows[1].ShowViewports, "Space on Viewports did not use eligible rows.");
-            grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[0]);
+            grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[1]);
             Space(grid);
             Check(rows.All(row => !row.Included) && rows[0].ShowViewports, "Space on Include changed the wrong property.");
             var current = grid.Columns.Single(c => c.SortMemberPath == "CurrentName" || Equals(c.Header, "Current name"));
@@ -252,7 +275,7 @@ class ModifySheetRenameTests
     static void SelectRow(DataGrid grid, ModifySheetRenameRow item, ModifierKeys modifiers)
     {
         var visualRow = (DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(item);
-        var cell = Descendants<DataGridCell>(visualRow).Single(c => c.Column == grid.Columns[2]);
+        var cell = Descendants<DataGridCell>(visualRow).Single(c => c.Column == grid.Columns[3]);
         var previous = new byte[256];
         Check(GetKeyboardState(previous), "Could not inspect keyboard modifiers.");
         var keys = (byte[])previous.Clone();
@@ -277,6 +300,30 @@ class ModifySheetRenameTests
         Check(key.Handled, "Space was not handled by the checkbox column.");
     }
 
+    static void RenumberDialog(Window window, string first, bool confirm)
+    {
+        var toolbarButton = Descendants<Button>(window).Single(button => Equals(button.Content, "Renumber\u2026"));
+        Exception issue = null;
+        window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            var dialog = window.OwnedWindows.Cast<Window>().Single(child => child.IsVisible);
+            try
+            {
+                var input = Descendants<TextBox>(dialog).Single();
+                var apply = Descendants<Button>(dialog).Single(button => Equals(button.Content, "Apply"));
+                input.Text = "1A";
+                Check(!apply.IsEnabled, "Invalid first number can be applied.");
+                input.Text = first;
+                Check(apply.IsEnabled, "Valid first number is disabled.");
+                if (confirm) apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else dialog.DialogResult = false;
+            }
+            catch (Exception ex) { issue = ex; dialog.Close(); }
+        }));
+        toolbarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (issue != null) throw issue;
+    }
+
     static void Screenshot(string path)
     {
         var names = new[] { "Cover Sheet", "Level 01 - Floor Plan", "Level 02 - Floor Plan", "Level 01 - Ceiling Plan",
@@ -295,7 +342,7 @@ class ModifySheetRenameTests
             fields["Sheet name Find"].Text = "Level";
             fields["Sheet name Replace with"].Text = "Floor";
             fields["Sheet number Prefix"].Text = "GA-";
-            Descendants<Button>(window).Single(b => Equals(b.Content, "Number in sequence")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            RenumberDialog(window, "001", true);
             Layout(window);
             var content = (FrameworkElement)window.Content;
             var image = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth), (int)Math.Ceiling(content.ActualHeight),

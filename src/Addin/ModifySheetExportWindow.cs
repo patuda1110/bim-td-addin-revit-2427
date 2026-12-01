@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media;
 using Microsoft.Win32;
 
@@ -21,8 +22,8 @@ namespace BimTd.Revit
         readonly StackPanel rulePanel = new StackPanel();
         readonly DataGrid sheets = Table();
         readonly DataGrid parameters = Table();
-        readonly Button addRule = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "Rule", "Add grouping rule", "Group sheets by another parameter.");
-        readonly TextBlock count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        readonly Button addRule = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "", "Add grouping rule", "Group sheets by another parameter.");
+        readonly Run count = new Run { FontSize = 12, FontWeight = FontWeights.Normal, Foreground = Brushes.DimGray };
         readonly TextBlock error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick,
             Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
         readonly Button export = ActionButton("Export");
@@ -56,7 +57,7 @@ namespace BimTd.Revit
             DockPanel.SetDock(toolbar, Dock.Top);
             root.Children.Add(toolbar);
 
-            var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) };
+            var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 10, 0, 0) };
             var cancel = ActionButton("Cancel");
             cancel.IsCancel = true;
             cancel.Margin = new Thickness(0);
@@ -67,7 +68,9 @@ namespace BimTd.Revit
             export.Click += (s, e) => Save();
             DockPanel.SetDock(export, Dock.Right);
             footer.Children.Add(export);
-            footer.Children.Add(count);
+            footer.Children.Add(new TextBlock { Text = "Excel uses the column order shown above. Drag headers to reorder.",
+                Foreground = Brushes.DimGray, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             DockPanel.SetDock(footer, Dock.Bottom);
             root.Children.Add(footer);
             DockPanel.SetDock(error, Dock.Bottom);
@@ -87,7 +90,10 @@ namespace BimTd.Revit
             all.Click += (s, e) => SetIncluded(rows, true);
             DockPanel.SetDock(all, Dock.Right);
             sheetTools.Children.Add(all);
-            sheetTools.Children.Add(Heading("Sheets"));
+            var sheetsHeading = Heading("Sheets");
+            sheetsHeading.Inlines.Add(new Run("   "));
+            sheetsHeading.Inlines.Add(count);
+            sheetTools.Children.Add(sheetsHeading);
             DockPanel.SetDock(sheetTools, Dock.Top);
             left.Children.Add(sheetTools);
             BuildSheets();
@@ -100,11 +106,15 @@ namespace BimTd.Revit
             fieldsHeading.Margin = new Thickness(0, 0, 0, 6);
             DockPanel.SetDock(fieldsHeading, Dock.Top);
             right.Children.Add(fieldsHeading);
-            var grouping = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            grouping.Children.Add(new ScrollViewer { Content = rulePanel, MaxHeight = 185, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            addRule.HorizontalAlignment = HorizontalAlignment.Left;
+            var grouping = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            addRule.Height = 28;
+            addRule.Width = 28;
+            addRule.Margin = new Thickness(4, 0, 0, 0);
+            addRule.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(addRule, Dock.Right);
             addRule.Click += (s, e) => { rules.Add(null); RefreshRules(); };
             grouping.Children.Add(addRule);
+            grouping.Children.Add(new ScrollViewer { Content = rulePanel, MaxHeight = 185, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             DockPanel.SetDock(grouping, Dock.Bottom);
             right.Children.Add(grouping);
             BuildParameters();
@@ -143,17 +153,24 @@ namespace BimTd.Revit
             sheets.Columns.Add(IncludeColumn(false));
             sheets.FrozenColumnCount = 1;
             var heading = new FrameworkElementFactory(typeof(TextBlock));
-            heading.SetBinding(TextBlock.TextProperty, new Binding("IndentedLabel"));
             heading.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            heading.SetValue(FrameworkElement.MarginProperty, new Thickness(9, 0, 0, 0));
-            heading.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            heading.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            var ancestors = new FrameworkElementFactory(typeof(Run));
+            ancestors.SetBinding(Run.TextProperty, new Binding("Ancestors") { Mode = BindingMode.OneWay });
+            ancestors.SetValue(TextElement.ForegroundProperty, new SolidColorBrush(Color.FromRgb(80, 91, 101)));
+            heading.AppendChild(ancestors);
+            var leaf = new FrameworkElementFactory(typeof(Run));
+            leaf.SetBinding(Run.TextProperty, new Binding("Leaf") { Mode = BindingMode.OneWay });
+            leaf.SetValue(TextElement.FontWeightProperty, FontWeights.SemiBold);
+            heading.AppendChild(leaf);
             var band = new FrameworkElementFactory(typeof(Border));
-            band.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(250, 231, 215)));
+            band.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(239, 243, 246)));
+            band.SetValue(Border.PaddingProperty, new Thickness(9, 2, 9, 2));
+            band.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Description"));
             band.AppendChild(heading);
             var groupStyle = new Style(typeof(DataGridRow));
             groupStyle.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(DataGridRow)) { VisualTree = band }));
             groupStyle.Setters.Add(new Setter(UIElement.FocusableProperty, false));
-            groupStyle.Setters.Add(new Setter(UIElement.IsHitTestVisibleProperty, false));
             sheets.RowStyleSelector = new GroupRowStyle(groupStyle);
             RevitTableLayout.Apply(sheets, allowColumnReorder: true, displayText: (column, item) =>
             {
@@ -161,6 +178,9 @@ namespace BimTd.Revit
                 ModifySheetExportField field;
                 return row != null && columns.TryGetValue(column, out field) ? row.Value(field) : "";
             });
+            var selectionHeader = new Style(typeof(DataGridColumnHeader), sheets.ColumnHeaderStyle);
+            selectionHeader.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Include selects sheets and is omitted from Excel."));
+            sheets.Columns[0].HeaderStyle = selectionHeader;
             SheetSelectionUi.EnableCheckbox(sheets, "Included", item => item is ModifySheetExportRow,
                 item => ((ModifySheetExportRow)item).Included, (item, value) => ((ModifySheetExportRow)item).Included = value);
             RevitTableLayout.EnableClickAwaySelection(this, sheets);
@@ -172,7 +192,7 @@ namespace BimTd.Revit
             internal GroupRowStyle(Style header) { this.header = header; }
             public override Style SelectStyle(object item, DependencyObject container)
             {
-                return item is ModifySheetExportGroup ? header : null;
+                return item is ModifySheetExportPath ? header : null;
             }
         }
 
@@ -234,7 +254,8 @@ namespace BimTd.Revit
                 var remove = RevitButtonLayout.IconAction(RevitButtonLayout.DeleteGlyph, "", "Remove grouping rule", "Remove this grouping rule.");
                 remove.Height = 28;
                 remove.Margin = new Thickness(4, 0, 0, 0);
-                remove.IsEnabled = rules.Count > 1 || rules[i] != null;
+                remove.Width = 28;
+                remove.Visibility = rules.Count > 1 || rules[i] != null ? Visibility.Visible : Visibility.Collapsed;
                 remove.Click += (s, e) => { rules.RemoveAt(index); if (rules.Count == 0) rules.Add(null); RefreshRules(); };
                 DockPanel.SetDock(remove, Dock.Right);
                 line.Children.Add(remove);
@@ -258,10 +279,10 @@ namespace BimTd.Revit
                 rulePanel.Children.Add(line);
             }
             var grouped = GroupFields();
-            addRule.IsEnabled = grouped.Count < fields.Count && rules.All(field => field != null);
+            addRule.Visibility = grouped.Count < fields.Count && rules.All(field => field != null) ? Visibility.Visible : Visibility.Collapsed;
             foreach (var field in fields.Where(field => !field.Required)) field.SetGrouped(grouped.Contains(field));
             UpdateColumns();
-            sheets.ItemsSource = ModifySheetExportOrder.Arrange(rows, grouped).ToList();
+            sheets.ItemsSource = ModifySheetExportOrder.Preview(rows, grouped).ToList();
         }
 
         bool countQueued;
@@ -283,7 +304,7 @@ namespace BimTd.Revit
         void UpdateCount()
         {
             var selected = rows.Count(row => row.Included);
-            count.Text = rows.Count == 0 ? "No project sheets available." : string.Format("{0} of {1} sheets selected", selected, rows.Count);
+            count.Text = rows.Count == 0 ? "No project sheets available." : string.Format("{0} of {1} {2} selected", selected, rows.Count, rows.Count == 1 ? "sheet" : "sheets");
             export.IsEnabled = selected > 0;
         }
 

@@ -16,9 +16,8 @@ namespace BimTd.Revit
         readonly IList<ModifySheetRenameRow> rows;
         readonly IList<string> existingNumbers;
         readonly TextBox[] nameFields = new TextBox[4], numberFields = new TextBox[4];
-        readonly TextBox sequenceStart = new TextBox { Text = "001", Width = 72, Height = 27,
-            VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(0, 0, 6, 0) };
-        readonly Button sequence = Button("Number in sequence");
+        readonly Button sequence = Button("Renumber\u2026");
+        string firstNumber = "001";
         readonly TextBlock count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
@@ -36,6 +35,7 @@ namespace BimTd.Revit
         internal ModifySheetRenameWindow(IList<ModifySheetRenameRow> sheets, IList<string> existingNumbers)
         {
             rows = sheets;
+            for (int i = 0; i < rows.Count; i++) rows[i].RowNumber = i + 1;
             this.existingNumbers = existingNumbers;
             Title = "bimTD - " + ModifySheetRename.ButtonName;
             Width = 1040;
@@ -67,29 +67,12 @@ namespace BimTd.Revit
             var actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 7) };
             var all = Button("Select all");
             var none = Button("Clear selection");
-            var reset = Button("Use rule");
             all.Click += (s, e) => { foreach (var row in rows) row.Included = true; };
             none.Click += (s, e) => { foreach (var row in rows) row.Included = false; };
-            reset.ToolTip = "Restore the name and number rules on included sheets, clearing manual edits and sequential numbers.";
-            reset.Click += (s, e) => { foreach (var row in rows.Where(r => r.Included)) row.UseRule(); };
-            foreach (var button in new[] { all, none, reset }) actions.Children.Add(button);
-            actions.Children.Add(new TextBlock { Text = "Start at", Margin = new Thickness(8, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center });
-            AutomationProperties.SetName(sequenceStart, "Starting sheet number");
-            actions.Children.Add(sequenceStart);
-            sequence.ToolTip = "Preview successive numbers on included sheets in table order, using the sheet number prefix and suffix. Manual numbers keep their values.";
-            sequence.Click += (s, e) =>
-            {
-                if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) return;
-                error.Visibility = Visibility.Collapsed;
-                if (!ModifySheetRename.SetSequence(grid.Items.Cast<ModifySheetRenameRow>(), sequenceStart.Text))
-                {
-                    error.Text = "Enter a starting number using digits, such as 001.";
-                    error.Visibility = Visibility.Visible;
-                    sequenceStart.Focus();
-                    sequenceStart.SelectAll();
-                }
-            };
+            actions.Children.Add(all);
+            actions.Children.Add(none);
+            sequence.ToolTip = "Number included sheets in table order.";
+            sequence.Click += (s, e) => Renumber();
             actions.Children.Add(sequence);
             actions.Children.Add(count);
             top.Children.Add(actions);
@@ -112,6 +95,7 @@ namespace BimTd.Revit
 
             var include = CheckColumn("Include", "Included", 70);
             var viewports = CheckColumn("Show viewports", "ShowViewports", 115, "HasViewports");
+            SheetGridHistory.AddNumberColumn(grid);
             grid.Columns.Add(include);
             grid.Columns.Add(viewports);
             grid.Columns.Add(Column("Current number", "Number", 124, true));
@@ -130,7 +114,8 @@ namespace BimTd.Revit
             var originalHint = new Style(typeof(DataGridCell), grid.CellStyle);
             originalHint.Setters.Add(new Setter(ToolTipProperty, new Binding("OriginalName") { StringFormat = "Original name: {0}" }));
             current.CellStyle = originalHint;
-            name.CellStyle = number.CellStyle = LockedCells("Included");
+            name.CellStyle = ResultCells(false);
+            number.CellStyle = ResultCells(true);
             viewports.CellStyle = LockedCells("HasViewports");
             foreach (var column in new[] { current, name, number }) RevitTableLayout.EditOnDoubleClick(grid, column);
             grid.BeginningEdit += (s, e) =>
@@ -151,6 +136,63 @@ namespace BimTd.Revit
             }
             foreach (var row in rows) row.PropertyChanged += (s, e) => { if (e.PropertyName != "ShowViewports") QueueRefresh(); };
             Refresh();
+        }
+
+        void Renumber()
+        {
+            if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) return;
+            var dialog = new Window { Owner = this, Title = Title, Width = 300, SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                FontFamily = FontFamily, FontSize = FontSize, Background = Background };
+            var panel = new StackPanel { Margin = new Thickness(16) };
+            dialog.Content = panel;
+            panel.Children.Add(new TextBlock { Text = "Renumber " + ModifySheetRename.SheetCount(rows.Count(row => row.Included)),
+                FontWeight = FontWeights.SemiBold, FontSize = 17, Margin = new Thickness(0, 0, 0, 12) });
+            var input = new TextBox { Text = firstNumber, Height = 28, Padding = new Thickness(5, 0, 5, 0),
+                VerticalContentAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(input, "First number");
+            panel.Children.Add(new Label { Content = "_First number", Target = input, Padding = new Thickness(0, 0, 0, 3) });
+            panel.Children.Add(input);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 12, 0, 0) };
+            var apply = Button("Apply");
+            apply.IsDefault = true;
+            apply.Click += (s, e) => dialog.DialogResult = true;
+            var cancel = Button("Cancel");
+            cancel.IsCancel = true;
+            cancel.Margin = new Thickness(0);
+            actions.Children.Add(apply);
+            actions.Children.Add(cancel);
+            panel.Children.Add(actions);
+            input.TextChanged += (s, e) => apply.IsEnabled = input.Text.Length > 0 && input.Text.All(c => c >= '0' && c <= '9');
+            dialog.ContentRendered += (s, e) => { input.Focus(); input.SelectAll(); };
+            if (dialog.ShowDialog() == true && ModifySheetRename.SetSequence(grid.Items.Cast<ModifySheetRenameRow>(), input.Text))
+                firstNumber = input.Text;
+        }
+
+        Style ResultCells(bool number)
+        {
+            var style = LockedCells("Included");
+            var menu = new ContextMenu();
+            var restore = new MenuItem { Header = number ? "Restore generated number" : "Restore generated name" };
+            var rule = new MenuItem { Header = "Return to number rule" };
+            menu.Items.Add(restore);
+            if (number) menu.Items.Add(rule);
+            Func<ModifySheetRenameRow> target = () => ((DataGridCell)menu.PlacementTarget).DataContext as ModifySheetRenameRow;
+            menu.Opened += (s, e) =>
+            {
+                var row = target();
+                restore.IsEnabled = row.Included && (number ? row.HasManualNumber : row.HasManualName);
+                rule.Visibility = row.Included && row.HasSequence ? Visibility.Visible : Visibility.Collapsed;
+            };
+            restore.Click += (s, e) =>
+            {
+                var row = target();
+                if (number) row.RestoreNumber(); else row.RestoreName();
+            };
+            rule.Click += (s, e) => target().RestoreNumber(true);
+            style.Setters.Add(new Setter(ContextMenuService.ContextMenuProperty, menu));
+            return style;
         }
 
         Grid BuildRuleFields()
