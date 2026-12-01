@@ -16,6 +16,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyProduct("bimTD")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("bimTD Setup for Revit 2024–2027")]
 
 internal sealed class BtdSetup
@@ -54,6 +55,8 @@ internal sealed class BtdSetup
     [STAThread]
     static int Main(string[] args)
     {
+        AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+        AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try

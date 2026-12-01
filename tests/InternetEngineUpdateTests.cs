@@ -38,7 +38,12 @@ class InternetEngineUpdateTests
 
     static byte[] Index(params Dictionary<string, object>[] entries)
     {
-        var payload = Encoding.UTF8.GetBytes(RuntimeJson.Stringify(new { format = 1, product = "BIM TD", builds = entries }));
+        return Sign(new { format = 1, product = "BIM TD", builds = entries });
+    }
+
+    static byte[] Sign(object manifest)
+    {
+        var payload = Encoding.UTF8.GetBytes(RuntimeJson.Stringify(manifest));
         var signature = key.SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         return Encoding.UTF8.GetBytes(RuntimeJson.Stringify(new { payload = Convert.ToBase64String(payload), signature = Convert.ToBase64String(signature) }));
     }
@@ -106,6 +111,9 @@ class InternetEngineUpdateTests
                 Assert(!updater.InspectInstalled().CanApply, "active engine cannot be applied again");
                 var entry = Build(newName, newHash, NewDate);
                 var index = Index(entry);
+                var commitBuild = new { format = 1, product = "BIM TD", builds = new[] {entry},
+                    sourceCommit = "invalid", setupSha256 = oldHash, supportSha256 = newHash };
+                Reject(delegate { updater.Check(Feed, Source(Sign(commitBuild), null)); }, "invalid signed commit identity");
                 var newerForInfo = Build(newName, newHash, NewDate);
                 newerForInfo["version"] = "0.3.1.0";
                 string metadataBeforeNotice = File.ReadAllText(metadata);
