@@ -218,8 +218,24 @@ function New-ChannelCommit([string]$Commit) {
         $entries[$name] = "100644 blob $blob`t$name"
         if ($key -ceq 'bimTD-Revit-2024-2027.exe') { $entries[$key] = "100644 blob $blob`t$key" }
     }
-    $tree = $entries.Values | git -C $SourceCheckout mktree
-    if ($LASTEXITCODE -or $tree -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot create commit channel tree.' }
+    # mktree reads raw bytes. A PowerShell pipeline on Windows would append CR to every filename.
+    $start = [Diagnostics.ProcessStartInfo]::new('git.exe','mktree')
+    $start.WorkingDirectory = $SourceCheckout
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $lines = [Text.Encoding]::ASCII.GetBytes(($entries.Values -join "`n") + "`n")
+        $process.StandardInput.BaseStream.Write($lines,0,$lines.Length)
+        $process.StandardInput.Close()
+        $tree = $process.StandardOutput.ReadToEnd().Trim()
+        $process.WaitForExit()
+        if ($process.ExitCode -or $tree -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot create commit channel tree.' }
+    } finally { $process.Dispose() }
+    git -C $SourceCheckout cat-file -e "${tree}:latest.json"
+    if ($LASTEXITCODE) { throw 'Commit update tree has no latest.json.' }
     if ($previous -and (git -C $SourceCheckout rev-parse "${parent}^{tree}") -ceq $tree) { return $parent }
     $result = git -C $SourceCheckout -c user.name=bimTD -c user.email=build@bimtd.local commit-tree $tree @parentArgs -m "Verified build of $Commit"
     if ($LASTEXITCODE -or $result -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot create the verified build commit.' }
