@@ -20,7 +20,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <details>
 
-<summary><strong>Sheet</strong> · Fast Sheets, Fast Views, Modify Sheets</summary>
+<summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views</summary>
 
 **Fast Sheets** · Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc.
 
@@ -31,6 +31,8 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 ![Giao diện Fast Views](docs/ui/fast-views.png)
 
 **Modify Sheets** · Chọn **Export sheet list** để xuất danh sách bản vẽ, thêm cột parameter và tùy chọn nhóm. Chọn **Rename sheets** để xem trước và đổi tên nhiều sheet cùng lúc.
+
+![Chọn thao tác với sheet](docs/ui/modify-sheets-actions.png)
 
 ![Xuất danh sách sheet](docs/ui/modify-sheets.png)
 

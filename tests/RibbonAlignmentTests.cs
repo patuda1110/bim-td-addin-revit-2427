@@ -139,6 +139,13 @@ class RibbonAlignmentTests
         }
 
         var sheetModel = new RibbonPanel { Source = new RibbonPanelSource { Title = "Sheet" } };
+        var fastSheets = Button(); fastSheets.Id = "BimTd.CreateSheets";
+        var fastViews = Button(); fastViews.Id = "BimTd.CreateViewsFromSheets";
+        var modifySheets = Button(); modifySheets.Id = "BimTd.ModifySheets";
+        var sheetButtons = sheetModel.Source.Items;
+        sheetButtons.Add(fastSheets);
+        sheetButtons.Add(fastViews);
+        sheetButtons.Add(modifySheets);
         var annotationModel = new RibbonPanel { Source = new RibbonPanelSource { Title = "Annotation" } };
         var emptyTags = Button(); emptyTags.Id = "CustomCtrl_%CustomCtrl_%bimTD%Annotation%BimTd.EmptyTags";
         var autoTag = Button(); autoTag.Id = "CustomCtrl_%CustomCtrl_%bimTD%Annotation%BimTd.AutoTagElevation";
@@ -164,6 +171,9 @@ class RibbonAlignmentTests
             Check(ReferenceEquals(annotationButtons[0], emptyTags) && ReferenceEquals(annotationButtons[1], overlaps)
                 && ReferenceEquals(annotationButtons[2], autoTag), "Annotation overlaps follows Empty Tags using the same button objects");
             alignment.Apply(spacingRoot);
+            Check(sheetButtons.Count == 3 && ReferenceEquals(sheetButtons[0], modifySheets)
+                && ReferenceEquals(sheetButtons[1], fastSheets) && ReferenceEquals(sheetButtons[2], fastViews),
+                "Modify Sheets stays immediately left of Fast Sheets after repeated layout");
             Check(annotationButtons.Count == 3 && ReferenceEquals(annotationButtons[1], overlaps), "Annotation buttons keep their order when reapplied");
             Check(sheetControl.Margin == new Thickness(2, 1, 7, 1)
                 && annotationControl.Margin == new Thickness(4, 0, 0, 0), "native panels add one eight-DIP gap, preserving the outside margins");

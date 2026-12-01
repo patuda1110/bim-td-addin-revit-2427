@@ -19,6 +19,9 @@ namespace BimTd.Revit
         {
             try
             {
+                AddButton("BimTd.ModifySheets", "Modify\nSheets", typeof(ModifySheetsCommand), typeof(SheetToolAvailability),
+                    Icon(EditOutline, 16), Icon(EditOutline, 32), "Export a sheet list or rename project sheets.",
+                    "Choose Export for a sheet list with additional parameters, or Rename to preview and apply sheet names.");
                 AddButton("BimTd.CreateSheets", "Fast\nSheets", typeof(CreateSheetsCommand), typeof(SheetToolAvailability),
                     Icon(SheetOutline, 16), Icon(SheetOutline, 32), "Create Revit sheets and set their parameters in a batch.",
                     "1. Enter the sheet name and number, and choose a title block.\n" +
@@ -29,9 +32,6 @@ namespace BimTd.Revit
                     "1. Click + View, choose a source, and enter how many views to add.\n" +
                     "2. Enter names and duplication modes. Use Prefix, Suffix and Update Name to name a range in the group.\n" +
                     "3. Check Place on Sheet for rows you want to place, select the sheets, and click Create.");
-                AddButton("BimTd.ModifySheets", "Modify\nSheets", typeof(ModifySheetsCommand), typeof(SheetToolAvailability),
-                    Icon(EditOutline, 16), Icon(EditOutline, 32), "Export a sheet list or rename project sheets.",
-                    "Choose Export for a sheet list with additional parameters, or Rename to preview and apply sheet names.");
                 ShowPanel();
             }
             catch

@@ -1,4 +1,5 @@
 using System;
+using System.Windows.Interop;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -19,17 +20,10 @@ namespace BimTd.Revit
                 var again = true;
                 while (again)
                 {
-                    var choose = ButtonDialog.Create(ButtonName);
-                    choose.MainInstruction = "What would you like to do with the project sheets?";
-                    choose.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Export sheet list", "Choose sheets, columns and an optional grouping parameter.");
-                    choose.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Rename sheets", "Edit or replace sheet names in bulk and review the changes before applying.");
-                    choose.CommonButtons = TaskDialogCommonButtons.Cancel;
-                    switch (choose.Show())
-                    {
-                        case TaskDialogResult.CommandLink1: again = ModifySheetExport.Run(app); break;
-                        case TaskDialogResult.CommandLink2: again = ModifySheetRename.Run(app); break;
-                        default: return Result.Cancelled;
-                    }
+                    var choose = new ModifySheetActionWindow();
+                    new WindowInteropHelper(choose).Owner = app.MainWindowHandle;
+                    if (choose.ShowDialog() != true) return Result.Cancelled;
+                    again = choose.ExportSelected ? ModifySheetExport.Run(app) : ModifySheetRename.Run(app);
                 }
                 return Result.Succeeded;
             }

@@ -68,7 +68,8 @@ namespace BimTd.Revit
             {
                 var source = Read(panel, "Source");
                 var items = Read(source, "Items");
-                if (Equals(Read(source, "Title"), "Annotation")) OrderAnnotationButtons(items as IList);
+                if (Equals(Read(source, "Title"), "Annotation")) OrderToolButtons(items as IList, "BimTd.EmptyTags", "BimTd.AnnotationOverlaps", "BimTd.AutoTagElevation");
+                if (Equals(Read(source, "Title"), "Sheet")) OrderToolButtons(items as IList, "BimTd.ModifySheets", "BimTd.CreateSheets", "BimTd.CreateViewsFromSheets");
                 var visible=Items(items).Where(i=>!Equals(Read(i,"IsVisible"),false)).ToArray();
                 foreach(var item in visible)
                 {
@@ -115,19 +116,19 @@ namespace BimTd.Revit
                 || id.EndsWith("BimTd.Chatbot", StringComparison.Ordinal);
         }
 
-        void OrderAnnotationButtons(IList items)
+        void OrderToolButtons(IList items, string firstId, string secondId, string thirdId)
         {
             if (items == null || items.IsReadOnly || items.IsFixedSize) return;
 
             Func<string, object> find = id => Items(items).FirstOrDefault(item =>
                 Convert.ToString(Read(item, "Id")).EndsWith(id, StringComparison.Ordinal));
-            var empty = find("BimTd.EmptyTags");
-            var overlaps = find("BimTd.AnnotationOverlaps");
-            var autoTag = find("BimTd.AutoTagElevation");
-            if (empty == null || overlaps == null || autoTag == null) return;
+            var first = find(firstId);
+            var second = find(secondId);
+            var third = find(thirdId);
+            if (first == null || second == null || third == null) return;
 
-            MoveBefore(items, overlaps, autoTag);
-            MoveBefore(items, empty, overlaps);
+            MoveBefore(items, second, third);
+            MoveBefore(items, first, second);
         }
 
         void OrderToolPanels(object tab)
