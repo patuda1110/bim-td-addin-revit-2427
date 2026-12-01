@@ -160,8 +160,20 @@ namespace BimTd.Revit
                     }
                 }
             }
-            finally { if (File.Exists(file)) File.Delete(file); }
+            finally { RemoveTemporaryInstaller(file); }
             return new EngineUpdateStatus("bimTD " + target.VersionText + " and its MCP server are installed. Restart Revit and Claude Desktop to use them.");
+        }
+
+        static void RemoveTemporaryInstaller(string path)
+        {
+            // Windows may retain the executable image briefly after the installer exits.
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try { File.Delete(path); return; }
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+                if (attempt < 4) Thread.Sleep(200);
+            }
         }
 
         EngineUpdateStatus CompareRelease(Build local, Build release)
