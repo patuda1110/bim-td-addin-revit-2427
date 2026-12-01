@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Packaging;
@@ -81,7 +81,7 @@ class ModifySheetExportTests
         Require(ReadSheet(output).GetElementsByTagName("c").Count == 4, "Required fields or deselected sheets included unexpectedly");
         ModifySheetExportWorkbook.Write(output, rows, columns, groups);
         Console.WriteLine("PASS nested workbook groups and preview hierarchy, reordered columns, Unicode text and atomic replacement");
-        foreach (var size in new[] { 0, 1, 80 }) CheckWindow(size);
+        foreach (var size in new[] { 0, 1, 80 }) CheckWindow(size, output, args.Length > 1 ? args[1] : null);
         Console.WriteLine("PASS empty, one and many sheets, selection controls, window resize and native header dragging");
     }
 
@@ -149,7 +149,7 @@ class ModifySheetExportTests
             { RoutedEvent = UIElement.PreviewKeyDownEvent });
     }
 
-    static void CheckWindow(int size)
+    static void CheckWindow(int size, string output, string screenshot)
     {
         var rows = Enumerable.Range(1, size).Select(i => new ModifySheetExportRow
             { Number = "A" + i, Name = i == 80 ? new string('W', 100) : "Plan" }).ToList();
@@ -173,6 +173,46 @@ class ModifySheetExportTests
             addRule.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelectRule(window, 1, notes);
             Require(window.GroupFields().SequenceEqual(new[] { field, notes }), "Then by rule order");
+            var toggle = Children<CheckBox>(grid).Single(b => AutomationProperties.GetName(b) == "Export No. to Excel");
+            Require(toggle.IsChecked == false && !window.OrderedColumns().Contains(ModifySheetExportField.Position), "Exporting row numbers should be opt-in");
+            toggle.IsChecked = true;
+            Settle(window);
+            Require(window.OrderedColumns().First() == ModifySheetExportField.Position &&
+                Children<TextBlock>(window).Any(t => t.IsVisible && t.Text.StartsWith("Excel will include the No.")), "No. toggle or hint failed");
+            if (size == 80)
+            {
+                rows[0].Included = false;
+                Settle(window);
+                var picked = rows.Where(r => r.Included).ToList();
+                ModifySheetExportWorkbook.Write(output, picked, window.OrderedColumns(), window.GroupFields());
+                var numbered = ReadSheet(output);
+                var lines = numbered.GetElementsByTagName("row").Cast<XmlElement>().ToList();
+                Require(lines[0].FirstChild.InnerText == "No." && lines[3].FirstChild.InnerText == "2" &&
+                    lines[3].FirstChild.FirstChild.LocalName == "v" && lines.Last().FirstChild.InnerText == "80" &&
+                    numbered.GetElementsByTagName("mergeCell").Cast<XmlElement>().All(m => m.GetAttribute("ref").Contains(":C")),
+                    "Numbered export lost preview positions, numeric type or group width");
+                if (!string.IsNullOrEmpty(screenshot))
+                {
+                    var content = (FrameworkElement)window.Content;
+                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth),
+                        (int)Math.Ceiling(content.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    var visual = new DrawingVisual();
+                    using (var dc = visual.RenderOpen())
+                    {
+                        var area = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+                        dc.DrawRectangle(window.Background, null, area);
+                        dc.DrawRectangle(new VisualBrush(content), null, area);
+                    }
+                    bitmap.Render(visual);
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                    using (var stream = File.Create(screenshot)) png.Save(stream);
+                }
+                rows[0].Included = true;
+            }
+            toggle.IsChecked = false;
+            Settle(window);
+            Require(!window.OrderedColumns().Contains(ModifySheetExportField.Position), "Unchecked No. still exports");
             if (size > 0)
             {
                 var path = grid.Items.OfType<ModifySheetExportPath>().Single();

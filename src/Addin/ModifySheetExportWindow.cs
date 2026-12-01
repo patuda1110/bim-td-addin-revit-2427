@@ -27,6 +27,19 @@ namespace BimTd.Revit
         readonly TextBlock error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick,
             Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
         readonly Button export = ActionButton("Export");
+        const string ColumnHint = "Excel uses the column order shown above. Drag headers to reorder.";
+        readonly TextBlock hint = new TextBlock { Text = ColumnHint, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        bool exportPositions;
+        public bool ExportPositions
+        {
+            get { return exportPositions; }
+            set
+            {
+                exportPositions = value;
+                hint.Text = value ? "Excel will include the No. values shown in the preview. Drag headers to reorder the other columns." : ColumnHint;
+            }
+        }
         bool updating;
         internal bool BackRequested { get; private set; }
 
@@ -68,9 +81,8 @@ namespace BimTd.Revit
             export.Click += (s, e) => Save();
             DockPanel.SetDock(export, Dock.Right);
             footer.Children.Add(export);
-            footer.Children.Add(new TextBlock { Text = "Excel uses the column order shown above. Drag headers to reorder.",
-                Foreground = export.Background, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+            hint.Foreground = export.Background;
+            footer.Children.Add(hint);
             DockPanel.SetDock(footer, Dock.Bottom);
             root.Children.Add(footer);
             DockPanel.SetDock(error, Dock.Bottom);
@@ -153,7 +165,14 @@ namespace BimTd.Revit
         void BuildSheets()
         {
             var index = new DataGridTextColumn { Header = "No.", Binding = new Binding("RowNumber") { Mode = BindingMode.OneWay },
-                Width = 48, IsReadOnly = true, CanUserReorder = false };
+                Width = 58, IsReadOnly = true, CanUserReorder = false };
+            var toggle = new FrameworkElementFactory(typeof(CheckBox));
+            toggle.SetValue(ContentControl.ContentProperty, "No.");
+            toggle.SetValue(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
+            toggle.SetValue(AutomationProperties.NameProperty, "Export No. to Excel");
+            toggle.SetValue(FrameworkElement.ToolTipProperty, "Include the preview row numbers in Excel.");
+            toggle.SetBinding(ToggleButton.IsCheckedProperty, new Binding("ExportPositions") { Source = this, Mode = BindingMode.TwoWay });
+            index.HeaderTemplate = new DataTemplate { VisualTree = toggle };
             var include = IncludeColumn(false);
             sheets.Columns.Add(index);
             sheets.Columns.Add(include);
@@ -178,7 +197,7 @@ namespace BimTd.Revit
             groupStyle.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(DataGridRow)) { VisualTree = band }));
             groupStyle.Setters.Add(new Setter(UIElement.FocusableProperty, false));
             sheets.RowStyleSelector = new GroupRowStyle(groupStyle);
-            RevitTableLayout.Apply(sheets, allowColumnReorder: true, displayText: (column, item) =>
+            RevitTableLayout.Apply(sheets, allowColumnReorder: true, extraHeaderWidth: column => column == index ? 19 : 0, displayText: (column, item) =>
             {
                 var row = item as ModifySheetExportRow;
                 if (column == index && row != null) return row.RowNumber.ToString();
@@ -189,7 +208,7 @@ namespace BimTd.Revit
             selectionHeader.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Include selects sheets and is omitted from Excel."));
             include.HeaderStyle = selectionHeader;
             var indexHeader = new Style(typeof(DataGridColumnHeader), sheets.ColumnHeaderStyle);
-            indexHeader.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Sheet position in this preview."));
+            indexHeader.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Include the preview row numbers in Excel."));
             index.HeaderStyle = indexHeader;
             SheetSelectionUi.EnableCheckbox(sheets, "Included", item => item is ModifySheetExportRow,
                 item => ((ModifySheetExportRow)item).Included, (item, value) => ((ModifySheetExportRow)item).Included = value);
@@ -240,7 +259,9 @@ namespace BimTd.Revit
 
         internal IList<ModifySheetExportField> OrderedColumns()
         {
-            return columns.OrderBy(pair => pair.Key.DisplayIndex).Select(pair => pair.Value).ToList();
+            var ordered = columns.OrderBy(pair => pair.Key.DisplayIndex).Select(pair => pair.Value).ToList();
+            if (ExportPositions) ordered.Insert(0, ModifySheetExportField.Position);
+            return ordered;
         }
 
         internal IList<ModifySheetExportField> GroupFields()

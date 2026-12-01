@@ -10,6 +10,7 @@ namespace BimTd.Revit
     {
         internal static readonly ModifySheetExportField Number = new ModifySheetExportField { Id = long.MinValue, Name = "Sheet Number", Required = true };
         internal static readonly ModifySheetExportField SheetName = new ModifySheetExportField { Id = long.MinValue + 1, Name = "Sheet Name", Required = true };
+        internal static readonly ModifySheetExportField Position = new ModifySheetExportField { Id = long.MinValue + 2, Name = "No." };
         internal long Id;
         public string Name { get; set; }
         internal bool Required { get; private set; }
@@ -60,6 +61,7 @@ namespace BimTd.Revit
 
         internal string Value(ModifySheetExportField field)
         {
+            if (field == ModifySheetExportField.Position) return RowNumber.ToString(CultureInfo.InvariantCulture);
             if (field == ModifySheetExportField.Number) return Number;
             if (field == ModifySheetExportField.SheetName) return Name;
             string value;

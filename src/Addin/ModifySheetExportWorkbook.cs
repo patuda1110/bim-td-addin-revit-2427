@@ -76,7 +76,8 @@ namespace BimTd.Revit
                             var index = (n + 1).ToString(CultureInfo.InvariantCulture);
                             xml.WriteAttributeString("min", index);
                             xml.WriteAttributeString("max", index);
-                            xml.WriteAttributeString("width", columns[n] == ModifySheetExportField.Number ? "22" : columns[n] == ModifySheetExportField.SheetName ? "48" : "32");
+                            xml.WriteAttributeString("width", columns[n] == ModifySheetExportField.Position ? "8" :
+                                columns[n] == ModifySheetExportField.Number ? "22" : columns[n] == ModifySheetExportField.SheetName ? "48" : "32");
                             xml.WriteAttributeString("customWidth", "1");
                             xml.WriteEndElement();
                         }
@@ -84,6 +85,7 @@ namespace BimTd.Revit
                         xml.WriteStartElement("sheetData", Main);
                         WriteRow(xml, 1, columns.Select(field => field.Name), 0);
                         var rowIndex = 1;
+                        int numericColumn = columns.IndexOf(ModifySheetExportField.Position);
                         var mergedRows = new List<int>();
                         foreach (var item in ordered)
                         {
@@ -96,7 +98,7 @@ namespace BimTd.Revit
                             else
                             {
                                 var row = (ModifySheetExportRow)item;
-                                WriteRow(xml, ++rowIndex, columns.Select(row.Value), groups.Count);
+                                WriteRow(xml, ++rowIndex, columns.Select(row.Value), groups.Count, numericColumn);
                             }
                         }
                         xml.WriteEndElement();
@@ -142,7 +144,7 @@ namespace BimTd.Revit
                 new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = true, NewLineHandling = NewLineHandling.Entitize });
         }
 
-        static void WriteRow(XmlWriter xml, int rowNumber, IEnumerable<string> values, int depth)
+        static void WriteRow(XmlWriter xml, int rowNumber, IEnumerable<string> values, int depth, int numericColumn = -1)
         {
             var row = rowNumber.ToString(CultureInfo.InvariantCulture);
             xml.WriteStartElement("row", Main);
@@ -156,6 +158,12 @@ namespace BimTd.Revit
                     throw new InvalidOperationException("Cell " + ColumnName(column + 1) + row + " exceeds Excel's 32,767-character limit.");
                 xml.WriteStartElement("c", Main);
                 xml.WriteAttributeString("r", ColumnName(++column) + row);
+                if (column - 1 == numericColumn)
+                {
+                    xml.WriteElementString("v", Main, text);
+                    xml.WriteEndElement();
+                    continue;
+                }
                 xml.WriteAttributeString("t", "inlineStr");
                 xml.WriteStartElement("is", Main);
                 xml.WriteStartElement("t", Main);

@@ -114,7 +114,7 @@ namespace BimTd.Revit
             if (e.Handled || e.Key != Key.Space || Keyboard.Modifiers != ModifierKeys.None) return;
             var grid = (DataGrid)sender;
             var source = e.OriginalSource as DependencyObject;
-            if (Ancestor<DataGrid>(source) != grid || Ancestor<TextBox>(source) != null ||
+            if (Ancestor<DataGrid>(source) != grid || Ancestor<System.Windows.Controls.Primitives.DataGridColumnHeader>(source) != null || Ancestor<TextBox>(source) != null ||
                 Ancestor<ComboBox>(source) != null || grid.SelectedItems.Count == 0) return;
             var checks = (GridChecks)grid.GetValue(ChecksProperty);
             var box = Ancestor<RowCheckBox>(source);

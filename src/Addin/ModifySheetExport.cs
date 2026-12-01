@@ -37,7 +37,8 @@ namespace BimTd.Revit
             foreach (var group in fields.Values.GroupBy(field => field.Name, StringComparer.CurrentCultureIgnoreCase).ToList())
             {
                 if (group.Count() == 1 && !string.Equals(group.Key, "Sheet Number", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(group.Key, "Sheet Name", StringComparison.OrdinalIgnoreCase)) continue;
+                    !string.Equals(group.Key, "Sheet Name", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(group.Key, "No.", StringComparison.OrdinalIgnoreCase)) continue;
                 foreach (var field in group) field.Name += " (" + field.Id.ToString(CultureInfo.InvariantCulture) + ")";
             }
             var window = new ModifySheetExportWindow(rows.OrderBy(row => row.Number, ModifySheetExportWorkbook.Natural).ToList(),
