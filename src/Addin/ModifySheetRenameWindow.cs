@@ -98,7 +98,8 @@ namespace BimTd.Revit
             SheetGridHistory.AddNumberColumn(grid);
             grid.Columns.Add(include);
             grid.Columns.Add(viewports);
-            grid.Columns.Add(Column("Current number", "Number", 124, true));
+            var currentNumber = Column("Current number", "CurrentNumber", 124, false);
+            grid.Columns.Add(currentNumber);
             var number = Column("New number", "NewNumber", 120, false);
             var current = Column("Current name", "CurrentName", 225, false);
             var name = Column("New name", "NewName", 240, false);
@@ -114,13 +115,19 @@ namespace BimTd.Revit
             var originalHint = new Style(typeof(DataGridCell), grid.CellStyle);
             originalHint.Setters.Add(new Setter(ToolTipProperty, new Binding("OriginalName") { StringFormat = "Original name: {0}" }));
             current.CellStyle = originalHint;
+            var originalNumberHint = new Style(typeof(DataGridCell), grid.CellStyle);
+            originalNumberHint.Setters.Add(new Setter(ToolTipProperty, new Binding("Number") { StringFormat = "Original number: {0}" }));
+            currentNumber.CellStyle = originalNumberHint;
+            var previewHeader = new Style(typeof(DataGridColumnHeader), grid.ColumnHeaderStyle);
+            previewHeader.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(198, 90, 17))));
+            name.HeaderStyle = number.HeaderStyle = previewHeader;
             name.CellStyle = ResultCells(false);
             number.CellStyle = ResultCells(true);
             viewports.CellStyle = LockedCells("HasViewports");
-            foreach (var column in new[] { current, name, number }) RevitTableLayout.EditOnDoubleClick(grid, column);
+            foreach (var column in new[] { currentNumber, current, name, number }) RevitTableLayout.EditOnDoubleClick(grid, column);
             grid.BeginningEdit += (s, e) =>
             {
-                if (e.Column != current && !((ModifySheetRenameRow)e.Row.Item).Included) e.Cancel = true;
+                if (e.Column != currentNumber && e.Column != current && !((ModifySheetRenameRow)e.Row.Item).Included) e.Cancel = true;
             };
             ConfigureViewportDetails();
             grid.ItemsSource = rows;

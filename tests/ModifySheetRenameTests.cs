@@ -249,6 +249,25 @@ class ModifySheetRenameTests
             grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[1]);
             Space(grid);
             Check(rows.All(row => !row.Included) && rows[0].ShowViewports, "Space on Include changed the wrong property.");
+            var draft = grid.Columns.Single(c => Equals(c.Header, "Current number"));
+            grid.CurrentCell = new DataGridCellInfo(rows[3], draft);
+            Check(grid.BeginEdit(), "Current number cannot be edited on an excluded sheet.");
+            ((TextBox)draft.GetCellContent(rows[3])).Text = "A1";
+            grid.CommitEdit(DataGridEditingUnit.Cell, true);
+            grid.CommitEdit(DataGridEditingUnit.Row, true);
+            Check(rows[3].Included && rows[3].Number == "A4" && rows[3].NewNumber == "A1", "Current number did not stage the change.");
+            Check(ModifySheetRename.Validate(new[] { rows[3] }, rows.Select(row => row.Number)) != null, "Draft collision was missed.");
+            rows[3].SetSequence("001");
+            rows[3].NewNumber = "Manual";
+            rows[3].CurrentNumber = "A40";
+            rows[3].UpdateRules(new ModifySheetRule(), new ModifySheetRule("A", "B"));
+            Check(rows[3].NewNumber == "B40" && !rows[3].HasSequence, "Preview did not use the edited number.");
+            foreach (var header in Descendants<DataGridColumnHeader>(grid).Where(h => h.Column != null))
+            {
+                bool result = Equals(header.Content, "New number") || Equals(header.Content, "New name");
+                var brush = header.Foreground as SolidColorBrush;
+                Check(result == (brush != null && brush.Color == Color.FromRgb(198, 90, 17)), "Wrong header accent.");
+            }
             var current = grid.Columns.Single(c => c.SortMemberPath == "CurrentName" || Equals(c.Header, "Current name"));
             grid.CurrentCell = new DataGridCellInfo(rows[3], current);
             Check(grid.BeginEdit(), "Current name cannot be edited.");

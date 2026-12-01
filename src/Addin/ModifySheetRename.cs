@@ -22,7 +22,7 @@ namespace BimTd.Revit
     internal sealed class ModifySheetRenameRow : INotifyPropertyChanged
     {
         bool included, showViewports;
-        string currentName, ruleName, ruleNumber, manualName, manualNumber, sequenceDigits;
+        string currentNumber, currentName, ruleName, ruleNumber, manualName, manualNumber, sequenceDigits;
         ModifySheetRule nameRule = new ModifySheetRule();
         ModifySheetRule numberRule = new ModifySheetRule();
         internal ElementId Id { get; private set; }
@@ -35,7 +35,7 @@ namespace BimTd.Revit
         internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected, IList<string> viewports)
         {
             Id = sheet.Id;
-            ruleNumber = Number = sheet.Number;
+            ruleNumber = currentNumber = Number = sheet.Number;
             ruleName = currentName = OriginalName = sheet.Name;
             included = selected;
             Viewports = viewports;
@@ -61,6 +61,21 @@ namespace BimTd.Revit
                 included = value;
                 Notify("Included");
                 Notify("NewName");
+                Notify("NewNumber");
+            }
+        }
+
+        public string CurrentNumber
+        {
+            get { return currentNumber; }
+            set
+            {
+                if (value == currentNumber) return;
+                currentNumber = value ?? "";
+                manualNumber = sequenceDigits = null;
+                ruleNumber = numberRule.Apply(currentNumber);
+                Included = true;
+                Notify("CurrentNumber");
                 Notify("NewNumber");
             }
         }
@@ -123,7 +138,7 @@ namespace BimTd.Revit
 
         void RefreshNumber()
         {
-            string value = sequenceDigits == null ? numberRule.Apply(Number) : numberRule.WithAffixes(sequenceDigits);
+            string value = sequenceDigits == null ? numberRule.Apply(currentNumber) : numberRule.WithAffixes(sequenceDigits);
             if (ruleNumber == value) return;
             ruleNumber = value;
             if (included && manualNumber == null) Notify("NewNumber");
