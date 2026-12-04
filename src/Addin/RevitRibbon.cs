@@ -45,8 +45,22 @@ namespace BimTd.Revit
                 ButtonDialog.Show("Start MCP Server", Engine.McpUnavailableMessage);
                 return Result.Cancelled;
             }
-            try {Engine.Current.Toggle();return Result.Succeeded;}
-            catch(System.Exception){message="Unable to change the bimTD connection.";ButtonDialog.Show(Engine.Current != null && Engine.Current.IsRunning ? "Stop MCP Server" : "Start MCP Server",message);return Result.Failed;}
+            var engine = Engine.Current;
+            var operation = engine != null && engine.IsRunning ? "Stop MCP Server" : "Start MCP Server";
+            try
+            {
+                if (engine == null) throw new System.InvalidOperationException("The bimTD engine is not loaded.");
+                engine.Toggle();
+                return Result.Succeeded;
+            }
+            catch (System.Exception ex)
+            {
+                string directory = engine == null || engine.Host == null ? null : System.IO.Path.GetDirectoryName(engine.Host.EndpointPath);
+                ButtonDialog.Show(operation, ex.GetBaseException().Message +
+                    (directory == null ? "" : "\n\nConnection folder: " + directory) +
+                    "\n\nUse Revit and the desktop client under the same Windows account.");
+                return Result.Cancelled;
+            }
         }
     }
     [Transaction(TransactionMode.ReadOnly)]

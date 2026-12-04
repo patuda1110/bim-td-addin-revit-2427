@@ -16,7 +16,7 @@ export function claudeConfigPath(env) {
   return path.join(directory, 'claude_desktop_config.json');
 }
 
-export function configureClaude(file, command, server) {
+export function configureClaude(file, command, server, runtimeDir) {
   const previous = isFile(file) ? fs.readFileSync(file, 'utf8') : null;
   const doc = previous === null ? {} : JSON.parse(previous.replace(/^\uFEFF/, ''), (_key, value, context) => {
     if (typeof value === 'number' && typeof JSON.rawJSON === 'function') return JSON.rawJSON(context.source);
@@ -27,8 +27,11 @@ export function configureClaude(file, command, server) {
   if (!isObject(doc.mcpServers)) throw Error('Mục mcpServers trong cấu hình Claude không hợp lệ.');
   const current = doc.mcpServers[name] ?? {};
   if (!isObject(current) || (current.env !== undefined && !isObject(current.env))) throw Error('Mục bimTD trong cấu hình Claude không hợp lệ.');
-  if (current.command === command && current.args?.length === 1 && current.args[0] === server && current.env?.[clientKey] === 'claude-desktop') return;
-  doc.mcpServers[name] = { ...current, command, args: [server], env: { ...current.env, [clientKey]: 'claude-desktop' } };
+  const env = { ...current.env, [clientKey]: 'claude-desktop' };
+  if (runtimeDir) env.BIMTD_RUNTIME_DIR = runtimeDir;
+  if (current.command === command && current.args?.length === 1 && current.args[0] === server &&
+      current.env?.[clientKey] === 'claude-desktop' && (!runtimeDir || current.env.BIMTD_RUNTIME_DIR === runtimeDir)) return;
+  doc.mcpServers[name] = { ...current, command, args: [server], env };
   const next = JSON.stringify(doc, null, 2) + '\n';
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = file + '.' + randomUUID() + '.tmp';
@@ -105,7 +108,7 @@ function main() {
   if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
   if (client === 'claude') {
     const file = claudeConfigPath(process.env);
-    const backup = configureClaude(file, process.execPath, server);
+    const backup = configureClaude(file, process.execPath, server, path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime'));
     if (backup) console.log('Bản sao: ' + backup);
     console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
   } else if (client === 'codex') {

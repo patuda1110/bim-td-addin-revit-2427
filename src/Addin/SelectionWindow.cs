@@ -26,6 +26,8 @@ namespace BimTd.Revit
         readonly Func<SelectionField, double, string> formatSavedNumber;
         readonly Func<bool, string, IList<SelectionRecord>> collectCategory;
         internal event Action<string> FocusElementRequested;
+        internal event Action<IList<SelectionRecord>> ApplyRequested;
+        internal Action<Action> InRevit = action => action();
         readonly Brush filterNameBrush = new SolidColorBrush(Color.FromRgb(198, 90, 17));
         readonly Button saveFilter = ToolButton("Create Filter");
         readonly Button loadFilter = ToolButton("Run");
@@ -137,10 +139,10 @@ namespace BimTd.Revit
             scope.Items.Add("Entire project"); scope.Items.Add("Current view"); scope.SelectedIndex = currentViewOnly ? 1 : 0;
             scope.ToolTip = "Current view uses the Revit view that was active when Elements opened.";
             Grid.SetColumn(scope, 2); tools.Children.Add(scope);
-            saveFilter.Click += (s, e) => {
+            saveFilter.Click += (s, e) => InRevit(() => {
                 if (editingPresetName == null) ShowCreateFilterDialog();
                 else if (SavePreset(editingPresetName)) ShowBrowser();
-            };
+            });
             createFilter.Background = new SolidColorBrush(Color.FromRgb(198, 90, 17)); createFilter.Foreground = Brushes.White;
             createFilter.Click += (s, e) => BeginCreateFilter();
             backToSaved.ToolTip = "Back to Elements and saved filters.";
@@ -195,19 +197,19 @@ namespace BimTd.Revit
                 if (e.Key != System.Windows.Input.Key.Enter) return;
                 savedSearchTimer.Stop();
                 var chosen = savedFilters.SelectedItem as SelectionPreset;
-                if (chosen != null && savedFilters.Text == chosen.Name) LoadPreset(chosen);
+                if (chosen != null && savedFilters.Text == chosen.Name) InRevit(() => LoadPreset(chosen));
                 e.Handled = true;
             };
             Grid.SetColumn(savedFilters, 1); savedFilterBar.Children.Add(savedFilters);
             SetActionIcon(loadFilter, "Run", "M7,4 L21,14 L7,24 Z");
             loadFilter.Click += (s, e) => {
                 var chosen = savedFilters.SelectedItem as SelectionPreset;
-                if (chosen != null && savedFilters.Text == chosen.Name) LoadPreset(chosen);
+                if (chosen != null && savedFilters.Text == chosen.Name) InRevit(() => LoadPreset(chosen));
             };
             savedActions.Children.Add(loadFilter);
             SetActionIcon(editFilter, "Edit", "M5,18 L17,6 L22,11 L10,23 L4,24 Z M15,8 L20,13 M4,24 L7,19 M18,5 L20,3 L25,8 L23,10");
             editFilter.Margin = new Thickness(4, 0, 0, 0);
-            editFilter.Click += (s, e) => EditChosenPreset();
+            editFilter.Click += (s, e) => InRevit(EditChosenPreset);
             savedActions.Children.Add(editFilter);
             SetActionIcon(undoFilterDelete, "Undo", "M11,6 L4,13 L11,20 M4,13 H17 A6,6 0 0 1 23,19 V23");
             undoFilterDelete.Margin = new Thickness(4, 0, 0, 0);
@@ -296,7 +298,7 @@ namespace BimTd.Revit
             Grid.SetRow(previewFrame, 1); previewView.Children.Add(previewFrame); body.Children.Add(previewView);
             previewRules.MouseDoubleClick += (s, e) => {
                 var row = ItemsControl.ContainerFromElement(previewRules, e.OriginalSource as DependencyObject) as DataGridRow;
-                if (row != null) EditChosenPreset();
+                if (row != null) InRevit(EditChosenPreset);
             };
 
             var resultLayout = new Grid { Margin = new Thickness(resultsInset) };
@@ -330,11 +332,15 @@ namespace BimTd.Revit
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             select.Background = new SolidColorBrush(Color.FromRgb(198, 90, 17)); select.Foreground = Brushes.White;
             select.Padding = new Thickness(15, 8, 15, 8);
-            select.Click += (s, e) => { debounce.Stop(); Recalculate(); if (ready) DialogResult = true; };
+            select.Click += (s, e) => InRevit(() => {
+                debounce.Stop(); Recalculate();
+                if (ready && ApplyRequested != null) ApplyRequested(SelectedRecords);
+            });
             actions.Children.Add(select);
             var cancel = RevitButtonLayout.Center(new Button { Content = "Cancel", MinWidth = 90, IsCancel = true,
                 Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(12, 8, 12, 8) });
             actions.Children.Add(cancel); Grid.SetColumn(actions, 1); footer.Children.Add(actions);
+            cancel.Click += (s, e) => Close();
             Grid.SetRow(footer, 2); layout.Children.Add(footer);
             if (initialRules != null) foreach (var rule in initialRules) AddRow(rule);
             if (rows.Count == 0) AddRow(EmptyRule());
@@ -348,6 +354,7 @@ namespace BimTd.Revit
             };
             scope.SelectionChanged += (s, e) => {
                 if (updating) return;
+                InRevit(() => {
                 try
                 {
                     var updatedRecords = collect(CurrentViewOnly);
@@ -366,6 +373,7 @@ namespace BimTd.Revit
                     updating = true; scope.SelectedIndex = activeScopeCurrentView ? 1 : 0; updating = false;
                     Fail("Unable to read this scope; the previous scope is retained. " + ex.Message);
                 }
+                });
             };
             Loaded += (s, e) => Recalculate();
         }
@@ -432,12 +440,15 @@ namespace BimTd.Revit
             var focusElement = FocusElementRequested;
             if (updating || row == null || focusElement == null || String.IsNullOrEmpty(row.ElementId) ||
                 row.ElementId.StartsWith("category:", StringComparison.Ordinal)) return;
-            try { focusElement(row.ElementId); }
-            catch (Exception ex)
-            {
-                trackingError.Text = "Unable to show the selected element. " + ex.Message;
-                trackingError.Visibility = Visibility.Visible;
-            }
+            InRevit(() => {
+                if (!ReferenceEquals(availableList.SelectedItem, row)) return;
+                try { focusElement(row.ElementId); }
+                catch (Exception ex)
+                {
+                    trackingError.Text = "Unable to show the selected element. " + ex.Message;
+                    trackingError.Visibility = Visibility.Visible;
+                }
+            });
         }
 
         internal void ShowEditor()
@@ -481,7 +492,7 @@ namespace BimTd.Revit
 
         void PreviewPreset(SelectionPreset preset)
         {
-            LoadPreset(preset, false);
+            InRevit(() => { if (ChosenPreset() == preset) LoadPreset(preset, false); });
         }
 
         void ShowSavedFilterHints(bool noSelection)
@@ -760,7 +771,7 @@ namespace BimTd.Revit
             else Recalculate();
         }
 
-        void Fail(string error)
+        internal void Fail(string error)
         {
             ready = false; SelectedRecords = null; select.IsEnabled = false;
             rulesComplete = false; saveFilter.IsEnabled = false;
@@ -769,6 +780,17 @@ namespace BimTd.Revit
         }
 
         void Recalculate()
+        {
+            if (!updating) InRevit(Evaluate);
+        }
+
+        internal void RefreshModel()
+        {
+            records = collect(CurrentViewOnly);
+            Recalculate();
+        }
+
+        void Evaluate()
         {
             if (updating) return;
             if (!editing && !hasRun && ChosenPreset() == null) { debounce.Stop(); ClearBrowserResults(); return; }

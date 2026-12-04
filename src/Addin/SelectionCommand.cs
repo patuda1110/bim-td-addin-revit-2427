@@ -17,45 +17,116 @@ namespace BimTd.Revit
     [Transaction(TransactionMode.Manual)]
     public sealed class SelectElementsCommand : IExternalCommand
     {
+        static Session current;
+
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
             var ui = data.Application.ActiveUIDocument;
             if (ui == null) return Result.Cancelled;
             try
             {
-                var source = new SelectionSource(ui);
-                bool currentView = false;
-                var original = ui.Selection.GetElementIds();
-                IList<SelectionRule> rules = original.Count == 1
-                    ? source.SampleRules(ui.Document.GetElement(original.First())) : new List<SelectionRule>();
-                var records = source.Collect(currentView);
-                SelectionWindow window;
-                bool accepted;
-                using (var preview = new SelectionPreviewNavigation(ui, original))
+                if (current != null && current.Document.Equals(ui.Document))
                 {
-                    window = new SelectionWindow(records, source.GetFields, source.TryParseNumber, source.Collect, rules, currentView, () => source.Warning,
-                        new SelectionPresetStore(SelectionPresetStore.DefaultFolder), source.PresetContext, source.FormatSavedNumber, source.CollectCategory);
-                    window.FocusElementRequested += id => preview.Show(source.GetElementId(id));
-                    new WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
-                    accepted = window.ShowDialog() == true;
+                    current.Window.RestoreWindow();
+                    return Result.Succeeded;
                 }
-                if (!accepted || window.SelectedRecords == null) return Result.Cancelled;
-                if (data.Application.ActiveUIDocument == null || !ui.Document.Equals(data.Application.ActiveUIDocument.Document))
-                    throw new InvalidOperationException("The active document changed. Open Select Elements again.");
-                var requested = window.SelectedRecords.Select(record => source.GetElementId(record.Id)).ToList();
-                ui.Selection.SetElementIds(requested);
-                var actual = new HashSet<ElementId>(ui.Selection.GetElementIds());
-                int kept = requested.Count(id => actual.Contains(id));
-                if (kept != requested.Count)
-                    ButtonDialog.Show("Elements", "Selected " + kept + " of " + requested.Count + " matching elements. Revit did not retain the remaining elements in the selection.");
+                Stop();
+                current = new Session(ui);
+                current.Window.Show();
                 return Result.Succeeded;
             }
-            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (Exception ex)
             {
-                message = ex.Message;
-                ButtonDialog.Show("Elements", "Unable to select elements.\n\n" + ex.Message);
-                return Result.Failed;
+                Stop();
+                ButtonDialog.Show("Elements", "Unable to open Elements.\n\n" + ex.Message);
+                return Result.Cancelled;
+            }
+        }
+
+        internal static void Stop()
+        {
+            if (current != null) current.Window.Close();
+        }
+
+        internal static void CloseDocument(Document document)
+        {
+            if (current != null && current.Document.Equals(document)) Stop();
+        }
+
+        internal static void DocumentChanged(Document document)
+        {
+            if (current != null && !current.Executing && current.Document.Equals(document)) current.Dirty = true;
+        }
+
+        internal static void OnIdle(UIApplication application)
+        {
+            if (current != null && application != null) current.Run(application);
+        }
+
+        sealed class Session
+        {
+            internal readonly Document Document;
+            internal readonly SelectionWindow Window;
+            readonly SelectionSource source;
+            readonly UIDocument ui;
+            readonly Queue<Action> pending = new Queue<Action>();
+            internal bool Executing, Dirty;
+
+            internal Session(UIDocument ui)
+            {
+                this.ui = ui;
+                Document = ui.Document;
+                source = new SelectionSource(ui);
+                var original = ui.Selection.GetElementIds();
+                IList<SelectionRule> rules = original.Count == 1
+                    ? source.SampleRules(Document.GetElement(original.First())) : new List<SelectionRule>();
+                var preview = new SelectionPreviewNavigation(ui);
+                Window = new SelectionWindow(source.Collect(false), source.GetFields, source.TryParseNumber, source.Collect, rules, false,
+                    () => source.Warning, new SelectionPresetStore(SelectionPresetStore.DefaultFolder), source.PresetContext,
+                    source.FormatSavedNumber, source.CollectCategory);
+                Window.InRevit = action => {
+                    if (Executing) action();
+                    else if (current == this) pending.Enqueue(action);
+                };
+                Window.FocusElementRequested += id => preview.Show(source.GetElementId(id));
+                Window.ApplyRequested += Select;
+                Window.Closed += (s, e) => { pending.Clear(); if (current == this) current = null; };
+                new WindowInteropHelper(Window).Owner = ui.Application.MainWindowHandle;
+            }
+
+            internal void Run(UIApplication app)
+            {
+                if (Executing || (!Dirty && pending.Count == 0)) return;
+                if (!Document.IsValidObject) { Window.Close(); return; }
+                if (app.ActiveUIDocument == null || !Document.Equals(app.ActiveUIDocument.Document))
+                {
+                    if (pending.Count != 0)
+                    {
+                        pending.Clear();
+                        Window.Fail("Activate the project where Elements was opened.");
+                        Dirty = true;
+                    }
+                    return;
+                }
+                Executing = true;
+                try
+                {
+                    if (Dirty) { Dirty = false; source.Invalidate(); Window.RefreshModel(); }
+                    while (current == this && pending.Count != 0) pending.Dequeue()();
+                }
+                catch (Exception ex) { pending.Clear(); Window.Fail(ex.Message); }
+                finally { Executing = false; }
+            }
+
+            void Select(IList<SelectionRecord> records)
+            {
+                var requested = records.Select(record => source.GetElementId(record.Id)).ToList();
+                ui.Selection.SetElementIds(requested.Where(id => Document.GetElement(id) != null).ToList());
+                var actual = new HashSet<ElementId>(ui.Selection.GetElementIds());
+                int kept = requested.Count(actual.Contains);
+                if (kept != requested.Count)
+                    ButtonDialog.Show("Elements", "Selected " + kept + " of " + requested.Count + " matching elements.");
+                Window.Close();
             }
         }
     }

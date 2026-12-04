@@ -315,8 +315,15 @@ internal static class SelectionWindowTests
             window.ShowEditor();
             var grid = (DataGrid)Member(window, "availableList");
             Check(tracked.Count == 0, "Populating Available triggered Revit tracking.");
+            var idle = new Queue<Action>();
+            window.Show();
+            window.InRevit = idle.Enqueue;
+            grid.SelectedIndex = 1;
             grid.SelectedIndex = 0;
-            Check(tracked.SequenceEqual(new[] { "wall1" }), "Selecting a real row did not track its element.");
+            Check(tracked.Count == 0, "Tracking ran outside the Revit API callback.");
+            while (idle.Count != 0) idle.Dequeue()();
+            Check(window.IsVisible && tracked.SequenceEqual(new[] { "wall1" }), "Only the latest result should track, with the window still open.");
+            window.InRevit = action => action();
             Check(SelectedIds(window) == "wall1,wall2,wall3,category:walls" && Select(window).IsEnabled,
                 "Previewing one row changed the matching selection.");
             grid.SelectedIndex = grid.Items.Count - 1;

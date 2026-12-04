@@ -7,7 +7,7 @@ using Autodesk.Revit.UI;
 
 namespace BimTd.Revit
 {
-    // This adapter is used only on the Revit command thread while the modal dialog is open.
+    // Model reads run inside the command or a Revit Idling callback.
     internal sealed class SelectionSource
     {
         private sealed class ParameterField
@@ -60,6 +60,18 @@ namespace BimTd.Revit
                 return accessErrors == 0 ? String.Empty : String.Format(CultureInfo.InvariantCulture,
                     "{0} parameter or property reads failed. Some fields or values are unavailable. First error: {1}", accessErrors, firstError);
             }
+        }
+
+        internal void Invalidate()
+        {
+            categoryResults.Clear();
+            elements.Clear();
+            elementTypes.Clear();
+            categories.Clear();
+            parameterFields.Clear();
+            categoryCatalog = null;
+            accessErrors = 0;
+            firstError = null;
         }
 
         internal string PresetContext

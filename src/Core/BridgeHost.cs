@@ -44,7 +44,6 @@ namespace BimTd.Core
                 var acl = new DirectorySecurity(); acl.SetAccessRuleProtection(true, false);
                 SecurityIdentifier owner;
                 using (var identity = WindowsIdentity.GetCurrent()) { owner = identity.User; }
-                acl.SetOwner(owner);
                 foreach (var sid in new[] { owner, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
                     acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
                         InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));

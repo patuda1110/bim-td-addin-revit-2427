@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { promisify } from 'node:util';
-import { discoverEndpoint } from './bridge.mjs';
+import { discoverEndpoint, windowsPowerShell } from './bridge.mjs';
 
 const exec = promisify(execFile);
 
@@ -21,7 +21,7 @@ export async function desktopParent() {
     'if($p.ParentProcessId -eq $ancestor){break}',
     '$ancestor=$p.ParentProcessId}'].join('\n');
   try {
-    const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+    const { stdout } = await exec(windowsPowerShell, ['-NoProfile', '-NonInteractive', '-Command', script],
       { windowsHide: true, timeout: 8000, maxBuffer: 1024 });
     return stdout.trim();
   } catch { return ''; }

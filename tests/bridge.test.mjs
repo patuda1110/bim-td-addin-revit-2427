@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,mkdir,copyFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {once} from 'node:events';
@@ -18,6 +21,26 @@ test('authenticated TCP request returns actual peer data',async t=>{
   let captured; const f=await fixture(t,(s,r)=>{captured=r;s.end(JSON.stringify({id:r.id,ok:true,result:{title:'TCP document',connection:{pid:f.endpoint.pid,session:f.endpoint.session,year:f.endpoint.year,processStartedUtc:f.endpoint.processStartedUtc}}})+'\n');});
   const {callBridge}=await import('../server/bridge.mjs');const r=await callBridge('document',{}, {runtimeDir:f.runtimeDir});
   assert.equal(r.title,'TCP document');assert.equal(captured.token,f.endpoint.token);assert.equal(captured.session,'one');assert.equal(captured.operation,'document');
+});
+test('a separately installed desktop client finds Revit in the Windows user profile with an empty PATH', {skip:process.platform !== 'win32'}, async t => {
+  const f = await fixture(t, (socket, request) => {
+    assert.equal(request.token, f.endpoint.token);
+    const {pid,session,year,processStartedUtc} = f.endpoint;
+    socket.end(JSON.stringify({id:request.id,ok:true,result:{title:'Office QA',connection:{pid,session,year,processStartedUtc}}}) + '\n');
+  });
+  const profile = path.join(f.runtimeDir, 'user profile');
+  const discovery = path.join(profile, 'bimTD', 'runtime');
+  const client = path.join(f.runtimeDir, 'separate client installation');
+  await mkdir(discovery, {recursive:true});
+  await mkdir(client);
+  await copyFile(new URL('../server/bridge.mjs',import.meta.url), path.join(client,'bridge.mjs'));
+  await writeFile(path.join(discovery,`revit-${f.endpoint.pid}.json`), JSON.stringify(f.endpoint));
+  const url = pathToFileURL(path.join(client, 'bridge.mjs')).href;
+  const code = `import {callBridge} from ${JSON.stringify(url)}; console.log((await callBridge('document')).title)`;
+  const env = {...process.env, LOCALAPPDATA:profile, BIMTD_RUNTIME_DIR:''};
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') env[key] = '';
+  const result = await promisify(execFile)(process.execPath, ['--input-type=module','-e',code], {env,windowsHide:true,timeout:15000});
+  assert.equal(result.stdout.trim(), 'Office QA');
 });
 test('write transport loss reports unknown outcome and missing dryRun defaults true',async t=>{
   const f=await fixture(t,s=>s.end());

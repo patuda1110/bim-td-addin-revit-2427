@@ -7,14 +7,17 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 export const MAX_BYTES = 1024 * 1024;
-export const defaultRuntimeDir = fileURLToPath(new URL('../runtime/', import.meta.url));
+export const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const legacyRuntimeDir = fileURLToPath(new URL('../runtime/', import.meta.url));
+export const defaultRuntimeDir = process.env.BIMTD_RUNTIME_DIR ||
+  (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime') : legacyRuntimeDir);
 function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 export async function readProcessStart(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   if (process.platform !== 'win32') return null;
   try {
     const command = `[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().ToString('o')`;
-    const {stdout} = await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,timeout:3000,maxBuffer:8192});
+    const {stdout} = await promisify(execFile)(windowsPowerShell,['-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,timeout:5000,maxBuffer:8192});
     return stdout.trim();
   } catch { return null; }
 }
@@ -25,10 +28,10 @@ function valid(e) {
     typeof e.session === 'string' && e.session.length > 0 && e.session.length <= 128 &&
     typeof e.processStartedUtc === 'string' && Number.isFinite(Date.parse(e.processStartedUtc));
 }
-export async function discoverEndpoint({ runtimeDir = defaultRuntimeDir, pid, isAlive = alive, getStart = readProcessStart } = {}) {
+async function readEndpoints(runtimeDir, pid, isAlive, getStart) {
   let names;
   try { names = await readdir(runtimeDir); } catch (e) {
-    if (e.code === 'ENOENT') throw Error('bimTD chưa kết nối. Mở Revit và nhấn Start MCP Server trên tab bimTD.');
+    if (e.code === 'ENOENT') return [];
     throw Error('Không đọc được thư mục kết nối bimTD của tài khoản Windows hiện tại.');
   }
   const endpoints = [];
@@ -43,6 +46,12 @@ export async function discoverEndpoint({ runtimeDir = defaultRuntimeDir, pid, is
       }
     } catch { /* Incomplete or stale discovery files are not usable endpoints. */ }
   }
+  return endpoints;
+}
+export async function discoverEndpoint({ runtimeDir, pid, isAlive = alive, getStart = readProcessStart } = {}) {
+  let endpoints = await readEndpoints(runtimeDir ?? defaultRuntimeDir, pid, isAlive, getStart);
+  if (!endpoints.length && runtimeDir === undefined && defaultRuntimeDir !== legacyRuntimeDir)
+    endpoints = await readEndpoints(legacyRuntimeDir, pid, isAlive, getStart);
   if (!endpoints.length) throw Error('bimTD chưa kết nối với Revit đích. Nhấn Start MCP Server trên tab bimTD.');
   if (endpoints.length > 1) throw Error('Có nhiều Revit đang kết nối. Khởi chạy server với --pid <PID> để chọn đúng phiên.');
   return endpoints[0];

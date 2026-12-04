@@ -35,6 +35,13 @@ test('registration preserves Claude settings, another server and existing enviro
   assert.deepEqual(saved.mcpServers['bim-td-revit'], { command: 'node', args: ['folder with spaces/main.mjs'], env: { OTHER: 'keep', BIMTD_MCP_CLIENT: 'claude-desktop' } });
   assert.equal(configureClaude(file, 'node', 'folder with spaces/main.mjs'), undefined);
   assert.equal(fs.readdirSync(dir).length, 2);
+  const runtime = path.join(dir, 'local profile', 'bimTD', 'runtime');
+  configureClaude(file, 'node', 'folder with spaces/main.mjs', runtime);
+  const updated = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers;
+  assert.deepEqual(updated.other, { command: 'keep' });
+  assert.equal(updated['bim-td-revit'].env.OTHER, 'keep');
+  assert.equal(updated['bim-td-revit'].env.BIMTD_RUNTIME_DIR, runtime);
+  assert.equal(configureClaude(file, 'node', 'folder with spaces/main.mjs', runtime), undefined);
 });
 
 test('an invalid existing Claude document remains intact; first use creates the desktop file', t => {

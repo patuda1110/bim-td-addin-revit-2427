@@ -60,11 +60,13 @@ namespace BimTd.Revit
             try
             {
                 Dispatcher = new RevitDispatcher(); Dispatcher.Initialize();
-                Scripts = new ScriptService(root, Dispatcher);
-                Host = new BridgeHost(Path.Combine(root, "runtime"), app.ControlledApplication.VersionNumber, Scripts.Dispatch);
+                var userRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "bimTD");
+                Scripts = new ScriptService(userRoot, Dispatcher);
+                Host = new BridgeHost(Path.Combine(userRoot, "runtime"), app.ControlledApplication.VersionNumber, Scripts.Dispatch);
                 app.Idling += OnIdling;
                 app.ViewActivated += OnViewActivated;
                 app.ControlledApplication.DocumentClosing += OnDocumentClosing;
+                app.ControlledApplication.DocumentChanged += OnDocumentChanged;
                 app.ControlledApplication.DocumentClosed += OnDocumentClosed;
                 Current = this;
                 ribbon = RevitRibbonButton.Capture(app);
@@ -95,6 +97,7 @@ namespace BimTd.Revit
         public void Stop()
         {
             ClashReviewSession.Stop();
+            SelectElementsCommand.Stop();
             AnnotationOverlapSession.Stop();
             EmptyTagsSession.Stop();
             ModifyFamiliesSession.Stop();
@@ -103,6 +106,7 @@ namespace BimTd.Revit
                 application.Idling -= OnIdling;
                 application.ViewActivated -= OnViewActivated;
                 application.ControlledApplication.DocumentClosing -= OnDocumentClosing;
+                application.ControlledApplication.DocumentChanged -= OnDocumentChanged;
                 application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
             }
             if (Host != null) { Host.Dispose(); Host = null; }
@@ -172,6 +176,7 @@ namespace BimTd.Revit
             if (uiapp != null) mainWindow = uiapp.MainWindowHandle;
             UpdateOptionsStatus();
             if (Dispatcher != null) Dispatcher.OnIdling();
+            SelectElementsCommand.OnIdle(uiapp);
         }
         void UpdateOptionsStatus()
         {
@@ -190,7 +195,10 @@ namespace BimTd.Revit
                 catch (UnauthorizedAccessException) { }
             }
         }
-        void OnDocumentClosing(object sender, Autodesk.Revit.DB.Events.DocumentClosingEventArgs args) { FloorPlanActions.Forget(args.Document); }
+        void OnDocumentClosing(object sender, Autodesk.Revit.DB.Events.DocumentClosingEventArgs args)
+        { SelectElementsCommand.CloseDocument(args.Document); FloorPlanActions.Forget(args.Document); }
+        void OnDocumentChanged(object sender, Autodesk.Revit.DB.Events.DocumentChangedEventArgs args)
+        { SelectElementsCommand.DocumentChanged(args.GetDocument()); }
         void OnDocumentClosed(object sender, Autodesk.Revit.DB.Events.DocumentClosedEventArgs args) { EmptyTagsSession.CloseIfDocumentClosed(); }
         void OnViewActivated(object sender, ViewActivatedEventArgs args)
         {
