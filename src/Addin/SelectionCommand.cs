@@ -126,7 +126,6 @@ namespace BimTd.Revit
                 int kept = requested.Count(actual.Contains);
                 if (kept != requested.Count)
                     ButtonDialog.Show("Elements", "Selected " + kept + " of " + requested.Count + " matching elements.");
-                Window.Close();
             }
         }
     }

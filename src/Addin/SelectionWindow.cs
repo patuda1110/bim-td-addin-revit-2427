@@ -116,15 +116,17 @@ namespace BimTd.Revit
             this.collectCategory = collectCategory;
             activeScopeCurrentView = currentViewOnly;
             Title = "bimTD - Elements";
-            Width = 1280; Height = 720; MinWidth = 1160; MinHeight = 470;
+            Width = 1280; Height = 720; ResizeMode = ResizeMode.CanResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             Background = new SolidColorBrush(Color.FromRgb(246, 247, 249));
-            var layout = new Grid { Margin = new Thickness(20) };
+            var layout = new Grid();
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Content = layout;
+            var frame = new Grid { Margin = new Thickness(20) };
+            frame.Children.Add(new FilterViewport(layout));
+            Content = frame;
             var heading = new StackPanel();
             createFilter.Margin = new Thickness(8, 0, 0, 0); createFilter.Height = BrowserControlHeight;
             heading.Children.Add(pageTitle);
@@ -431,6 +433,34 @@ namespace BimTd.Revit
             previewView.Visibility = savedFilterBar.Visibility = savedActions.Visibility = createFilter.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
             backToSaved.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
             ShowSavedFilterHints(false);
+        }
+
+        // Constrain only the scrollable form. Keep the results grid measured to a
+        // finite viewport even when a filter matches thousands of model elements.
+        sealed class FilterViewport : ScrollViewer
+        {
+            readonly Grid form;
+            internal FilterViewport(Grid form)
+            {
+                this.form = form;
+                Content = form;
+                HorizontalScrollBarVisibility = VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                Focusable = false;
+            }
+
+            protected override Size MeasureOverride(Size available)
+            {
+                const double formWidth = 980, formHeight = 370;
+                double width = double.IsInfinity(available.Width) ? formWidth : available.Width;
+                double height = double.IsInfinity(available.Height) ? formHeight : available.Height;
+                bool horizontal = width < formWidth;
+                bool vertical = height - (horizontal ? SystemParameters.HorizontalScrollBarHeight : 0) < formHeight;
+                if (vertical) width -= SystemParameters.VerticalScrollBarWidth;
+                if (width < formWidth) height -= SystemParameters.HorizontalScrollBarHeight;
+                form.Width = Math.Max(formWidth, width);
+                form.Height = Math.Max(formHeight, height);
+                return base.MeasureOverride(available);
+            }
         }
 
         void TrackAvailableSelection()

@@ -14,6 +14,8 @@ using BimTd.Revit;
 
 internal static class SelectionWindowTests
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool IsWindowEnabled(IntPtr window);
     sealed class TestInputSource : PresentationSource
     {
         public override Visual RootVisual { get; set; }
@@ -132,7 +134,6 @@ internal static class SelectionWindowTests
             var window = new SelectionWindow(CategoryCatalog(), HierarchyFields, Parse, current => CategoryCatalog(), new List<SelectionRule>(), false, () => null,
                 new SelectionPresetStore(Path.Combine(presetRoot, Guid.NewGuid().ToString("N"))), "test-model", null, (current, key) => HierarchyRecords(key));
             windows.Add(window);
-            Check(Descendants<Button>((DependencyObject)window.Content).Any(button => object.Equals(button.Content, "+ New Filter") && button.Visibility == Visibility.Visible), "Landing page has no + New Filter.");
             Check(((Button)Member(window, "saveFilter")).Visibility != Visibility.Visible, "Save Filter appears before Create Filter.");
             Check(((Grid)Member(window, "editorView")).Visibility == Visibility.Collapsed && ((Grid)Member(window, "previewView")).Visibility == Visibility.Visible, "Filter editor is shown on launch.");
             var notice = (DockPanel)Member(window, "emptySavedFiltersNotice");
@@ -143,6 +144,7 @@ internal static class SelectionWindowTests
             content.Arrange(new Rect(0, 0, 1240, 680));
             content.UpdateLayout();
             var dropdown = (ComboBox)Member(window, "savedFilters");
+            Check(Descendants<Button>(content).Any(button => object.Equals(button.Content, "+ New Filter") && button.Visibility == Visibility.Visible), "Landing page has no + New Filter.");
             var dropdownBottom = dropdown.TranslatePoint(new Point(0, dropdown.ActualHeight), content);
             var noticeTop = notice.TranslatePoint(new Point(), content);
             Check(Math.Abs(noticeTop.X - dropdownBottom.X) < 0.5 && noticeTop.Y >= dropdownBottom.Y
@@ -304,6 +306,38 @@ internal static class SelectionWindowTests
             Check(grid.ActualWidth - grid.Columns.Sum(column => column.ActualWidth) <= SystemParameters.VerticalScrollBarWidth + 3, "Available has a trailing blank column after resizing.");
             window.ShowBrowser(); RenderWindow(window, Path.Combine(Path.GetDirectoryName(args[0]), "elements-available-empty.png"));
             Check(grid.Items.Count == 0 && grid.ActualWidth - grid.Columns.Sum(column => column.ActualWidth) <= SystemParameters.VerticalScrollBarWidth + 3, "Empty Available has filler space.");
+        });
+        Test("Elements resizes freely while tracking and restores its previous size", delegate {
+            var window = Window(Rule("category", "walls"));
+            var owner = new Window { Width = 300, Height = 200, ShowInTaskbar = false };
+            owner.Show();
+            try {
+                window.Owner = owner;
+                window.Show();
+                var viewport = Descendants<ScrollViewer>((DependencyObject)window.Content).First(v => v.GetType().Name == "FilterViewport");
+                var table = (DataGrid)Member(window, "availableList");
+                var tracked = new List<string>();
+                window.FocusElementRequested += tracked.Add;
+                table.SelectedIndex = 0;
+                window.Width = 430; window.Height = 275;
+                window.UpdateLayout(); DrainDispatcher();
+                Check(window.ActualWidth < 435 && window.ActualHeight < 280 && viewport.ScrollableWidth > 0 && viewport.ScrollableHeight > 0,
+                    "Narrowing Elements must scroll its content instead of clamping the window.");
+                viewport.ScrollToRightEnd(); viewport.ScrollToBottom(); window.UpdateLayout();
+                Check(viewport.HorizontalOffset > 0 && viewport.VerticalOffset > 0 && table.SelectedIndex == 0, "Scrolling lost access to results or reset tracking.");
+                window.Width = 1200; window.Height = 650; window.UpdateLayout(); DrainDispatcher();
+                Check(viewport.ScrollableWidth < 1 && viewport.ScrollableHeight < 1 && tracked.Count == 1, "Expanding left unnecessary scrollbars or tracked the result again.");
+                var ownerHandle = new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+                Check(IsWindowEnabled(ownerHandle) && window.IsVisible, "The model owner is unavailable during preview.");
+                var minimize = Descendants<Button>((DependencyObject)window.Content).First(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Minimize");
+                Click(minimize); window.UpdateLayout(); DrainDispatcher();
+                Check(window.ActualHeight < 80 && IsWindowEnabled(ownerHandle), "Compact preview blocked its native owner.");
+                window.RestoreWindow(); window.UpdateLayout(); DrainDispatcher();
+                Check(Math.Abs(window.ActualWidth - 1200) < 3 && Math.Abs(window.ActualHeight - 650) < 3 && tracked.Count == 1,
+                    "Restoring changed size or focused the model element again.");
+                window.Close();
+                Check(owner.IsEnabled && tracked.Count == 1, "Closing unexpectedly triggered tracking.");
+            } finally { owner.Close(); }
         });
         Test("Available tracks a real row without changing the matches", delegate {
             var tracked = new List<string>();
