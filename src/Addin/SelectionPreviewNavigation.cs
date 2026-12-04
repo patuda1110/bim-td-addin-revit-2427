@@ -7,18 +7,26 @@ namespace BimTd.Revit
 {
     internal sealed class SelectionPreviewNavigation
     {
-        readonly UIDocument ui;
         readonly Document document;
         View3D previewView;
+        ElementId openingView;
+        DateTime openDeadline;
 
         internal SelectionPreviewNavigation(UIDocument ui)
         {
-            this.ui = ui;
             document = ui.Document;
         }
 
-        internal void Show(ElementId id)
+        internal bool TryShow(UIDocument ui, ElementId id)
         {
+            // A view change posted by a modeless tool completes after the API callback returns.
+            if (openingView != null)
+            {
+                if (ui.ActiveView.Id != openingView && DateTime.UtcNow < openDeadline) return false;
+                bool opened = ui.ActiveView.Id == openingView;
+                openingView = null;
+                if (!opened) throw new InvalidOperationException("Revit could not open the tracking view. Finish the active command and select the row again.");
+            }
             var element = document.GetElement(id);
             if (element == null) throw new InvalidOperationException("The element is no longer available.");
             if (!document.IsReadOnly && !element.ViewSpecific)
@@ -27,18 +35,35 @@ namespace BimTd.Revit
                 {
                     if (bounds != null)
                     {
-                        var view = FindOrCreateView();
-                        if (view != null) { ClashPairFocus.ShowElement(ui, view, element); return; }
+                        var view = FindOrCreateView(ui);
+                        if (view != null)
+                        {
+                            if (!Activate(ui, view)) return false;
+                            ClashPairFocus.ShowElement(ui, view, element);
+                            return true;
+                        }
                     }
                 }
             }
             var owner = document.GetElement(element.OwnerViewId) as View;
-            if (owner != null && !owner.IsTemplate && owner.Id != ui.ActiveView.Id) ui.ActiveView = owner;
+            if (owner != null && !owner.IsTemplate && !Activate(ui, owner)) return false;
             ui.Selection.SetElementIds(new[] { id });
             ui.ShowElements(id);
+            return true;
         }
 
-        View3D FindOrCreateView()
+        bool Activate(UIDocument ui, View target)
+        {
+            if (ui.ActiveView.Id == target.Id) return true;
+            ui.RequestViewChange(target);
+            openingView = target.Id;
+            openDeadline = DateTime.UtcNow.AddSeconds(20);
+            return false;
+        }
+
+        internal void CancelPending() { openingView = null; }
+
+        View3D FindOrCreateView(UIDocument ui)
         {
             var active = ui.ActiveView as View3D;
             if (ClashReviewGraphics.CanReview(active)) return active;

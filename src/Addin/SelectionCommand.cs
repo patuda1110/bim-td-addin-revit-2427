@@ -68,6 +68,8 @@ namespace BimTd.Revit
             internal readonly Document Document;
             internal readonly SelectionWindow Window;
             readonly SelectionSource source;
+            readonly SelectionPreviewNavigation preview;
+            string focusId;
             readonly UIDocument ui;
             readonly Queue<Action> pending = new Queue<Action>();
             internal bool Executing, Dirty;
@@ -80,7 +82,7 @@ namespace BimTd.Revit
                 var original = ui.Selection.GetElementIds();
                 IList<SelectionRule> rules = original.Count == 1
                     ? source.SampleRules(Document.GetElement(original.First())) : new List<SelectionRule>();
-                var preview = new SelectionPreviewNavigation(ui);
+                preview = new SelectionPreviewNavigation(ui);
                 Window = new SelectionWindow(source.Collect(false), source.GetFields, source.TryParseNumber, source.Collect, rules, false,
                     () => source.Warning, new SelectionPresetStore(SelectionPresetStore.DefaultFolder), source.PresetContext,
                     source.FormatSavedNumber, source.CollectCategory);
@@ -88,7 +90,7 @@ namespace BimTd.Revit
                     if (Executing) action();
                     else if (current == this) pending.Enqueue(action);
                 };
-                Window.FocusElementRequested += id => preview.Show(source.GetElementId(id));
+                Window.FocusElementRequested += id => focusId = id;
                 Window.ApplyRequested += Select;
                 Window.Closed += (s, e) => { pending.Clear(); if (current == this) current = null; };
                 new WindowInteropHelper(Window).Owner = ui.Application.MainWindowHandle;
@@ -96,10 +98,12 @@ namespace BimTd.Revit
 
             internal void Run(UIApplication app)
             {
-                if (Executing || (!Dirty && pending.Count == 0)) return;
+                if (Executing || (!Dirty && pending.Count == 0 && focusId == null)) return;
                 if (!Document.IsValidObject) { Window.Close(); return; }
                 if (app.ActiveUIDocument == null || !Document.Equals(app.ActiveUIDocument.Document))
                 {
+                    focusId = null;
+                    preview.CancelPending();
                     if (pending.Count != 0)
                     {
                         pending.Clear();
@@ -111,8 +115,16 @@ namespace BimTd.Revit
                 Executing = true;
                 try
                 {
-                    if (Dirty) { Dirty = false; source.Invalidate(); Window.RefreshModel(); }
                     while (current == this && pending.Count != 0) pending.Dequeue()();
+                    if (current != this) return;
+                    if (focusId != null && focusId == Window.SelectedPreviewId)
+                    {
+                        try { if (!preview.TryShow(app.ActiveUIDocument, source.GetElementId(focusId))) return; }
+                        catch (Exception ex) { Window.PreviewFailed(ex); }
+                    }
+                    focusId = null;
+                    preview.CancelPending();
+                    if (Dirty) { Dirty = false; source.Invalidate(); Window.RefreshModel(); }
                 }
                 catch (Exception ex) { pending.Clear(); Window.Fail(ex.Message); }
                 finally { Executing = false; }

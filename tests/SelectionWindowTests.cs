@@ -357,6 +357,10 @@ internal static class SelectionWindowTests
             Check(tracked.Count == 0, "Tracking ran outside the Revit API callback.");
             while (idle.Count != 0) idle.Dequeue()();
             Check(window.IsVisible && tracked.SequenceEqual(new[] { "wall1" }), "Only the latest result should track, with the window still open.");
+            grid.SelectedIndex = 1;
+            grid.SelectedIndex = -1;
+            while (idle.Count != 0) idle.Dequeue()();
+            Check(window.SelectedPreviewId == null && tracked.SequenceEqual(new[] { "wall1" }), "Deselecting must cancel an outstanding focus without navigating elsewhere.");
             window.InRevit = action => action();
             Check(SelectedIds(window) == "wall1,wall2,wall3,category:walls" && Select(window).IsEnabled,
                 "Previewing one row changed the matching selection.");

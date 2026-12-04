@@ -463,6 +463,17 @@ namespace BimTd.Revit
             }
         }
 
+        internal string SelectedPreviewId
+        {
+            get { var row = availableList.SelectedItem as AvailableRow; return row == null ? null : row.ElementId; }
+        }
+
+        internal void PreviewFailed(Exception error)
+        {
+            trackingError.Text = "Unable to show the selected element. " + error.Message;
+            trackingError.Visibility = Visibility.Visible;
+        }
+
         void TrackAvailableSelection()
         {
             trackingError.Visibility = Visibility.Collapsed;
@@ -473,11 +484,7 @@ namespace BimTd.Revit
             InRevit(() => {
                 if (!ReferenceEquals(availableList.SelectedItem, row)) return;
                 try { focusElement(row.ElementId); }
-                catch (Exception ex)
-                {
-                    trackingError.Text = "Unable to show the selected element. " + ex.Message;
-                    trackingError.Visibility = Visibility.Visible;
-                }
+                catch (Exception ex) { PreviewFailed(ex); }
             });
         }
 
