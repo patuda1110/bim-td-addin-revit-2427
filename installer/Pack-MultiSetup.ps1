@@ -1,3 +1,4 @@
+param([string]$VerifiedBuildCache)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = Join-Path $root 'bimTD-Revit-2024-2027.exe'
@@ -58,6 +59,24 @@ foreach ($variant in $variants) {
 # The setup recognizes unchanged files from previously verified installers as well as this build.
 $knownCatalog = Join-Path $payloadRoot 'known-package-files.txt'
 $knownFiles = @(Get-Content -LiteralPath (Join-Path $root 'KnownPackageFiles.txt')) + @($inventory)
+# Include inventories from locally verified earlier builds so a later setup recognizes
+# their generated DLL names and build metadata. The checked-in catalog covers clean machines.
+if ($VerifiedBuildCache -and (Test-Path -LiteralPath $VerifiedBuildCache -PathType Container)) {
+    foreach ($build in Get-ChildItem -LiteralPath $VerifiedBuildCache -Directory) {
+        if ($build.Name -cnotmatch '^[0-9a-f]{40}$') { continue }
+        $receipt = Join-Path $build.FullName 'verified-uninstall.sha256'
+        if (!(Test-Path -LiteralPath $receipt -PathType Leaf)) { continue }
+        $previous = Join-Path $build.FullName 'source\installer\uninstall.exe'
+        if ((Get-FileHash -LiteralPath $previous).Hash -cne [IO.File]::ReadAllText($receipt).Trim()) {
+            throw "Previous package inventory differs from its QA receipt: $previous"
+        }
+        $assembly = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes($previous))
+        $reader = [IO.StreamReader]::new($assembly.GetManifestResourceStream('OwnedFiles'))
+        try {
+            while (($line = $reader.ReadLine()) -ne $null) { $knownFiles += $line }
+        } finally { $reader.Dispose() }
+    }
+}
 [IO.File]::WriteAllLines($knownCatalog, [string[]]($knownFiles | Sort-Object -Unique), [Text.UTF8Encoding]::new($false))
 $options += "/resource:$knownCatalog,KnownPackageFiles"
 & $csc @options (Join-Path $root 'OldPackages.cs') (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')

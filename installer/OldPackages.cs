@@ -249,10 +249,11 @@ internal static class OldPackages
         }
     }
 
-    static void Retire(int year, string candidate, string destination, Dictionary<string, HashSet<string>> catalog, List<string> warnings)
+    static void Retire(int year, string yearFolder, string candidate, string destination, Dictionary<string, HashSet<string>> catalog, List<string> warnings)
     {
         var parent = Path.GetDirectoryName(candidate);
-        var recovery = DirectChild(parent, "Recovered");
+        var recoveryRoot = DirectChild(Path.GetDirectoryName(yearFolder), "bimTD Recovered");
+        var recovery = DirectChild(recoveryRoot, "Revit " + Year(year));
         var name = Path.GetFileName(candidate);
         var retained = DirectChild(recovery, name.Substring(0, 12) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         var files = new List<string>();
@@ -266,6 +267,9 @@ internal static class OldPackages
         }
         CheckAvailable(files);
         CheckLinks(parent);
+        var createdRecoveryRoot = Missing(recoveryRoot);
+        Directory.CreateDirectory(recoveryRoot);
+        CheckLinks(recoveryRoot);
         Directory.CreateDirectory(recovery);
         CheckLinks(recovery);
         CheckLinks(candidate);
@@ -299,6 +303,7 @@ internal static class OldPackages
             }
             CheckLinks(recovery);
             if (!Directory.EnumerateFileSystemEntries(recovery).Any()) Directory.Delete(recovery);
+            if (createdRecoveryRoot && !Directory.EnumerateFileSystemEntries(recoveryRoot).Any()) Directory.Delete(recoveryRoot);
         }
         finally
         {
@@ -332,10 +337,29 @@ internal static class OldPackages
                     {
                         DirectChild(folder, name);
                         CheckLinks(candidate);
-                        if (IsPackage(candidate, year, null)) Retire(year, candidate, destination, catalog, warnings);
+                        if (IsPackage(candidate, year, null)) Retire(year, folder, candidate, destination, catalog, warnings);
                     }
                     catch (Exception e) { warnings.Add("Chưa dọn hết " + candidate + ". " + e.Message); }
                 }
+                // Older setup versions kept unrecognized files inside the active version folder.
+                // Revisit only verified bimTD packages that still have their original metadata.
+                var legacy = DirectChild(folder, "Recovered");
+                if (Missing(legacy)) continue;
+                CheckLinks(legacy);
+                bool retiredLegacy = false;
+                foreach (var candidate in Directory.GetDirectories(legacy))
+                {
+                    if (!Regex.IsMatch(Path.GetFileName(candidate), "^[0-9a-f]{12}-[0-9a-f]{8}$", MatchOptions)) continue;
+                    try
+                    {
+                        CheckLinks(candidate);
+                        if (!IsPackage(candidate, year, null)) continue;
+                        Retire(year, folder, candidate, destination, catalog, warnings);
+                        retiredLegacy |= Missing(candidate);
+                    }
+                    catch (Exception e) { warnings.Add("Chưa dọn hết " + candidate + ". " + e.Message); }
+                }
+                if (retiredLegacy && !Directory.EnumerateFileSystemEntries(legacy).Any()) Directory.Delete(legacy);
             }
         }
         catch (Exception e) { warnings.Add("Chưa dọn hết các bản cũ. " + e.Message); }

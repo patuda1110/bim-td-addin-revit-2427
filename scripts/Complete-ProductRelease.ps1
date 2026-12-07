@@ -51,7 +51,7 @@ try {
             }
             & (Join-Path $nodeDir 'node.exe') --test 'tests/*.test.mjs'
             if ($LASTEXITCODE) { throw 'The product test suite failed.' }
-            & .\installer\Pack-MultiSetup.ps1
+            & .\installer\Pack-MultiSetup.ps1 -VerifiedBuildCache $Cache
             # The installer tests isolate Windows profile variables in their own process.
             & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File .\installer\Verify-MultiSetup.ps1
             if ($LASTEXITCODE) { throw 'Installer verification failed.' }
