@@ -71,7 +71,23 @@ internal sealed class BtdSetup
                 using (var resource = assembly.GetManifestResourceStream(PayloadPrefix + targetYear + "." + args[2]))
                 {
                     if (resource == null) throw new InvalidDataException("Unsupported Revit runtime.");
-                    new BtdSetup(resource).UpdateInstalled(args[3]);
+                    var setup = new BtdSetup(resource);
+                    setup.UpdateInstalled(args[3]);
+                    if (!String.IsNullOrWhiteSpace(setup.CleanupWarning))
+                    {
+                        using (var writer = new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)))
+                            writer.WriteLine(setup.CleanupWarning);
+                        // Older ribbon versions only read stderr on failure. Keep the warning available after restart.
+                        try
+                        {
+                            var logs = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "BIM TD", "Logs");
+                            Directory.CreateDirectory(logs);
+                            File.AppendAllText(Path.Combine(logs, "Update.log"), DateTime.Now.ToString("s") + " " +
+                                setup.CleanupWarning + Environment.NewLine, Encoding.UTF8);
+                        }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
                 }
                 return 0;
             }
@@ -241,19 +257,21 @@ internal sealed class BtdSetup
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
             "\" -Year " + year.ToString(CultureInfo.InvariantCulture) + " -Runtime " + runtime;
-        if (!updating) Run(powershell, arguments, destination, null);
+        Run(powershell, arguments, destination, null);
         try
         {
             Run(Path.Combine(destination, "node", "node.exe"), "\"scripts\\Configure-Desktop.mjs\" claude", destination, Encoding.UTF8);
         }
         catch (Exception error)
         {
-            if (updating) throw new InvalidOperationException("Claude configuration could not be updated. Correct it and retry Update. " + error.Message, error);
-            throw new InvalidOperationException("Đã cài bimTD cho Revit " + year + ". Cấu hình Claude Desktop chưa hoàn tất. " +
-                "Gói cũ vẫn được giữ. Hãy kiểm tra cấu hình Claude rồi bấm Install để thử lại.\r\n\r\n" + error.Message, error);
+            CleanupWarning = (updating
+                ? "Claude Desktop setup needs attention. Check the configuration, then run "
+                : "Cấu hình Claude Desktop chưa hoàn tất. Hãy kiểm tra cấu hình, rồi chạy ") +
+                Path.Combine(destination, "KET-NOI-MCP.cmd") + "\r\n" + error.Message.Trim();
+            // The old MCP command can still point to a previous package. Allow setup to retry cleanup later.
+            return destination;
         }
 
-        if (updating) Run(powershell, arguments, destination, null);
         try
         {
             var warnings = new List<string>();

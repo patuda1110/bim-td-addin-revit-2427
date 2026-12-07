@@ -44,6 +44,34 @@ test('registration preserves Claude settings, another server and existing enviro
   assert.equal(configureClaude(file, 'node', 'folder with spaces/main.mjs', runtime), undefined);
 });
 
+test('repairs a raw Windows path without changing valid escaped strings or losing the original', t => {
+  const file = path.join(directory(t), 'claude.json');
+  const original = '\uFEFF' + String.raw`{"mcpServers":{"bim-td-revit":{"command":"node","args":["main"],"env":{"BIMTD_MCP_CLIENT":"claude-desktop"}},"other":{"command":"D:\Office Tools\node\bin\runner.exe"}},"notes":"quoted \"app\" and \n","path":"C:\\temp\\backup"}`;
+  fs.writeFileSync(file, original);
+  const backup = configureClaude(file, 'node', 'main');
+  assert.equal(fs.readFileSync(backup, 'utf8'), original);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(doc.mcpServers.other.command, String.raw`D:\Office Tools\node\bin\runner.exe`);
+  assert.equal(doc.notes, 'quoted "app" and \n');
+  assert.equal(doc.path, String.raw`C:\temp\backup`);
+  assert.equal(configureClaude(file, 'node', 'main'), undefined);
+});
+
+test('a malformed non-path or ambiguous escape leaves the file byte-for-byte intact', t => {
+  const dir = directory(t);
+  const file = path.join(dir, 'claude.json');
+  for (const original of [String.raw`{"notes":"abc\q"}`,
+    String.raw`{"path":"C:\Office\\node"}`,
+    String.raw`{"path":"C:\Office\u0061"}`,
+    String.raw`{"C:\Office":"value"}`,
+    String.raw`{"path":"D:\Office\run",}`]) {
+    fs.writeFileSync(file, original);
+    assert.throws(() => configureClaude(file, 'node', 'main'));
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+    assert.deepEqual(fs.readdirSync(dir), ['claude.json']);
+  }
+});
+
 test('an invalid existing Claude document remains intact; first use creates the desktop file', t => {
   const dir = directory(t);
   const file = path.join(dir, 'Claude', 'claude_desktop_config.json');

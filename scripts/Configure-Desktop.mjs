@@ -16,12 +16,42 @@ export function claudeConfigPath(env) {
   return path.join(directory, 'claude_desktop_config.json');
 }
 
+function repairRawWindowsPaths(source) {
+  // Match whole strings so an escaped quote or a property name cannot become a path value.
+  return source.replace(/"(?:[^"\\\r\n]|\\[^\r\n])*"(\s*:)?/g, (token, property) => {
+    if (property || !/^"[A-Za-z]:\\/.test(token)) return token;
+    const value = token.slice(1, -1);
+    if (/["<>|?*/\x00-\x1f]/.test(value) || value.slice(2).includes(':') ||
+        /\\\\|\\u[\da-fA-F]{4}/.test(value)) return token;
+    try {
+      JSON.parse(token);
+      return token;
+    } catch {
+      return JSON.stringify(value);
+    }
+  });
+}
+
 export function configureClaude(file, command, server, runtimeDir) {
   const previous = isFile(file) ? fs.readFileSync(file, 'utf8') : null;
-  const doc = previous === null ? {} : JSON.parse(previous.replace(/^\uFEFF/, ''), (_key, value, context) => {
+  const source = previous?.replace(/^\uFEFF/, '') ?? '{}';
+  const parse = text => JSON.parse(text, (_key, value, context) => {
     if (typeof value === 'number' && typeof JSON.rawJSON === 'function') return JSON.rawJSON(context.source);
     return value;
   });
+  let doc;
+  let repaired = false;
+  try {
+    doc = parse(source);
+  } catch {
+    const candidate = repairRawWindowsPaths(source);
+    try {
+      doc = parse(candidate);
+      repaired = true;
+    } catch {
+      throw Error('Kiểm tra cú pháp JSON của tệp ' + file);
+    }
+  }
   if (!isObject(doc)) throw Error('Cấu hình Claude phải là một đối tượng JSON.');
   if (doc.mcpServers === undefined) doc.mcpServers = {};
   if (!isObject(doc.mcpServers)) throw Error('Mục mcpServers trong cấu hình Claude không hợp lệ.');
@@ -29,7 +59,7 @@ export function configureClaude(file, command, server, runtimeDir) {
   if (!isObject(current) || (current.env !== undefined && !isObject(current.env))) throw Error('Mục bimTD trong cấu hình Claude không hợp lệ.');
   const env = { ...current.env, [clientKey]: 'claude-desktop' };
   if (runtimeDir) env.BIMTD_RUNTIME_DIR = runtimeDir;
-  if (current.command === command && current.args?.length === 1 && current.args[0] === server &&
+  if (!repaired && current.command === command && current.args?.length === 1 && current.args[0] === server &&
       current.env?.[clientKey] === 'claude-desktop' && (!runtimeDir || current.env.BIMTD_RUNTIME_DIR === runtimeDir)) return;
   doc.mcpServers[name] = { ...current, command, args: [server], env };
   const next = JSON.stringify(doc, null, 2) + '\n';

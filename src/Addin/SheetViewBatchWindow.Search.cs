@@ -51,11 +51,13 @@ namespace BimTd.Revit
         internal SheetViewSearchChoice<T> Choice { get { return SelectedItem as SheetViewSearchChoice<T>; } }
         internal Func<SheetViewSearchChoice<T>> RestoreChoice { get; set; }
         internal bool AutoSelectSingleMatch { get; set; }
+        internal bool AllowCustomText { get; set; }
         public event EventHandler SearchChoiceAccepted;
         string ISheetViewSearchEditor.ChosenCaption
         {
             get
             {
+                if (AllowCustomText) return editor == null ? Text : editor.Text;
                 var choice = ExactChoice();
                 return choice == null ? null : choice.Caption;
             }
@@ -208,7 +210,7 @@ namespace BimTd.Revit
                 if (words.Length == 0) view.Filter = null;
                 else if (!view.Cast<object>().SequenceEqual(view.SourceCollection.Cast<object>().Where(item => filter(item))))
                     view.Filter = filter;
-                if (Text != text) Text = text;
+                if (Text != text) SetCurrentValue(TextProperty, text);
                 if (editor.IsKeyboardFocused)
                 {
                     open = words.Length > 0 && Items.Count > 0 && !IsDropDownOpen;

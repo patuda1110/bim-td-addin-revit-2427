@@ -29,7 +29,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Giao diện Fast Sheets](docs/ui/fast-sheets.png)
 
-**Fast Views** · Chọn view nguồn, đặt tên các bản sao và chọn chế độ nhân bản. Đánh dấu **Place on Sheet** để đặt view lên sheet đích.
+**Fast Views** · Chọn view nguồn, đặt tên các bản sao và chọn chế độ nhân bản. Gõ tên để tìm Scope Box hoặc giá trị parameter. Khi bật **Place on Sheet**, mỗi viewport được đặt ở tâm khung tên. Nếu chọn cùng một sheet cho nhiều view, các viewport sẽ chồng lên nhau tại tâm đó.
 
 ![Giao diện Fast Views](docs/ui/fast-views.png)
 

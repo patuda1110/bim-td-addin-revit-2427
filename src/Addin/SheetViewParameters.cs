@@ -11,18 +11,72 @@ namespace BimTd.Revit
     {
         readonly HashSet<ElementId> sourceIds = new HashSet<ElementId>();
         readonly HashSet<string> suggestedValues = new HashSet<string>(StringComparer.Ordinal);
+        readonly Dictionary<long, string> namesByValue = new Dictionary<long, string>();
+        Dictionary<string, long> valuesByCaption;
 
         public string Key { get; set; }
         public string Name { get; set; }
         public string Hint { get; set; }
+        internal bool IsReference { get; set; }
+        internal bool HasNamedChoices { get { return IsReference || namesByValue.Count > 0; } }
 
         internal void AddSource(ElementId id) { sourceIds.Add(id); }
         internal bool AppliesTo(ElementId id) { return sourceIds.Contains(id); }
-        internal IEnumerable<string> SuggestedValues { get { return suggestedValues.OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase); } }
+        internal IEnumerable<string> SuggestedValues
+        {
+            get
+            {
+                IEnumerable<string> values = HasNamedChoices ? NamedChoices.Keys.Union(suggestedValues) : suggestedValues;
+                return values.OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase);
+            }
+        }
+
+        Dictionary<string, long> NamedChoices
+        {
+            get
+            {
+                if (valuesByCaption != null) return valuesByCaption;
+                var comparer = StringComparer.CurrentCultureIgnoreCase;
+                var choices = new Dictionary<string, long>(comparer);
+                var names = namesByValue.GroupBy(pair => pair.Value, comparer).ToArray();
+                foreach (var group in names.Where(group => group.Count() == 1))
+                    choices.Add(group.Key, group.First().Key);
+                foreach (var group in names.Where(group => group.Count() > 1))
+                foreach (var pair in group.OrderBy(pair => pair.Key))
+                {
+                    var suffix = " [" + pair.Key.ToString(CultureInfo.InvariantCulture) + "]";
+                    var caption = pair.Value + suffix;
+                    while (choices.ContainsKey(caption)) caption += suffix;
+                    choices.Add(caption, pair.Key);
+                }
+                return valuesByCaption = choices;
+            }
+        }
+
+        internal bool HasNamedValue(long value) { return namesByValue.ContainsKey(value); }
+
+        internal void AddNamedValue(long id, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || namesByValue.ContainsKey(id)) return;
+            namesByValue.Add(id, name);
+            valuesByCaption = null;
+        }
+
+        internal bool TryNamedValue(string caption, out long id)
+        {
+            return NamedChoices.TryGetValue(caption, out id);
+        }
+
+        internal bool TryElementId(string text, out long id)
+        {
+            if (TryNamedValue(text, out id)) return true;
+            if (!long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out id)) return false;
+            return !namesByValue.Values.Contains(text, StringComparer.CurrentCultureIgnoreCase);
+        }
 
         internal void AddSuggestedValue(string value)
         {
-            if (!string.IsNullOrWhiteSpace(value)) suggestedValues.Add(value);
+            if (!IsReference && !string.IsNullOrWhiteSpace(value)) suggestedValues.Add(value);
         }
     }
 
@@ -35,6 +89,19 @@ namespace BimTd.Revit
     internal sealed class SheetViewParameterValues : INotifyPropertyChanged
     {
         readonly Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly Dictionary<string, SheetViewParameterOption> choiceOptions = new Dictionary<string, SheetViewParameterOption>();
+
+        internal void UseOption(SheetViewParameterOption option)
+        {
+            if (option.HasNamedChoices) choiceOptions[option.Key] = option;
+        }
+
+        internal SheetViewParameterOption ChoiceOption(string key)
+        {
+            SheetViewParameterOption option;
+            choiceOptions.TryGetValue(key, out option);
+            return option;
+        }
 
         public string this[string key]
         {
@@ -76,7 +143,7 @@ namespace BimTd.Revit
                     SheetViewParameterOption option;
                     if (!options.TryGetValue(key, out option))
                     {
-                        option = new SheetViewParameterOption { Key = key, Name = definition.Name, Hint = Hint(parameter) };
+                        option = CreateOption(parameter);
                         options.Add(key, option);
                     }
                     option.AddSource(element.Id);
@@ -89,6 +156,21 @@ namespace BimTd.Revit
             foreach (var option in duplicates)
                 option.Name += " (" + option.Key + ")";
             return options.Values.OrderBy(option => option.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        }
+
+        static SheetViewParameterOption CreateOption(Parameter parameter)
+        {
+            var option = new SheetViewParameterOption { Key = Key(parameter), Name = parameter.Definition.Name,
+                Hint = Hint(parameter), IsReference = parameter.StorageType == StorageType.ElementId };
+            if (!option.IsReference) return option;
+            if (RevitDispatcher.Id(parameter.Id) == (long)BuiltInParameter.VIEWER_VOLUME_OF_INTEREST_CROP)
+            {
+                foreach (var box in new FilteredElementCollector(parameter.Element.Document)
+                    .OfCategory(BuiltInCategory.OST_VolumeOfInterest).WhereElementIsNotElementType())
+                    option.AddNamedValue(RevitDispatcher.Id(box.Id), box.Name);
+                option.AddNamedValue(RevitDispatcher.Id(ElementId.InvalidElementId), "None");
+            }
+            return option;
         }
 
         internal static void CollectSuggestedValues(IEnumerable<Element> elements, IList<SheetViewParameterOption> options)
@@ -117,7 +199,19 @@ namespace BimTd.Revit
                         option.AddSuggestedValue("No");
                     }
                     else if (parameter.HasValue)
-                        option.AddSuggestedValue(parameter.AsInteger().ToString(CultureInfo.CurrentCulture));
+                    {
+                        var integer = parameter.AsInteger();
+                        if (option.HasNamedValue(integer)) break;
+                        var formatted = parameter.AsValueString();
+                        int numeric;
+                        if (!string.IsNullOrWhiteSpace(formatted) && !int.TryParse(formatted,
+                            NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out numeric))
+                        {
+                            option.AddNamedValue(integer, formatted);
+                            option.Hint = "Select a value or enter a whole number";
+                        }
+                        else option.AddSuggestedValue(integer.ToString(CultureInfo.CurrentCulture));
+                    }
                     break;
                 case StorageType.Double:
                     if (!parameter.HasValue) break;
@@ -127,9 +221,19 @@ namespace BimTd.Revit
                         : parameter.AsDouble().ToString("R", CultureInfo.CurrentCulture));
                     break;
                 case StorageType.ElementId:
-                    var id = parameter.HasValue ? parameter.AsElementId() : null;
-                    if (id != null && id != ElementId.InvalidElementId)
-                        option.AddSuggestedValue(RevitDispatcher.Id(id).ToString(CultureInfo.InvariantCulture));
+                    if (!parameter.HasValue) break;
+                    var id = parameter.AsElementId();
+                    if (id == null) break;
+                    var number = RevitDispatcher.Id(id);
+                    if (option.HasNamedValue(number)) break;
+                    var target = number > 0 ? parameter.Element.Document.GetElement(id) : null;
+                    var name = target == null ? null : target.Name;
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        name = parameter.AsValueString();
+                        if (name == number.ToString(CultureInfo.InvariantCulture)) break;
+                    }
+                    option.AddNamedValue(number, name);
                     break;
             }
         }
@@ -150,12 +254,12 @@ namespace BimTd.Revit
                     var definition = FindDefinitionName(element.Document, entry.Key);
                     throw new InvalidOperationException("Parameter " + (definition ?? entry.Key) + " is unavailable or read-only on this item.");
                 }
-                if (!SetValue(element.Document, parameter, entry.Value))
+                if (!SetValue(element.Document, parameter, entry.Value, values.ChoiceOption(entry.Key)))
                     throw new ArgumentException("Enter a valid value for " + parameter.Definition.Name + ". " + Hint(parameter) + ".");
             }
         }
 
-        static bool SetValue(Document document, Parameter parameter, string value)
+        static bool SetValue(Document document, Parameter parameter, string value, SheetViewParameterOption choiceOptions)
         {
             if (parameter.StorageType == StorageType.String)
                 return parameter.AsString() == value || parameter.Set(value);
@@ -172,8 +276,14 @@ namespace BimTd.Revit
                         else if (Matches(text, "no") || Matches(text, "false") || text == "0") integer = 0;
                         else return false;
                     }
-                    else if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out integer)
-                        && !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out integer)) return false;
+                    else
+                    {
+                        long namedValue;
+                        if (choiceOptions != null && choiceOptions.TryNamedValue(text, out namedValue))
+                            integer = (int)namedValue;
+                        else if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out integer)
+                            && !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out integer)) return false;
+                    }
                     return (parameter.HasValue && parameter.AsInteger() == integer) || parameter.Set(integer);
                 case StorageType.Double:
                     double number;
@@ -187,9 +297,19 @@ namespace BimTd.Revit
                     return (parameter.HasValue && Math.Abs(parameter.AsDouble() - number) <= 1e-10) || parameter.Set(number);
                 case StorageType.ElementId:
                     long idValue;
-                    if (!long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out idValue)) return false;
+                    if (choiceOptions == null)
+                    {
+                        choiceOptions = CreateOption(parameter);
+                        AddSuggestion(choiceOptions, parameter);
+                    }
+                    if (!choiceOptions.TryElementId(text, out idValue)) return false;
                     var id = ParseId(idValue);
-                    if (id == null || (idValue > 0 && document.GetElement(id) == null)) return false;
+                    if (id == null) return false;
+                    var target = idValue > 0 ? document.GetElement(id) : null;
+                    if (idValue > 0 && target == null) return false;
+                    if (RevitDispatcher.Id(parameter.Id) == (long)BuiltInParameter.VIEWER_VOLUME_OF_INTEREST_CROP &&
+                        id != ElementId.InvalidElementId && (target == null || target.Category == null ||
+                        RevitDispatcher.Id(target.Category.Id) != (long)BuiltInCategory.OST_VolumeOfInterest)) return false;
                     return parameter.AsElementId() == id || parameter.Set(id);
                 default:
                     return false;
@@ -237,7 +357,7 @@ namespace BimTd.Revit
                 case StorageType.Double: return "Number in project units";
                 case StorageType.Integer:
                     return parameter.Definition.GetDataType().Equals(SpecTypeId.Boolean.YesNo) ? "Yes or No" : "Whole number";
-                case StorageType.ElementId: return "Revit element ID";
+                case StorageType.ElementId: return "Select an element by name";
                 default: return "Text";
             }
         }

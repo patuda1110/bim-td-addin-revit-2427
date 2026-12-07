@@ -570,18 +570,18 @@ namespace BimTd.Revit
 
         static ComboBox ParameterEditor(SheetViewParameterOption option)
         {
-            var suggestions = option.SuggestedValues.ToArray();
-            var editor = new ComboBox {
-                IsEditable = true, IsTextSearchEnabled = false, StaysOpenOnEdit = true,
-                MaxDropDownHeight = suggestions.Length == 0 ? 32 : 280,
-                VerticalContentAlignment = VerticalAlignment.Center, ToolTip = option.Hint
-            };
+            var suggestions = option.SuggestedValues.Select(value => new SheetViewSearchChoice<string>(value, value)).ToArray();
+            ComboBox editor;
             if (suggestions.Length == 0)
+            {
+                editor = new ComboBox { IsEditable = true, IsTextSearchEnabled = false, StaysOpenOnEdit = true,
+                    MaxDropDownHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
                 editor.Items.Add(new ComboBoxItem { Content = "Empty", Foreground = Brushes.Gray, IsEnabled = false, Focusable = false });
+            }
             else
-                editor.ItemsSource = suggestions;
-            editor.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
-            ScrollViewer.SetCanContentScroll(editor, true);
+                editor = new SheetViewSearchCombo<string>(suggestions) { AllowCustomText = true,
+                    AutoSelectSingleMatch = option.HasNamedChoices, MaxDropDownHeight = 280 };
+            editor.ToolTip = option.Hint;
             AutomationProperties.SetName(editor, option.Name);
             return editor;
         }
@@ -603,6 +603,7 @@ namespace BimTd.Revit
                 var key = path.Substring(ParameterPath.Length, path.Length - ParameterPath.Length - 1);
                 var option = restricted == null ? null : restricted.Option;
                 return TextTarget(() => row.Parameters[key], text => {
+                    if (option != null) row.Parameters.UseOption(option);
                     row.Parameters[key] = text;
                     if (option != null) option.AddSuggestedValue(text);
                 });
@@ -668,6 +669,7 @@ namespace BimTd.Revit
 
             protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
             {
+                ((ISheetViewParameterRow)dataItem).Parameters.UseOption(Option);
                 var editor = ParameterEditor(Option);
                 editor.SetBinding(ComboBox.TextProperty, Binding);
                 return editor;

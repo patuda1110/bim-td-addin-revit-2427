@@ -156,6 +156,7 @@ namespace BimTd.Revit
             if (bytes.Length == 0 || bytes.Length > limit || Hash(bytes) != target.SetupHash)
                 throw new InvalidDataException("The package does not match its signed checksum.");
             string file = Path.Combine(Path.GetTempPath(), "bimTD-" + Guid.NewGuid().ToString("N") + ".exe");
+            string warning;
             try
             {
                 using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -170,13 +171,15 @@ namespace BimTd.Revit
                         RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8 };
                     using (var process = Process.Start(start))
                     {
-                        var message = process.StandardError.ReadToEnd();
+                        warning = process.StandardError.ReadToEnd().Trim();
                         process.WaitForExit();
-                        if (process.ExitCode != 0) throw new IOException(message.Trim());
+                        if (process.ExitCode != 0) throw new IOException(warning);
                     }
                 }
             }
             finally { RemoveTemporaryInstaller(file); }
+            if (!String.IsNullOrEmpty(warning))
+                return new EngineUpdateStatus("bimTD " + target.VersionText + " is installed. Restart Revit.\r\n\r\n" + warning);
             return new EngineUpdateStatus("bimTD " + target.VersionText + " and its MCP server are installed. Restart Revit and Claude Desktop to use them.");
         }
 

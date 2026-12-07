@@ -56,13 +56,12 @@ namespace BimTd.Revit
 
             var placements = new Dictionary<ElementId, SheetViewPlacement>();
             var placementErrors = new Dictionary<ElementId, string>();
-            var familyMarks = new Dictionary<ElementId, IList<SheetPaperRect>>();
             foreach (var group in requests.Where(row => row != null && row.PlaceOnSheet && row.SheetId != null)
                 .GroupBy(row => row.SheetId))
             {
                 var sheet = document.GetElement(group.Key) as ViewSheet;
                 if (sheet == null || sheet.IsPlaceholder) continue;
-                try { placements.Add(group.Key, SheetViewPlacement.Read(document, sheet, familyMarks)); }
+                try { placements.Add(group.Key, SheetViewPlacement.Read(document, sheet)); }
                 catch (Exception exception) { placementErrors.Add(group.Key, exception.Message); }
             }
 

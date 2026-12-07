@@ -90,8 +90,9 @@ internal sealed class SetupWindow : Form
                 throw new InvalidOperationException("Phiên bản Revit đã đổi. Mở lại bộ cài để kiểm tra lại.");
             var directory = package.Install(path);
             UseWaitCursor = false;
-            var message = "Đã cài bimTD cho Revit " + package.Year + " và cấu hình Claude Desktop.\r\n" + directory +
-                "\r\n\r\nMở lại Revit, chọn bimTD > Start MCP Server, rồi thoát hẳn và mở lại Claude Desktop.";
+            var message = "Đã cài bimTD cho Revit " + package.Year + ".\r\n" + directory +
+                "\r\n\r\nMở lại Revit, chọn bimTD > Start MCP Server.";
+            if (String.IsNullOrWhiteSpace(package.CleanupWarning)) message += " Thoát hẳn và mở lại Claude Desktop.";
             if (!String.IsNullOrWhiteSpace(package.CleanupWarning)) message += "\r\n\r\n" + package.CleanupWarning;
             MessageBox.Show(this, message, Text, MessageBoxButtons.OK,
                 String.IsNullOrWhiteSpace(package.CleanupWarning) ? MessageBoxIcon.Information : MessageBoxIcon.Warning);

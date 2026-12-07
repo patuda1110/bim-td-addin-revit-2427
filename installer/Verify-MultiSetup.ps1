@@ -155,12 +155,24 @@ foreach ($case in $cases) {
         $oldDestination = $destination
         $movedFolder = Join-Path $qa 'Autre emplacement'
         $previousConfig = [IO.File]::ReadAllBytes($claudeConfig)
+        $brokenConfig = '{"preferences":"bad\q"}'
+        [IO.File]::WriteAllText($claudeConfig, $brokenConfig)
+        $updating = [Diagnostics.Process]::Start($startUpdate)
+        try {
+            $warning = $updating.StandardError.ReadToEnd()
+            $updating.WaitForExit()
+            if ($updating.ExitCode -ne 0 -or $warning -notlike '*KET-NOI-MCP.cmd*' -or
+                [IO.File]::ReadAllText($claudeConfig) -cne $brokenConfig -or
+                !(Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'BIM TD\Logs\Update.log'))) {
+                throw "Malformed Claude config blocked silent Update, changed the file or lost its warning: $warning"
+            }
+        } finally { $updating.Dispose() }
+        [IO.File]::WriteAllBytes($claudeConfig, $previousConfig)
         $lockedConfig = [IO.File]::Open($claudeConfig,'Open','Read','None')
         try {
-            $failure = $null
-            try { $install.Invoke($package,[object[]]@([string]$movedFolder)) | Out-Null }
-            catch { $failure = $_.Exception.ToString() }
-            if ($failure -notlike '*Cấu hình Claude Desktop chưa hoàn tất*') { throw "Expected partial installation: $failure" }
+            $install.Invoke($package,[object[]]@([string]$movedFolder)) | Out-Null
+            $warning = $setupType.GetProperty('CleanupWarning', $instance).GetValue($package, $null)
+            if ($warning -notlike '*Cấu hình Claude Desktop chưa hoàn tất*') { throw "Expected registration warning: $warning" }
             $newManifest = [xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)
             if (!$newManifest.RevitAddIns.AddIn.Assembly.StartsWith($movedFolder + '\',[StringComparison]::OrdinalIgnoreCase) -or
                 !(Test-Path -LiteralPath $node -PathType Leaf)) { throw 'Partial installation did not retain the old package.' }
