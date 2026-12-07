@@ -70,7 +70,7 @@ if ($VerifiedBuildCache -and (Test-Path -LiteralPath $VerifiedBuildCache -PathTy
         if ((Get-FileHash -LiteralPath $previous).Hash -cne [IO.File]::ReadAllText($receipt).Trim()) {
             throw "Previous package inventory differs from its QA receipt: $previous"
         }
-        $assembly = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes($previous))
+        $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($previous))
         $reader = [IO.StreamReader]::new($assembly.GetManifestResourceStream('OwnedFiles'))
         try {
             while (($line = $reader.ReadLine()) -ne $null) { $knownFiles += $line }
