@@ -7,17 +7,9 @@ namespace BimTd.Revit
 {
     internal sealed class FamilyInPlaceGeometry
     {
-        internal sealed class Body
-        {
-            internal Solid Solid;
-            internal ElementId MaterialId;
-            internal bool HasMixedMaterials;
-            internal ElementId GraphicsStyleId;
-        }
-
-        internal readonly List<Body> Bodies = new List<Body>();
-        internal int NonSolidCount { get; private set; }
+        internal readonly List<Solid> Bodies = new List<Solid>();
         internal XYZ ProjectOrigin { get; private set; }
+        internal Transform DefinitionToFamily { get; private set; }
         internal double ProjectRotation { get; private set; }
 
         internal static FamilyInPlaceGeometry Read(FamilyInstance source)
@@ -32,10 +24,53 @@ namespace BimTd.Revit
             familyFrame.BasisY = XYZ.BasisZ.CrossProduct(familyFrame.BasisX);
             geometry.ProjectRotation = Math.Atan2(familyFrame.BasisX.Y, familyFrame.BasisX.X);
 
+            geometry.DefinitionToFamily = familyFrame.Inverse.Multiply(localToProject);
             using (var options = new Options { DetailLevel = ViewDetailLevel.Fine })
                 geometry.ReadInstance(source, options, familyFrame.Inverse, new HashSet<ElementId>());
 
             return geometry;
+        }
+
+        internal void CenterAt(double x, double y)
+        {
+            var corners = new List<XYZ>();
+            foreach (var solid in Bodies)
+            {
+                using (var bounds = solid.GetBoundingBox())
+                    foreach (double u in new[] { bounds.Min.X, bounds.Max.X })
+                        foreach (double v in new[] { bounds.Min.Y, bounds.Max.Y })
+                            foreach (double w in new[] { bounds.Min.Z, bounds.Max.Z })
+                                corners.Add(bounds.Transform.OfPoint(new XYZ(u, v, w)));
+            }
+            var offset = new XYZ((corners.Min(p => p.X) + corners.Max(p => p.X)) * .5 - x,
+                (corners.Min(p => p.Y) + corners.Max(p => p.Y)) * .5 - y, 0);
+            var shift = Transform.CreateTranslation(-offset);
+            DefinitionToFamily = shift.Multiply(DefinitionToFamily);
+            for (int i = 0; i < Bodies.Count; i++) Bodies[i] = SolidUtils.CreateTransformed(Bodies[i], shift);
+            ProjectOrigin += Transform.CreateRotation(XYZ.BasisZ, ProjectRotation).OfVector(offset);
+        }
+
+        internal void CheckPlacement(FamilyInstance placed)
+        {
+            var actual = Read(placed).Bodies;
+            if (Bodies.Count == actual.Count)
+            {
+                foreach (var solid in Bodies)
+                {
+                    var tolerance = Math.Max(1e-8, Math.Abs(solid.Volume) * 1e-6);
+                    int match = actual.FindIndex(candidate =>
+                    {
+                        if (Math.Abs(candidate.Volume - solid.Volume) > tolerance ||
+                            solid.ComputeCentroid().DistanceTo(candidate.ComputeCentroid()) > 1e-5) return false;
+                        using (var common = BooleanOperationsUtils.ExecuteBooleanOperation(solid, candidate, BooleanOperationsType.Intersect))
+                            return Math.Abs(common.Volume - solid.Volume) <= tolerance;
+                    });
+                    if (match < 0) break;
+                    actual.RemoveAt(match);
+                }
+                if (actual.Count == 0) return;
+            }
+            throw new InvalidOperationException("The rebuilt forms do not match the original solid geometry. The conversion was cancelled.");
         }
 
         private XYZ GetOrigin(FamilyInstance source, Transform localToProject)
@@ -100,37 +135,8 @@ namespace BimTd.Revit
                 }
 
                 var solid = item as Solid;
-                if (solid == null)
-                {
-                    NonSolidCount++;
-                    continue;
-                }
-
-                if (solid.Faces.Size == 0)
-                    continue;
-                if (!IsVolume(solid))
-                {
-                    NonSolidCount++;
-                    continue;
-                }
-
-                var faces = solid.Faces.Cast<Face>().ToList();
-                var materials = faces.Select(face => face.MaterialElementId).Distinct().ToList();
-                var styleId = solid.GraphicsStyleId;
-                if (styleId == ElementId.InvalidElementId)
-                {
-                    var faceStyles = faces.Select(face => face.GraphicsStyleId).Distinct().ToList();
-                    if (faceStyles.Count == 1)
-                        styleId = faceStyles[0];
-                }
-
-                Bodies.Add(new Body
-                {
-                    Solid = SolidUtils.CreateTransformed(solid, toFamily),
-                    MaterialId = materials.Count == 1 ? materials[0] : ElementId.InvalidElementId,
-                    HasMixedMaterials = materials.Count > 1,
-                    GraphicsStyleId = styleId
-                });
+                if (solid != null && solid.Faces.Size > 0 && IsVolume(solid))
+                    Bodies.Add(SolidUtils.CreateTransformed(solid, toFamily));
             }
         }
 

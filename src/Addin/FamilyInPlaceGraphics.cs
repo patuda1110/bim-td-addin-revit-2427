@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
@@ -14,34 +14,29 @@ namespace BimTd.Revit
             new Dictionary<string, Category>(StringComparer.OrdinalIgnoreCase);
         private HashSet<string> materialNames;
 
-        internal bool MaterialsSimplified { get; private set; }
-        internal bool MixedMaterials { get; private set; }
-        internal bool SubcategoriesOmitted { get; private set; }
-
         internal FamilyInPlaceGraphics(Document source, Document target)
         {
             this.source = source;
             this.target = target;
         }
 
-        internal void Apply(FreeFormElement form, FamilyInPlaceGeometry.Body body)
+        internal void Apply(GenericForm form, GenericForm original)
         {
-            MixedMaterials |= body.HasMixedMaterials;
-            if (body.MaterialId != ElementId.InvalidElementId)
-                ApplyMaterial(form, body.MaterialId);
-            if (body.GraphicsStyleId != ElementId.InvalidElementId)
-                ApplySubcategory(form, body.GraphicsStyleId);
+            var material = original.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM);
+            if (material != null && material.AsElementId() != ElementId.InvalidElementId)
+                ApplyMaterial(form, material.AsElementId());
+            var parameter = original.get_Parameter(BuiltInParameter.FAMILY_ELEM_SUBCATEGORY);
+            if (parameter == null || parameter.AsElementId() == ElementId.InvalidElementId) return;
+            var category = Category.GetCategory(source, parameter.AsElementId());
+            if (category != null) ApplySubcategory(form, category);
         }
 
-        private void ApplyMaterial(FreeFormElement form, ElementId materialId)
+        private void ApplyMaterial(GenericForm form, ElementId materialId)
         {
             var parameter = form.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM);
             var original = source.GetElement(materialId) as Material;
             if (parameter == null || parameter.IsReadOnly || original == null)
-            {
-                MixedMaterials = true;
                 return;
-            }
 
             if (!materials.ContainsKey(materialId))
             {
@@ -64,25 +59,17 @@ namespace BimTd.Revit
                 materials.Add(materialId, newId);
             }
 
-            if (parameter.Set(materials[materialId]))
-                MaterialsSimplified = true;
-            else
-                MixedMaterials = true;
+            parameter.Set(materials[materialId]);
         }
 
-        private void ApplySubcategory(FreeFormElement form, ElementId styleId)
+        private void ApplySubcategory(GenericForm form, Category sourceCategory)
         {
-            var style = source.GetElement(styleId) as GraphicsStyle;
-            var sourceCategory = style == null ? null : style.GraphicsStyleCategory;
             if (sourceCategory == null || sourceCategory.Parent == null)
                 return;
 
             var familyCategory = target.OwnerFamily.FamilyCategory;
             if (familyCategory.Id != sourceCategory.Parent.Id || !familyCategory.CanAddSubcategory)
-            {
-                SubcategoriesOmitted = true;
                 return;
-            }
 
             try
             {
@@ -103,7 +90,7 @@ namespace BimTd.Revit
             }
             catch (Autodesk.Revit.Exceptions.ArgumentException)
             {
-                SubcategoriesOmitted = true;
+                // Some family categories reject custom subcategories.
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -95,39 +95,29 @@ namespace BimTd.Revit
                 if (settings.ShowDialog() != true)
                     return Result.Cancelled;
 
+                var sourceIds = sources.Select(item => item.Id).ToArray();
                 var replacements = new List<ElementId>();
-                TaskDialogResult? choice = null;
-                string[] destinations = null;
+                var choice = AskHowToConvert(options);
+                if (choice != TaskDialogResult.CommandLink1 && choice != TaskDialogResult.CommandLink2 &&
+                    choice != TaskDialogResult.CommandLink3) return Result.Cancelled;
+                string[] destinations = choice == TaskDialogResult.CommandLink3 ? ChooseDestinations(app.MainWindowHandle, options) : null;
+                if (choice == TaskDialogResult.CommandLink3 && destinations == null) return Result.Cancelled;
                 using (var group = new TransactionGroup(uiDocument.Document, "Convert In-Place Families"))
                 {
                     if (group.Start() != TransactionStatus.Started)
                         throw new InvalidOperationException("Revit could not start converting the project instances.");
                     for (int index = 0; index < sources.Count; index++)
                     {
-                        var source = sources[index];
+                        var source = (FamilyInstance)uiDocument.Document.GetElement(sourceIds[index]);
                         var option = options[index];
                         convertingSource = option.SourceLabel;
-                        using (var conversion = FamilyInPlaceConversion.Create(app.Application, source, template, option.Category))
+                        using (var conversion = FamilyInPlaceConversion.Create(app.Application, source, template, option.Category, choice == TaskDialogResult.CommandLink2))
                         {
-                            if (!choice.HasValue)
-                            {
-                                choice = AskHowToConvert(options, conversion.HasSimplifications);
-                                if (choice != TaskDialogResult.CommandLink1 && choice != TaskDialogResult.CommandLink2 &&
-                                    choice != TaskDialogResult.CommandLink3)
-                                    return Result.Cancelled;
-                                if (choice == TaskDialogResult.CommandLink3)
-                                {
-                                    destinations = ChooseDestinations(app.MainWindowHandle, options);
-                                    if (destinations == null) return Result.Cancelled;
-                                }
-                            }
-
                             string name = option.Name;
                             string destination = destinations == null ? null : destinations[index];
                             string copy = null;
                             if (destination != null || choice == TaskDialogResult.CommandLink2 || conversion.HasLoadNameConflict(existing))
                             {
-                                if (choice == TaskDialogResult.CommandLink2) conversion.CenterOnReferencePlanes();
                                 copy = PrepareCopyPath(destination == null ? Path.Combine(Path.GetTempPath(), "BIM TD")
                                     : Path.GetDirectoryName(destination), name);
                                 files.Add(new ConversionFile(copy, destination));
@@ -135,6 +125,7 @@ namespace BimTd.Revit
                                 conversion.SaveCopy(copy);
                             }
 
+                            source = (FamilyInstance)uiDocument.Document.GetElement(sourceIds[index]);
                             replacements.Add(conversion.PlaceInProject(source, name, copy, option.Duplicate, ConfirmDuplicate));
                             conversion.Close();
                             existing.Add(name);
@@ -218,7 +209,7 @@ namespace BimTd.Revit
                 return picker.ShowDialog(new FolderOwner(owner)) == Forms.DialogResult.OK ? picker.SelectedPath : null;
         }
 
-        private static TaskDialogResult AskHowToConvert(IList<FamilyInPlaceOptions> options, bool hasSimplifications)
+        private static TaskDialogResult AskHowToConvert(IList<FamilyInPlaceOptions> options)
         {
             int count = options.Count;
             int duplicates = options.Count(option => option.Duplicate);
@@ -230,9 +221,8 @@ namespace BimTd.Revit
                     : "The converted family replaces the selected instance.";
             else
                 dialog.MainContent = "Originals kept: " + duplicates + ". Originals replaced: " + (count - duplicates) + ".";
-            dialog.MainContent += Environment.NewLine + "Converted families retain solid geometry. Hosting and parametric behavior are removed.";
-            if (hasSimplifications || count > 1)
-                dialog.MainContent += Environment.NewLine + "Some geometry or finishes may be simplified.";
+            dialog.MainContent += Environment.NewLine + "Forms retain editable profiles. Project hosting, external constraints and parameter links are not transferred.";
+            dialog.MainContent += Environment.NewLine + "Some material finishes may be simplified.";
             dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Convert Only",
                 "Convert in the project without opening the editor or saving a copy.");
             dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Convert and Open",

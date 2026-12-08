@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,36 +11,38 @@ namespace BimTd.Revit
     internal sealed class FamilyInPlaceConversion : IDisposable
     {
         private readonly FamilyInPlaceGeometry geometry;
-        private XYZ projectOrigin;
 
         internal Document Document { get; private set; }
-        internal bool HasSimplifications { get; private set; }
 
         private FamilyInPlaceConversion(Document familyDocument, FamilyInPlaceGeometry geometry)
         {
             Document = familyDocument;
             this.geometry = geometry;
-            projectOrigin = geometry.ProjectOrigin;
         }
 
         internal static FamilyInPlaceConversion Create(RevitApplication application, FamilyInstance source,
-            string templatePath, FamilyBatchCategory category)
+            string templatePath, FamilyBatchCategory category, bool center)
         {
             if (source == null || !source.IsValidObject || source.Document.IsFamilyDocument)
                 throw new ArgumentException("Select a placed family in a project.", "source");
 
+            var project = source.Document;
+            var sourceId = source.Id;
+            var forms = FamilyInPlaceForms.Read(source);
+            source = (FamilyInstance)project.GetElement(sourceId);
             var geometry = FamilyInPlaceGeometry.Read(source);
             if (geometry.Bodies.Count == 0)
                 throw new InvalidOperationException("The selected instance has no visible solid geometry to convert.");
 
-            var familyDocument = application.NewFamilyDocument(templatePath);
+            var familyDocument = application.NewFamilyDocument(FamilyInPlaceForms.Template(templatePath, forms, category.Id));
             if (familyDocument == null)
                 throw new InvalidOperationException("Revit could not create a family from the Generic Model template.");
 
             var conversion = new FamilyInPlaceConversion(familyDocument, geometry);
             try
             {
-                conversion.WriteFamily(source, geometry, category);
+                if (center) conversion.CenterOnReferencePlanes();
+                conversion.WriteFamily(source, forms, category);
                 return conversion;
             }
             catch
@@ -100,6 +102,7 @@ namespace BimTd.Revit
                     symbol.Activate();
 
                 var instance = PlaceInstance(source, symbol);
+                geometry.CheckPlacement(instance);
                 WriteText(instance, BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS,
                     ReadText(source, BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS));
                 bool pinned = source.Pinned;
@@ -131,7 +134,7 @@ namespace BimTd.Revit
         private FamilyInstance PlaceInstance(FamilyInstance source, FamilySymbol symbol)
         {
             var project = source.Document;
-            var origin = projectOrigin;
+            var origin = geometry.ProjectOrigin;
             FamilyInstance instance;
             if (symbol.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased)
             {
@@ -322,7 +325,7 @@ namespace BimTd.Revit
             if (target != null && !target.IsReadOnly) target.Set(value);
         }
 
-        internal void CenterOnReferencePlanes()
+        private void CenterOnReferencePlanes()
         {
             var planes = new FilteredElementCollector(Document).OfClass(typeof(ReferencePlane)).Cast<ReferencePlane>().ToList();
             var leftRight = FamilyBatchFramework.FindCenter(planes, FamilyBatchFramework.CenterLeftRight, XYZ.BasisX)
@@ -332,43 +335,7 @@ namespace BimTd.Revit
             if (leftRight == null || frontBack == null)
                 throw new InvalidOperationException("The family template needs two center reference planes.");
 
-            var forms = new FilteredElementCollector(Document).OfClass(typeof(FreeFormElement)).Cast<FreeFormElement>().ToList();
-            double minX = Double.PositiveInfinity, minY = Double.PositiveInfinity;
-            double maxX = Double.NegativeInfinity, maxY = Double.NegativeInfinity;
-            foreach (var form in forms)
-            {
-                using (var bounds = form.get_BoundingBox(null))
-                {
-                    if (bounds == null)
-                        throw new InvalidOperationException("Revit could not measure the converted geometry.");
-                    minX = Math.Min(minX, bounds.Min.X);
-                    minY = Math.Min(minY, bounds.Min.Y);
-                    maxX = Math.Max(maxX, bounds.Max.X);
-                    maxY = Math.Max(maxY, bounds.Max.Y);
-                }
-            }
-            if (forms.Count == 0)
-                throw new InvalidOperationException("The converted family has no geometry to center.");
-
-            var offset = new XYZ((minX + maxX) * .5 - leftRight.BubbleEnd.X,
-                (minY + maxY) * .5 - frontBack.BubbleEnd.Y, 0);
-            if (offset.IsZeroLength()) return;
-
-            using (var transaction = new Transaction(Document, "Center Converted Family Geometry"))
-            {
-                if (transaction.Start() != TransactionStatus.Started)
-                    throw new InvalidOperationException("Revit could not start centering the converted geometry.");
-                var failures = new ConversionFailures();
-                transaction.SetFailureHandlingOptions(transaction.GetFailureHandlingOptions()
-                    .SetFailuresPreprocessor(failures).SetClearAfterRollback(true));
-                ElementTransformUtils.MoveElements(Document, forms.Select(form => form.Id).ToList(), -offset);
-                if (transaction.Commit() != TransactionStatus.Committed)
-                    throw new InvalidOperationException(failures.Error ?? "Revit could not center the converted geometry.");
-            }
-
-            // Compensate for the new local origin so the replacement stays in place in the project.
-            using (var rotation = Transform.CreateRotation(XYZ.BasisZ, geometry.ProjectRotation))
-                projectOrigin += rotation.OfVector(offset);
+            geometry.CenterAt(leftRight.BubbleEnd.X, frontBack.BubbleEnd.Y);
         }
 
         private static ReferencePlane FindOriginPlane(IEnumerable<ReferencePlane> planes, XYZ normal)
@@ -399,7 +366,7 @@ namespace BimTd.Revit
                 throw new InvalidOperationException("Revit could not close the conversion document.");
         }
 
-        private void WriteFamily(FamilyInstance source, FamilyInPlaceGeometry geometry, FamilyBatchCategory category)
+        private void WriteFamily(FamilyInstance source, IList<Element> records, FamilyBatchCategory category)
         {
             using (var transaction = new Transaction(Document, "Convert In-Place Geometry"))
             {
@@ -417,11 +384,7 @@ namespace BimTd.Revit
                     owner.FamilyCategoryId = category.Id;
                 }
                 var graphics = new FamilyInPlaceGraphics(source.Document, Document);
-                foreach (var body in geometry.Bodies)
-                {
-                    var form = FreeFormElement.Create(Document, body.Solid);
-                    graphics.Apply(form, body);
-                }
+                FamilyInPlaceForms.Write(Document, records, geometry, graphics);
 
                 if (Document.FamilyManager.CurrentType == null)
                     Document.FamilyManager.NewType(source.Symbol.Name);
@@ -429,8 +392,6 @@ namespace BimTd.Revit
                 if (transaction.Commit() != TransactionStatus.Committed)
                     throw new InvalidOperationException(failures.Error ?? "Revit could not finish the new family.");
 
-                HasSimplifications = geometry.NonSolidCount > 0 || graphics.MaterialsSimplified ||
-                    graphics.MixedMaterials || graphics.SubcategoriesOmitted || failures.HadWarnings;
             }
         }
 
@@ -470,7 +431,6 @@ namespace BimTd.Revit
         private sealed class ConversionFailures : IFailuresPreprocessor
         {
             internal string Error { get; private set; }
-            internal bool HadWarnings { get; private set; }
 
             public FailureProcessingResult PreprocessFailures(FailuresAccessor accessor)
             {
@@ -482,7 +442,6 @@ namespace BimTd.Revit
                         return FailureProcessingResult.ProceedWithRollBack;
                     }
 
-                    HadWarnings = true;
                     accessor.DeleteWarning(failure);
                 }
 
