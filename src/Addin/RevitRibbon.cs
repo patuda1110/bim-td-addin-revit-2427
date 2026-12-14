@@ -70,7 +70,8 @@ namespace BimTd.Revit
         {
             var engine = Engine.Current;
             var window = new InformationWindow(typeof(Engine).Assembly.GetName().Version,
-                token => engine == null ? null : engine.NewerPublishedVersion(token), Engine.RibbonTabName);
+                token => engine == null ? null : engine.NewerPublishedVersion(token), Engine.RibbonTabName,
+                engine == null ? null : new System.Func<string, System.Threading.Tasks.Task>(engine.SetUpDesktop));
             new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
             window.ShowDialog();
             return Result.Succeeded;

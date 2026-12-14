@@ -1,14 +1,14 @@
 KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
 
 1. Mở Revit và dự án bằng cùng tài khoản Windows với ứng dụng AI.
-   Trong tab bimTD, nhóm MCP, bấm Start MCP Server. Khi máy chủ đang chạy,
-   nút chuyển sang Stop MCP Server. Dòng MCP Status chỉ chuyển sang
-   Connected khi có phiên Claude hoặc Codex kết nối.
+   Khi thiết lập xong, dòng MCP Status hiện Waiting for client trong khi chờ.
+   Dòng này chuyển sang Connected khi Claude hoặc Codex kết nối.
 
-2. Bộ cài EXE đã cấu hình Claude Desktop. Khi muốn kết nối lại hoặc cấu hình
-   Codex Desktop, mở thư mục cài bimTD của đúng năm Revit (chứa file này).
-   Bấm đúp KET-NOI-MCP.cmd. Chọn 1 cho Claude Desktop hoặc 2 cho
-   Codex Desktop. Chạy lần thứ hai nếu dùng cả hai ứng dụng.
+2. Trong bimTD > MCP > Information, chọn Claude Desktop hoặc Codex Desktop
+   rồi bấm Set Up MCP. bimTD tự ghi đường dẫn của máy đang dùng và bật server.
+   Nếu dùng cả hai ứng dụng, chọn ứng dụng còn lại rồi bấm Set Up MCP lần nữa.
+   Khi đổi thư mục hoặc năm Revit, mở Revit tương ứng rồi chạy lại thao tác này.
+   Bạn cũng có thể chạy KET-NOI-MCP.cmd trong thư mục cài đặt.
    Chương trình hiển thị vị trí cấu hình và tạo bản sao khi sửa file đã có.
    Bản cài .exe đã bao gồm Node.js. Nếu dùng bản xuất thư mục riêng,
    cần Node.js 22 trở lên khi thư mục không chứa node\node.exe.

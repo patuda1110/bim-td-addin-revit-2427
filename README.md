@@ -1,6 +1,6 @@
 # bimTD for Autodesk Revit
 
-**Claude Desktop trên máy công ty** · Bộ cài tự cập nhật kết nối bimTD trong Claude. Mở dự án Revit, bấm **bimTD → MCP → Start MCP Server**, rồi mở Claude và hỏi **“Dự án Revit nào đang mở?”**. Khi cần kết nối lại hoặc chuyển năm Revit, chạy **Ket-noi-Claude.cmd** trong thư mục bộ cài và mở lại Claude.
+**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → MCP → Information**, chọn ứng dụng rồi bấm **Set Up MCP**. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Set Up MCP** lại trong phiên bản muốn dùng.
 
 
 [Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
@@ -129,7 +129,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Thông báo sau khi nạp thành công](docs/ui/update-success.png)
 
-**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update.
+**Information** · Xem phiên bản đang chạy và bấm **Set Up MCP** để kết nối ứng dụng desktop trên máy này. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update.
 
 ![Giao diện Information](docs/ui/information.png)
 

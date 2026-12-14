@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -51,13 +52,24 @@ class InformationWindowTests
         return typeof(InformationWindow).GetField("request", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window) == null;
     }
 
-    static InformationWindow Open(Func<CancellationToken, Version> lookup)
+    static InformationWindow Open(Func<CancellationToken, Version> lookup, Func<string, Task> setup = null)
     {
-        var window = new InformationWindow(Installed, lookup) {
+        var window = new InformationWindow(Installed, lookup, "bimTD", setup) {
             ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000
         };
         window.Show();
         return window;
+    }
+
+    static ComboBox FindClientSelector(DependencyObject parent)
+    {
+        var combo = parent as ComboBox;
+        if (combo != null) return combo;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++) {
+            var found = FindClientSelector(VisualTreeHelper.GetChild(parent, i));
+            if (found != null) return found;
+        }
+        return null;
     }
 
     static void Capture(Window window, string path)
@@ -83,11 +95,13 @@ class InformationWindowTests
     {
         var waiting = new ManualResetEventSlim();
         var release = new ManualResetEventSlim();
+        var clients = new List<string>();
+        var pending = new TaskCompletionSource<bool>();
         var window = Open(token => {
             waiting.Set();
             release.Wait(token);
             return new Version(0, 3, 2, 0);
-        });
+        }, client => { clients.Add(client); return pending.Task; });
         WaitFor(() => waiting.IsSet);
         Check(window.Title == "bimTD - Information" && HasText(window, "Version: 0.3.1") && HasText(window, "Author: Tuan Dat Phan"),
             "Installed details stay visible and responsive while the index is pending");
@@ -96,6 +110,19 @@ class InformationWindowTests
         WaitFor(() => HasText(window, "bimTD 0.3.2 is available."));
         Check(HasText(window, "bimTD → MCP → Update") && HasText(window, "keep using this version"), "Notice gives the ribbon location and makes installation optional");
         if (args.Length > 0) Capture(window, args[0]);
+        var panel = (StackPanel)LogicalTreeHelper.GetParent(FindClientSelector(window));
+        var combo = panel.Children.OfType<ComboBox>().Single();
+        var button = panel.Children.OfType<Button>().Single();
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!button.IsEnabled && !combo.IsEnabled && clients.SequenceEqual(new[] { "claude" }), "Setup starts only for the chosen client");
+        pending.SetException(new IOException("Desktop setup test error"));
+        WaitFor(() => HasText(window, "Desktop setup test error") && button.IsEnabled);
+        combo.SelectedIndex = 1;
+        pending = new TaskCompletionSource<bool>();
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        pending.SetResult(true);
+        WaitFor(() => HasText(window, "reopen Codex Desktop") && button.IsEnabled);
+        Check(clients.SequenceEqual(new[] { "claude", "codex" }), "Retry configures the newly selected client");
         window.Close();
 
         var offline = new ManualResetEventSlim();

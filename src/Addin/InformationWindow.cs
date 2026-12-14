@@ -15,7 +15,8 @@ namespace BimTd.Revit
         readonly TextBlock noticeHeading = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         CancellationTokenSource request;
 
-        internal InformationWindow(Version installed, Func<CancellationToken, Version> publishedVersion, string tabName = "bimTD")
+        internal InformationWindow(Version installed, Func<CancellationToken, Version> publishedVersion, string tabName = "bimTD",
+            Func<string, Task> setupDesktop = null)
         {
             this.publishedVersion = publishedVersion;
             Title = "bimTD - Information";
@@ -46,6 +47,7 @@ namespace BimTd.Revit
                 Background = new SolidColorBrush(Color.FromRgb(255, 245, 235))
             };
             body.Children.Add(notice);
+            if (setupDesktop != null) AddDesktopSetup(body, setupDesktop);
             body.Children.Add(RevitButtonLayout.Center(new Button {
                 Content = "Close", IsCancel = true, MinWidth = 78, Height = 30,
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0)
@@ -53,6 +55,47 @@ namespace BimTd.Revit
             Content = body;
             ContentRendered += Probe;
             Closed += (sender, args) => { if (request != null) request.Cancel(); };
+        }
+
+        void AddDesktopSetup(StackPanel body, Func<string, Task> setupDesktop)
+        {
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            var clients = new ComboBox { Width = 144, Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
+            clients.Items.Add("Claude Desktop");
+            clients.Items.Add("Codex Desktop");
+            clients.SelectedIndex = 0;
+            System.Windows.Automation.AutomationProperties.SetName(clients, "Desktop client");
+            var setup = RevitButtonLayout.Center(new Button { Content = "Set Up MCP", Height = 30,
+                Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 0, 10, 0),
+                ToolTip = "Configure this desktop app for the current bimTD installation and start the Revit MCP server." });
+            bar.Children.Add(clients);
+            bar.Children.Add(setup);
+            body.Children.Add(bar);
+            var result = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                Visibility = Visibility.Collapsed };
+            body.Children.Add(result);
+            bool busy = false;
+            Closing += (sender, args) => { if (busy) args.Cancel = true; };
+            setup.Click += async (sender, args) => {
+                if (busy) return;
+                string app = (string)clients.SelectedItem;
+                busy = true;
+                clients.IsEnabled = setup.IsEnabled = false;
+                result.Foreground = SystemColors.ControlTextBrush;
+                result.Text = "Setting up " + app + "...";
+                result.Visibility = Visibility.Visible;
+                try
+                {
+                    await setupDesktop(clients.SelectedIndex == 0 ? "claude" : "codex");
+                    result.Text = "Setup complete. Quit and reopen " + app + " to connect to Revit.";
+                }
+                catch (Exception ex)
+                {
+                    result.Foreground = Brushes.Firebrick;
+                    result.Text = ex.Message;
+                }
+                finally { busy = false; clients.IsEnabled = setup.IsEnabled = true; }
+            };
         }
 
         static string DisplayVersion(Version version)

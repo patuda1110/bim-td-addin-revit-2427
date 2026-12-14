@@ -33,7 +33,16 @@ namespace BimTd.Revit
         LegacyDialogTitles dialogTitles;
         IntPtr mainWindow;
         UIControlledApplication application;
+        string packageRoot;
         bool mcpIncluded;
+        internal async System.Threading.Tasks.Task SetUpDesktop(string client)
+        {
+            if (!McpIncluded) throw new InvalidOperationException(McpUnavailableMessage);
+            await System.Threading.Tasks.Task.Run(() => DesktopMcpSetup.Configure(packageRoot, client));
+            try { if (!IsRunning) Toggle(); }
+            catch (Exception ex) { throw new InvalidOperationException("Desktop configured. Revit could not start the MCP server. " + ex.Message); }
+        }
+
         internal bool McpIncluded { get { return mcpIncluded; } }
         internal Version NewerPublishedVersion(System.Threading.CancellationToken cancellation)
         {
@@ -56,6 +65,7 @@ namespace BimTd.Revit
             if (application != null) throw new InvalidOperationException("The bimTD engine is already started.");
             tabName = ribbonTabName;
             application = app;
+            packageRoot = Path.GetFullPath(root);
             mcpIncluded = File.Exists(Path.Combine(root, "server", "main.mjs"));
             try
             {

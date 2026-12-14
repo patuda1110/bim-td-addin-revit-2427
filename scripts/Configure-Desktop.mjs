@@ -90,10 +90,11 @@ function codexCommand() {
     'if ($exe) { $exe.Source; exit }',
     '$shim = Get-Command codex.cmd -ErrorAction SilentlyContinue',
     'if ($shim) { $file = Join-Path (Split-Path $shim.Source) "node_modules\\@openai\\codex\\bin\\codex.js"; if (Test-Path -LiteralPath $file -PathType Leaf) { $file } }',
-  ].join('\n')], { encoding: 'utf8', windowsHide: true });
+  ].join('\n')], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
   const file = find.stdout?.trim();
   if (file && isFile(file)) return file.toLowerCase().endsWith('.js') ? [process.execPath, file] : [file];
-  return null;
+  const npmCli = path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+  return isFile(npmCli) ? [process.execPath, npmCli] : null;
 }
 
 function configureCodex(command, server) {
@@ -107,7 +108,7 @@ function configureCodex(command, server) {
   const file = path.join(directory, 'config.toml');
   const run = args => {
     const result = spawnSync(cli[0], [...cli.slice(1), 'mcp', ...args], {
-      env: { ...process.env, CODEX_HOME: directory }, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, CODEX_HOME: directory }, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 30000,
     });
     if (result.error || result.status !== 0) throw Error('Codex không thực hiện được lệnh mcp ' + args[0] + '. Kiểm tra cấu hình ' + file + '.');
     return result.stdout;
@@ -133,6 +134,7 @@ function configureCodex(command, server) {
 }
 
 function main() {
+  if (Number(process.versions.node.split('.')[0]) < 22) throw Error('MCP setup requires Node.js 22 or later.');
   const client = (process.argv[2] ?? '').toLowerCase();
   const server = fileURLToPath(new URL('../server/main.mjs', import.meta.url));
   if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
