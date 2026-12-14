@@ -73,9 +73,9 @@ namespace BimTd.Revit
         }
         public void UpdateConnection(bool listenerRunning)
         {
-            connect.Text = listenerRunning ? "Stop MCP Server" : "Start MCP Server";
+            connect.Text = "MCP Server";
             connect.Image = McpServerIcon.ForListener(listenerRunning);
-            connect.ToolTip = listenerRunning ? "Stop the local Revit MCP listener and disconnect desktop clients." : "Start the local Revit listener for Claude Desktop and Codex Desktop.";
+            connect.ToolTip = "Check desktop setup and start or stop the Revit MCP server.";
         }
         static void Bind(IRibbonButton button, string assembly, string command, string availability)
         { button.AssemblyName = assembly; button.ClassName = command; button.AvailabilityClassName = availability; }

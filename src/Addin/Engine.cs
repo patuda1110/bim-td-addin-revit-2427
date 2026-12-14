@@ -43,13 +43,18 @@ namespace BimTd.Revit
             catch (Exception ex) { throw new InvalidOperationException("Desktop configured. Revit could not start the MCP server. " + ex.Message); }
         }
 
+        internal System.Threading.Tasks.Task<string> GetDesktopSetupStatus(string client)
+        {
+            return System.Threading.Tasks.Task.Run(() => DesktopMcpSetup.Configure(packageRoot, client, true));
+        }
+
         internal bool McpIncluded { get { return mcpIncluded; } }
         internal Version NewerPublishedVersion(System.Threading.CancellationToken cancellation)
         {
             var service = updater;
             return service == null ? null : service.NewerPublishedVersion(cancellation);
         }
-        internal const string McpUnavailableMessage = "MCP is not included in this package. Local bimTD tools do not require MCP. Install an MCP-enabled package to use Start MCP Server.";
+        internal const string McpUnavailableMessage = "MCP is not included in this package. Local bimTD tools do not require MCP. Install an MCP-enabled package to use MCP Server.";
         public bool IsRunning { get { return Host != null && Host.IsRunning; } }
         internal static string RibbonTabName { get { return Current == null ? "bimTD" : Current.tabName; } }
         string tabName;

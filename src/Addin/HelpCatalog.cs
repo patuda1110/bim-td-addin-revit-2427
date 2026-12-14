@@ -51,12 +51,12 @@ namespace BimTd.Revit
                 "line styles", "line style", "line patterns", "line pattern", "fill patterns", "fill pattern", "rename patterns", "what does pattern do", "pattern lam duoc gi", "doi ten pattern", "xoa pattern", "kieu net", "mau to", "net ve"),
             new HelpTool("Detection", "Model Clash", "Choose a Scope Box or Entire Project before scanning or creating a 3D review. Choose None to clear the scope. Show Pair focuses both elements in the current scanned view or Revit's default 3D view. Use Open 3D Scanned View to find an existing review.",
                 "model clash", "solid clash", "clash detection", "clash model", "check clash", "element clash", "va cham model", "kiem tra va cham", "kiem tra clash", "va cham mo hinh", "va cham doi tuong"),
-            new HelpTool("MCP", "Start MCP Server / Stop MCP Server", "Start the local Revit listener. The status shows Connected when Claude Desktop or Codex Desktop connects.",
-                "connect mcp", "disconnect mcp", "mcp status", "ket noi mcp", "ngat mcp"),
+            new HelpTool("MCP", "MCP Server", "Check desktop setup and start or stop the local Revit listener. The status shows Connected when Claude Desktop or Codex Desktop connects.",
+                "set up mcp", "setup claude", "setup codex", "cai mcp", "connect mcp", "disconnect mcp", "mcp status", "ket noi mcp", "ngat mcp"),
             new HelpTool("MCP", "Update", "Check the official bimTD release and automatically load the latest verified engine for your Revit version.",
                 "check for updates", "update bim td", "cap nhat addin", "cap nhat bim td", "reload addin", "reload bim td", "reload engine", "nap lai addin", "nap lai btd"),
-            new HelpTool("MCP", "Information", "Check the installed version or set up the MCP connection for Claude Desktop or Codex Desktop.",
-                "set up mcp", "setup claude", "setup codex", "cai mcp", "addin version", "bim td version", "addin author", "phien ban addin", "phien ban bim td"),
+            new HelpTool("MCP", "Information", "Check the installed engine version and author.",
+                "addin version", "bim td version", "addin author", "phien ban addin", "phien ban bim td"),
             new HelpTool("Help", ToolName, "Ask about bimTD tools or save a request for a new workflow to the local Feedback folder.",
                 "chatbot", "ask chatbot", "help chatbot", "feature request", "save feedback", "gui feedback", "luu feedback", "de xuat cong cu")
         });

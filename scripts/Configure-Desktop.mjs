@@ -8,6 +8,9 @@ const name = 'bim-td-revit';
 const clientKey = 'BIMTD_MCP_CLIENT';
 const isFile = file => fs.statSync(file, { throwIfNoEntry: false })?.isFile();
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const samePath = (a, b) => typeof a === 'string' && typeof b === 'string' &&
+  (a === b || (path.isAbsolute(a) && path.isAbsolute(b) && path.relative(a, b) === ''));
+const runtimeFolder = () => path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime');
 const backupName = file => file + '.bimTD-' + randomUUID() + '.bak';
 
 export function claudeConfigPath(env) {
@@ -32,7 +35,7 @@ function repairRawWindowsPaths(source) {
   });
 }
 
-export function configureClaude(file, command, server, runtimeDir) {
+export function configureClaude(file, command, server, runtimeDir, inspectOnly = false) {
   const previous = isFile(file) ? fs.readFileSync(file, 'utf8') : null;
   const source = previous?.replace(/^\uFEFF/, '') ?? '{}';
   const parse = text => JSON.parse(text, (_key, value, context) => {
@@ -55,12 +58,15 @@ export function configureClaude(file, command, server, runtimeDir) {
   if (!isObject(doc)) throw Error('Cấu hình Claude phải là một đối tượng JSON.');
   if (doc.mcpServers === undefined) doc.mcpServers = {};
   if (!isObject(doc.mcpServers)) throw Error('Mục mcpServers trong cấu hình Claude không hợp lệ.');
+  if (inspectOnly && !Object.hasOwn(doc.mcpServers, name)) return repaired ? "Needs update" : "Not set up";
   const current = doc.mcpServers[name] ?? {};
   if (!isObject(current) || (current.env !== undefined && !isObject(current.env))) throw Error('Mục bimTD trong cấu hình Claude không hợp lệ.');
   const env = { ...current.env, [clientKey]: 'claude-desktop' };
   if (runtimeDir) env.BIMTD_RUNTIME_DIR = runtimeDir;
-  if (!repaired && current.command === command && current.args?.length === 1 && current.args[0] === server &&
-      current.env?.[clientKey] === 'claude-desktop' && (!runtimeDir || current.env.BIMTD_RUNTIME_DIR === runtimeDir)) return;
+  if (!repaired && samePath(current.command, command) && current.args?.length === 1 && samePath(current.args[0], server) &&
+      current.env?.[clientKey] === 'claude-desktop' && (!runtimeDir || samePath(current.env.BIMTD_RUNTIME_DIR, runtimeDir) ||
+        (inspectOnly && !current.env.BIMTD_RUNTIME_DIR && samePath(process.env.BIMTD_RUNTIME_DIR || runtimeFolder(), runtimeDir)))) return inspectOnly ? "Installed" : undefined;
+  if (inspectOnly) return "Needs update";
   doc.mcpServers[name] = { ...current, command, args: [server], env };
   const next = JSON.stringify(doc, null, 2) + '\n';
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -97,15 +103,16 @@ function codexCommand() {
   return isFile(npmCli) ? [process.execPath, npmCli] : null;
 }
 
-function configureCodex(command, server) {
+function configureCodex(command, server, inspectOnly = false) {
+  const directory = process.env.CODEX_HOME || path.join(process.env.USERPROFILE, '.codex');
+  if (!inspectOnly) fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, 'config.toml');
+  if (inspectOnly && !isFile(file)) return "Not set up";
   const cli = codexCommand();
   if (!cli) {
     throw Error('Mở Settings > MCP servers của Codex. Thêm hoặc sửa server STDIO ' + name +
       '\nCommand: ' + command + '\nArgs (một tham số): ' + server + '\nEnvironment: ' + clientKey + '=codex-desktop');
   }
-  const directory = process.env.CODEX_HOME || path.join(process.env.USERPROFILE, '.codex');
-  fs.mkdirSync(directory, { recursive: true });
-  const file = path.join(directory, 'config.toml');
   const run = args => {
     const result = spawnSync(cli[0], [...cli.slice(1), 'mcp', ...args], {
       env: { ...process.env, CODEX_HOME: directory }, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 30000,
@@ -115,19 +122,22 @@ function configureCodex(command, server) {
   };
   const previous = JSON.parse(run(['list', '--json'])).find(item => item.name === name);
   const transport = previous?.transport;
-  const same = value => value?.type === 'stdio' && value.command === command && value.args?.length === 1 &&
-    value.args[0] === server && value.env?.[clientKey] === 'codex-desktop';
-  if (previous?.enabled && same(transport)) return { file };
+  const same = value => value?.type === 'stdio' && samePath(value.command, command) && value.args?.length === 1 &&
+    samePath(value.args[0], server) && value.env?.[clientKey] === 'codex-desktop' &&
+    samePath(value.env?.BIMTD_RUNTIME_DIR || process.env.BIMTD_RUNTIME_DIR || runtimeFolder(), runtimeFolder());
+  const installed = previous?.enabled && same(transport);
+  if (inspectOnly) return installed ? "Installed" : previous ? "Needs update" : "Not set up";
+  if (installed) return { file };
   if (previous && (previous.enabled === false || previous.enabled_tools || previous.disabled_tools ||
     previous.tool_timeout_sec || previous.startup_timeout_sec || transport?.type !== 'stdio' ||
-    transport?.env_vars?.length || transport?.cwd || Object.keys(transport?.env ?? {}).some(key => key !== clientKey))) {
+    transport?.env_vars?.length || transport?.cwd || Object.keys(transport?.env ?? {}).some(key => key !== clientKey && key !== 'BIMTD_RUNTIME_DIR'))) {
     throw Error('Mục bimTD hiện có tùy chỉnh. Trong Settings > MCP servers của Codex, cập nhật ba trường sau và giữ các tùy chỉnh khác.' +
       '\nCommand: ' + command + '\nArgs (một tham số): ' + server + '\nEnvironment: ' + clientKey + '=codex-desktop');
   }
   const backup = isFile(file) ? backupName(file) : null;
   if (backup) fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
   if (backup) console.log('Bản sao: ' + backup);
-  run(['add', name, '--env', clientKey + '=codex-desktop', '--', command, server]);
+  run(['add', name, '--env', clientKey + '=codex-desktop', '--env', 'BIMTD_RUNTIME_DIR=' + runtimeFolder(), '--', command, server]);
   const registered = JSON.parse(run(['get', name, '--json']));
   if (!registered.enabled || !same(registered.transport)) throw Error('Không xác nhận được cấu hình bimTD trong Codex.');
   return { file };
@@ -135,16 +145,20 @@ function configureCodex(command, server) {
 
 function main() {
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('MCP setup requires Node.js 22 or later.');
-  const client = (process.argv[2] ?? '').toLowerCase();
+  const inspectOnly = process.argv[2] === 'status';
+  const client = (process.argv[inspectOnly ? 3 : 2] ?? '').toLowerCase();
   const server = fileURLToPath(new URL('../server/main.mjs', import.meta.url));
   if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
   if (client === 'claude') {
     const file = claudeConfigPath(process.env);
-    const backup = configureClaude(file, process.execPath, server, path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime'));
+    const backup = configureClaude(file, process.execPath, server, path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime'), inspectOnly);
+    if (inspectOnly) { console.log(backup); return; }
     if (backup) console.log('Bản sao: ' + backup);
     console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
   } else if (client === 'codex') {
-    const { file } = configureCodex(process.execPath, server);
+    const result = configureCodex(process.execPath, server, inspectOnly);
+    if (inspectOnly) { console.log(result); return; }
+    const { file } = result;
     console.log('Đã kiểm tra cấu hình Codex: ' + file);
   } else throw Error('Chọn Claude hoặc Codex.');
 }

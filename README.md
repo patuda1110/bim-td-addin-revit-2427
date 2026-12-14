@@ -1,6 +1,6 @@
 # bimTD for Autodesk Revit
 
-**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → MCP → Information**, chọn ứng dụng rồi bấm **Set Up MCP**. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Set Up MCP** lại trong phiên bản muốn dùng.
+**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → MCP → MCP Server**. Bảng hiển thị trạng thái riêng cho Claude Desktop và Codex Desktop. Bấm **Set Up** bên cạnh ứng dụng bạn dùng. **Installed** nghĩa là cấu hình đã đúng cho bản bimTD này. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Update setup** trong phiên bản muốn dùng.
 
 
 [Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
@@ -115,9 +115,11 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <details>
 
-<summary><strong>MCP</strong> · Start MCP Server / Stop MCP Server, Update, Information</summary>
+<summary><strong>MCP</strong> · MCP Server, Update, Information</summary>
 
-**Start MCP Server / Stop MCP Server** · Tam giác màu cam để khởi động máy chủ. khi máy chủ đang chạy, biểu tượng chuyển thành hình vuông để dừng. Thanh trạng thái hiện Waiting for client khi đang chờ và chỉ chuyển sang Connected khi Claude Desktop hoặc Codex Desktop đã kết nối.
+**MCP Server** · Mở bảng để xem thiết lập của từng ứng dụng, hoặc chọn **Start Server** / **Stop Server**. Thanh trạng thái Revit hiện **Connected** khi ứng dụng đã kết nối.
+
+![Giao diện MCP Server](docs/ui/mcp-server.png)
 
 ![Biểu tượng Start và Stop trên nền sáng và tối](docs/ui/mcp-server-icons.png)
 
@@ -129,7 +131,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 ![Thông báo sau khi nạp thành công](docs/ui/update-success.png)
 
-**Information** · Xem phiên bản đang chạy và bấm **Set Up MCP** để kết nối ứng dụng desktop trên máy này. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update.
+**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update.
 
 ![Giao diện Information](docs/ui/information.png)
 

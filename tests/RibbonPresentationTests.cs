@@ -40,7 +40,7 @@ class RibbonPresentationTests
             Check(connect.Image!=null&&status.Image!=null&&reload.Image!=null,"all three icons refreshed");
             Check(status.Text=="Information"&&status.ClassName=="Engine.Information","Information replaces Status in the middle stacked position");
             var startIcon = connect.Image;
-            view.UpdateConnection(true);Check(connect.Text=="Stop MCP Server","connected presentation");
+            view.UpdateConnection(true);Check(connect.Text=="MCP Server","connected presentation");
             var stopIcon = connect.Image;
             var startPixels = Pixels(startIcon);
             var stopPixels = Pixels(stopIcon);
@@ -57,11 +57,11 @@ class RibbonPresentationTests
                     if ((x < 4 || x >= 14 || y < 2 || y >= 14) && Alpha(startPixels, x, y) != 0)
                         throw new Exception("Start has unexpected artwork outside the play triangle");
                 }
-            view.UpdateConnection(false);Check(connect.Text=="Start MCP Server","disconnected presentation");
+            view.UpdateConnection(false);Check(connect.Text=="MCP Server","disconnected presentation");
             Check(ReferenceEquals(startIcon,connect.Image),"stopping the listener restores the Start icon");
             connect.Text="loader text";connect.ToolTip="loader tip";connect.Image=null;
             view.RefreshAfterLoader(true);
-            Check(connect.Text=="Stop MCP Server"&&connect.ToolTip!="loader tip"&&ReferenceEquals(stopIcon,connect.Image),"deferred refresh restores the running listener icon after legacy loader startup");
+            Check(connect.Text=="MCP Server"&&connect.ToolTip!="loader tip"&&ReferenceEquals(stopIcon,connect.Image),"deferred refresh restores the running listener icon after legacy loader startup");
             connect.Text="unchanged";view.RefreshAfterLoader(false);
             Check(connect.Text=="unchanged","deferred refresh runs once per engine apply");
         }

@@ -4,9 +4,9 @@ KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
    Khi thiết lập xong, dòng MCP Status hiện Waiting for client trong khi chờ.
    Dòng này chuyển sang Connected khi Claude hoặc Codex kết nối.
 
-2. Trong bimTD > MCP > Information, chọn Claude Desktop hoặc Codex Desktop
-   rồi bấm Set Up MCP. bimTD tự ghi đường dẫn của máy đang dùng và bật server.
-   Nếu dùng cả hai ứng dụng, chọn ứng dụng còn lại rồi bấm Set Up MCP lần nữa.
+2. Trong bimTD > MCP > MCP Server, xem trạng thái bên cạnh ứng dụng.
+   Installed nghĩa là đã thiết lập. Nếu chưa, bấm Set Up hoặc Update setup. bimTD tự ghi đường dẫn của máy đang dùng và bật server.
+   Nếu dùng cả hai ứng dụng, thiết lập cả hai dòng.
    Khi đổi thư mục hoặc năm Revit, mở Revit tương ứng rồi chạy lại thao tác này.
    Bạn cũng có thể chạy KET-NOI-MCP.cmd trong thư mục cài đặt.
    Chương trình hiển thị vị trí cấu hình và tạo bản sao khi sửa file đã có.
@@ -48,7 +48,7 @@ trong %LOCALAPPDATA%\Packages. Ví dụ (thay đường dẫn bằng đường d
 }
 
 Nếu hai ứng dụng thấy công cụ nhưng chưa đọc được dự án, kiểm tra
-Start MCP Server và đường dẫn thư mục cài của đúng năm Revit. Khi
+MCP Server > Start Server và đường dẫn thư mục cài của đúng năm Revit. Khi
 có nhiều phiên trong cùng thư mục cài, thêm hai tham số --pid và PID
 của Revit cần dùng sau main.mjs.
 

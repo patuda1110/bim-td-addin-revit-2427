@@ -7,7 +7,7 @@ namespace BimTd.Revit
 {
     internal static class DesktopMcpSetup
     {
-        internal static void Configure(string root, string client)
+        internal static string Configure(string root, string client, bool inspectOnly = false)
         {
             if (client != "claude" && client != "codex") throw new ArgumentException("Choose a desktop app.");
             if (!File.Exists(Path.Combine(root, "scripts", "Configure-Desktop.mjs")) ||
@@ -21,16 +21,22 @@ namespace BimTd.Revit
                 if (node == null) throw new FileNotFoundException("Install the full bimTD package with Node.js, or install Node.js 22 or later, then retry.");
             }
             var start = new ProcessStartInfo {
-                FileName = node, Arguments = "\"scripts\\Configure-Desktop.mjs\" " + client,
+                FileName = node, Arguments = "\"scripts\\Configure-Desktop.mjs\" " + (inspectOnly ? "status " : "") + client,
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8
+                RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8,
+                RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
             };
             using (var process = Process.Start(start))
             {
+                var output = process.StandardOutput.ReadToEndAsync();
                 string error = process.StandardError.ReadToEnd().Trim();
                 process.WaitForExit();
                 if (process.ExitCode != 0)
                     throw new InvalidOperationException(String.IsNullOrEmpty(error) ? "Desktop MCP setup failed." : error);
+                string result = output.GetAwaiter().GetResult().Trim();
+                if (inspectOnly && result != "Installed" && result != "Not set up" && result != "Needs update")
+                    throw new InvalidDataException("Could not verify desktop setup.");
+                return result;
             }
         }
 

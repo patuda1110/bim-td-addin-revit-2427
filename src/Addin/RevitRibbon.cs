@@ -42,21 +42,22 @@ namespace BimTd.Revit
         {
             if (Engine.Current != null && !Engine.Current.McpIncluded)
             {
-                ButtonDialog.Show("Start MCP Server", Engine.McpUnavailableMessage);
+                ButtonDialog.Show("MCP Server", Engine.McpUnavailableMessage);
                 return Result.Cancelled;
             }
             var engine = Engine.Current;
-            var operation = engine != null && engine.IsRunning ? "Stop MCP Server" : "Start MCP Server";
             try
             {
                 if (engine == null) throw new System.InvalidOperationException("The bimTD engine is not loaded.");
-                engine.Toggle();
+                var window = new McpServerWindow(engine.GetDesktopSetupStatus, engine.SetUpDesktop, () => engine.IsRunning, engine.Toggle);
+                new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
+                window.ShowDialog();
                 return Result.Succeeded;
             }
             catch (System.Exception ex)
             {
                 string directory = engine == null || engine.Host == null ? null : System.IO.Path.GetDirectoryName(engine.Host.EndpointPath);
-                ButtonDialog.Show(operation, ex.GetBaseException().Message +
+                ButtonDialog.Show("MCP Server", ex.GetBaseException().Message +
                     (directory == null ? "" : "\n\nConnection folder: " + directory) +
                     "\n\nUse Revit and the desktop client under the same Windows account.");
                 return Result.Cancelled;
@@ -70,8 +71,7 @@ namespace BimTd.Revit
         {
             var engine = Engine.Current;
             var window = new InformationWindow(typeof(Engine).Assembly.GetName().Version,
-                token => engine == null ? null : engine.NewerPublishedVersion(token), Engine.RibbonTabName,
-                engine == null ? null : new System.Func<string, System.Threading.Tasks.Task>(engine.SetUpDesktop));
+                token => engine == null ? null : engine.NewerPublishedVersion(token), Engine.RibbonTabName);
             new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
             window.ShowDialog();
             return Result.Succeeded;

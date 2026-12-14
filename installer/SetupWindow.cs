@@ -91,7 +91,7 @@ internal sealed class SetupWindow : Form
             var directory = package.Install(path);
             UseWaitCursor = false;
             var message = "Đã cài bimTD cho Revit " + package.Year + ".\r\n" + directory +
-                "\r\n\r\nMở lại Revit, chọn bimTD > Start MCP Server.";
+                "\r\n\r\nMở lại Revit, chọn bimTD > MCP > MCP Server > Start Server.";
             if (String.IsNullOrWhiteSpace(package.CleanupWarning)) message += " Thoát hẳn và mở lại Claude Desktop.";
             if (!String.IsNullOrWhiteSpace(package.CleanupWarning)) message += "\r\n\r\n" + package.CleanupWarning;
             MessageBox.Show(this, message, Text, MessageBoxButtons.OK,

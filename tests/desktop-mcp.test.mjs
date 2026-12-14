@@ -84,6 +84,23 @@ test('an invalid existing Claude document remains intact; first use creates the 
   }
 });
 
+test('checking Claude setup distinguishes missing, stale, installed and damaged configurations without writing', t => {
+  const dir = directory(t);
+  const file = path.join(dir, 'Claude', 'config.json');
+  const check = (runtime = 'current') => configureClaude(file, 'node', 'server', runtime, true);
+  assert.equal(check(), 'Not set up');
+  assert.deepEqual(fs.readdirSync(dir), []);
+  configureClaude(file, 'node', 'server', 'current');
+  const original = fs.readFileSync(file);
+  assert.equal(check(), 'Installed');
+  assert.equal(check('moved'), 'Needs update');
+  assert.deepEqual(fs.readFileSync(file), original);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['config.json']);
+  fs.writeFileSync(file, '{broken}');
+  assert.throws(check);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{broken}');
+});
+
 test('the Windows launcher from the exported package dispatches both CHOICE values', { skip: process.platform !== 'win32' }, t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const destination = path.join(directory(t), 'export with spaces');
