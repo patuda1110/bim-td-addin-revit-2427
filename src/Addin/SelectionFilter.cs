@@ -10,6 +10,8 @@ namespace BimTd.Revit
         public string Key, Label, UnitHint = null;
         public SelectionFieldKind Kind;
         public bool IsInteger = false;
+        public string AliasOf = null;
+        public string FilterKey { get { return AliasOf ?? Key; } }
         public override string ToString() { return Label; }
     }
     internal sealed class SelectionValue
@@ -19,6 +21,13 @@ namespace BimTd.Revit
         public bool HasValue;
         public override string ToString() { return Text; }
     }
+    internal sealed class InstanceProperty
+    {
+        public string Group { get; set; }
+        public string Name { get; set; }
+        public string Value { get; set; }
+    }
+
     internal sealed class SelectionRecord
     {
         public string Id, Label;

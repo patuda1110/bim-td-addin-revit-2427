@@ -203,6 +203,33 @@ namespace BimTd.Revit
             return fields;
         }
 
+        internal IList<InstanceProperty> Inspect(Element element)
+        {
+            var result = new List<InstanceProperty>();
+            foreach (Parameter parameter in element.GetOrderedParameters())
+            {
+                var property = new InstanceProperty { Name = parameter.Definition.Name, Group = "Other", Value = "" };
+                result.Add(property);
+                try
+                {
+                    property.Group = LabelUtils.GetLabelForGroup(parameter.Definition.GetGroupTypeId());
+                    if (!parameter.HasValue) continue;
+                    string value = parameter.StorageType == StorageType.String ? parameter.AsString() : parameter.AsValueString();
+                    if (String.IsNullOrEmpty(value) && parameter.StorageType == StorageType.ElementId)
+                    {
+                        var id = parameter.AsElementId();
+                        var target = IsPositive(id) ? document.GetElement(id) : null;
+                        value = target != null ? target.Name : id == ElementId.InvalidElementId ? "None" : Id(id);
+                    }
+                    if (String.IsNullOrEmpty(value) && parameter.StorageType == StorageType.Integer)
+                        value = parameter.AsInteger().ToString(CultureInfo.CurrentCulture);
+                    property.Value = value ?? "";
+                }
+                catch (Exception ex) { ReadFailed(ex); }
+            }
+            return result;
+        }
+
         internal IList<SelectionRule> SampleRules(Element sample)
         {
             var result = new List<SelectionRule>();
@@ -333,7 +360,7 @@ namespace BimTd.Revit
                 {
                     try
                     {
-                        if (parameter.StorageType == StorageType.None || IsStructuralParameter(parameter)) continue;
+                        if (IsStructuralParameter(parameter)) continue;
                         string identity = parameter.IsShared ? "shared:" + parameter.GUID.ToString("D") : "id:" + Id(parameter.Id);
                         string key = scope + identity;
                         if (!parameterFields.ContainsKey(key))
@@ -348,6 +375,9 @@ namespace BimTd.Revit
                                 storage == StorageType.Integer || storage == StorageType.Double ? SelectionFieldKind.Number : SelectionFieldKind.Text;
                             var field = Field(key, parameter.Definition.Name, kind);
                             field.IsInteger = storage == StorageType.Integer;
+                            if (storage == StorageType.ElementId && !IsPositive(parameter.Id) &&
+                                String.Equals(field.Label, LabelUtils.GetLabelFor(BuiltInParameter.LEVEL_PARAM), StringComparison.CurrentCultureIgnoreCase))
+                                field.AliasOf = "level";
                             if (storage == StorageType.Double && UnitUtils.IsMeasurableSpec(spec))
                             {
                                 try { field.UnitHint = LabelUtils.GetLabelForUnit(units.GetFormatOptions(spec).GetUnitTypeId()); }

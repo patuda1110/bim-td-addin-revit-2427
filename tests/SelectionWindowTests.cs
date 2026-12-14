@@ -743,6 +743,29 @@ internal static class SelectionWindowTests
             Check(window.Rules.Count == 1 && window.Rules[0].FieldKey == "category" && window.Rules[0].ChoiceKey == null && !window.CurrentViewOnly, "Reset changed scope or retained conditions");
             Check(((TextBlock)Member(window, "availableCount")).Text == "Available: -" && !Select(window).IsEnabled, "Reset left previous results active");
         });
+        Test("Level aliases occupy one filter slot and become available after removal", delegate {
+            var level = new SelectionField { Key = "level", Label = "Level", Kind = SelectionFieldKind.Choice };
+            var native = new SelectionField { Key = "instance:level", AliasOf = "level", Label = "Level", Kind = SelectionFieldKind.Choice };
+            var fields = new[] { category, level, native, comments };
+            var placed = new[] { new SelectionRecord("c1", "Ceiling", key => Value("l1", "LB1", null)) };
+            var window = new SelectionWindow(CategoryCatalog(), input => fields, Parse, current => CategoryCatalog(),
+                new[] { Rule("category", "walls"), Rule(native.Key, "l1"), new SelectionRule() }, false, () => null,
+                null, null, null, (current, key) => placed);
+            windows.Add(window); window.ShowEditor(); Recalculate(window);
+            Check(window.Rules[1].FieldKey == native.Key, "Existing native Level rule lost its identity.");
+            Check(!Control<ComboBox>(Row(window, 2), "property").Items.Cast<SelectionField>().Any(f => f.Label == "Level"), "Level appears again under another key.");
+            Click(Descendants<Button>(Control<Border>(Row(window, 1), "Root")).Single(button => Equals(button.ToolTip, "Remove row")));
+            Check(Control<ComboBox>(Row(window, 1), "property").Items.Cast<SelectionField>().Count(f => f.Label == "Level") == 1, "Removing Level did not release exactly one option.");
+            window.ShowProperties("Wall", new[] { new InstanceProperty { Group = "Identity Data", Name = "Mark", Value = "" },
+                new InstanceProperty { Group = "Dimensions", Name = "Area", Value = "12 m2" } });
+            var list = (DataGrid)Member(window, "propertyList");
+            Check(list.Items.Count == 2 && list.Items.Groups.Count == 2, "Blank or grouped instance properties missing.");
+            window.ShowProperties(null, null);
+            Check(list.Items.Count == 0, "Clearing properties retained stale data.");
+            window.SelectedCategory = () => Rule("category", "walls");
+            window.BeginCreateFilter();
+            Check(window.Rules[0].ChoiceKey == "walls", "New filter ignored the selected element category.");
+        });
         Test("Properties parameters filter by level height and mark and survive saved filters", delegate {
             var baseLevel = new SelectionField { Key = "instance:base", Label = "Base Constraint", Kind = SelectionFieldKind.Choice };
             var height = new SelectionField { Key = "instance:height", Label = "Unconnected Height", Kind = SelectionFieldKind.Number };
@@ -969,6 +992,16 @@ internal static class SelectionWindowTests
         content.Measure(new Size(1240, 680)); content.Arrange(new Rect(0, 0, 1240, 680)); content.UpdateLayout();
         Recalculate(window); content.UpdateLayout();
         var bitmap = new RenderTargetBitmap(1280, 720, 96, 96, PixelFormats.Pbgra32);
+        if (expectedCount == 1)
+        {
+            window.ShowProperties("Wall A", new[] {
+                new InstanceProperty { Group = "Constraints", Name = "Base Constraint", Value = "Level 1" },
+                new InstanceProperty { Group = "Constraints", Name = "Base Offset", Value = "0 mm" },
+                new InstanceProperty { Group = "Identity Data", Name = "Comments", Value = "" },
+                new InstanceProperty { Group = "Dimensions", Name = "Length", Value = "4,480 mm" }
+            });
+            content.UpdateLayout();
+        }
         var backdrop = new DrawingVisual();
         using (DrawingContext context = backdrop.RenderOpen()) {
             context.DrawRectangle(window.Background, null, new Rect(0, 0, 1280, 720));

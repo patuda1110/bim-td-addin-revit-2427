@@ -83,7 +83,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>Selection</strong> · Elements, Pattern</summary>
 
-**Elements** · Chọn Category rồi thêm điều kiện theo thuộc tính của đối tượng đã đặt. Chạy lại bộ lọc đã lưu trong view hiện tại hoặc toàn mô hình.
+**Elements** · Chọn Category rồi thêm điều kiện theo thuộc tính của đối tượng đã đặt. Mỗi thuộc tính chỉ cần chọn một lần trong bộ lọc. Chọn một đối tượng trong Revit hoặc trong danh sách kết quả để xem các nhóm Properties và giá trị của đối tượng. Chạy lại bộ lọc đã lưu trong view hiện tại hoặc toàn mô hình.
 
 ![Giao diện Elements](docs/ui/elements.png)
 

@@ -26,6 +26,7 @@ namespace BimTd.Revit
         readonly Func<SelectionField, double, string> formatSavedNumber;
         readonly Func<bool, string, IList<SelectionRecord>> collectCategory;
         internal event Action<string> FocusElementRequested;
+        internal Func<SelectionRule> SelectedCategory;
         internal event Action<IList<SelectionRecord>> ApplyRequested;
         internal Action<Action> InRevit = action => action();
         readonly Brush filterNameBrush = new SolidColorBrush(Color.FromRgb(198, 90, 17));
@@ -49,6 +50,10 @@ namespace BimTd.Revit
         readonly ColumnDefinition toolbarRightColumn = new ColumnDefinition();
         readonly Grid editorView = new Grid();
         readonly Grid previewView = new Grid();
+        readonly Expander propertyPanel = new Expander { IsExpanded = true, Visibility = Visibility.Collapsed };
+        readonly DataGrid propertyList = new DataGrid { IsReadOnly = true, AutoGenerateColumns = false,
+            CanUserAddRows = false, CanUserDeleteRows = false, CanUserReorderColumns = false,
+            HeadersVisibility = DataGridHeadersVisibility.Column, MaxHeight = 195 };
         readonly TextBlock pageTitle = new TextBlock { FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         readonly StackPanel editorActions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly TextBlock previewTitle = new TextBlock { Text = "Saved filters", FontSize = 16, FontWeight = FontWeights.SemiBold };
@@ -146,7 +151,7 @@ namespace BimTd.Revit
                 else if (SavePreset(editingPresetName)) ShowBrowser();
             });
             createFilter.Background = new SolidColorBrush(Color.FromRgb(198, 90, 17)); createFilter.Foreground = Brushes.White;
-            createFilter.Click += (s, e) => BeginCreateFilter();
+            createFilter.Click += (s, e) => InRevit(BeginCreateFilter);
             backToSaved.ToolTip = "Back to Elements and saved filters.";
             backToSaved.Margin = new Thickness(0, 0, 12, 0);
             backToSaved.Click += (s, e) => ShowBrowser();
@@ -320,6 +325,18 @@ namespace BimTd.Revit
             ScrollViewer.SetCanContentScroll(availableList, true);
             availableList.ToolTip = "Choose a row to locate its element in Revit. Select applies all matches.";
             Grid.SetRow(availableList, 1); resultLayout.Children.Add(availableList);
+            resultLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            propertyList.Columns.Add(new DataGridTextColumn { Header = "Property", Binding = new Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+            propertyList.Columns.Add(new DataGridTextColumn { Header = "Value", Binding = new Binding("Value"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+            var groupTitle = new FrameworkElementFactory(typeof(TextBlock));
+            groupTitle.SetBinding(TextBlock.TextProperty, new Binding("Name"));
+            groupTitle.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            groupTitle.SetValue(TextBlock.MarginProperty, new Thickness(4, 4, 0, 2));
+            propertyList.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = groupTitle } });
+            RevitTableLayout.Apply(propertyList);
+            RevitTableLayout.EnableClickAwaySelection(this, propertyList);
+            propertyPanel.Content = propertyList;
+            Grid.SetRow(propertyPanel, 2); resultLayout.Children.Add(propertyPanel);
             var resultPanel = new Border { Child = resultLayout, Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(215, 219, 224)),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
             Grid.SetColumn(resultPanel, 2); body.Children.Add(resultPanel);
@@ -468,10 +485,33 @@ namespace BimTd.Revit
             get { var row = availableList.SelectedItem as AvailableRow; return row == null ? null : row.ElementId; }
         }
 
+        internal void ShowProperties(string name, IList<InstanceProperty> properties)
+        {
+            propertyPanel.Visibility = properties == null ? Visibility.Collapsed : Visibility.Visible;
+            propertyPanel.Header = name == null ? "" : "Properties · " + name;
+            var view = properties == null ? null : new ListCollectionView(properties.ToList());
+            if (view != null) view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
+            propertyList.ItemsSource = view;
+        }
+
         internal void PreviewFailed(Exception error)
         {
             trackingError.Text = "Unable to show the selected element. " + error.Message;
             trackingError.Visibility = Visibility.Visible;
+        }
+
+        IList<SelectionField> AvailableFields(IList<SelectionRecord> current, FilterRow row, HashSet<string> used)
+        {
+            var candidates = getFields(current);
+            var otherKeys = new HashSet<string>(rows.Where(other => other != row)
+                .Select(other => other.Rule.FieldKey).Where(key => key != null), StringComparer.Ordinal);
+            var reserved = new HashSet<string>(candidates.Where(field => otherKeys.Contains(field.Key))
+                .Select(field => field.FilterKey), StringComparer.Ordinal);
+            return candidates.Where(field => field.Key != "type" && !field.Key.StartsWith("type:", StringComparison.Ordinal)
+                    && !used.Contains(field.FilterKey) && !(used.Contains("family") && field.Key == "category")
+                    && (field.Key == row.Rule.FieldKey || !reserved.Contains(field.FilterKey)))
+                .GroupBy(field => field.FilterKey, StringComparer.Ordinal)
+                .Select(group => group.FirstOrDefault(field => field.Key == row.Rule.FieldKey) ?? group.First()).ToList();
         }
 
         void TrackAvailableSelection()
@@ -503,7 +543,7 @@ namespace BimTd.Revit
 
         internal void BeginCreateFilter()
         {
-            editingPresetName = null; editing = true; hasRun = false; SetMode(); ResetRows();
+            editingPresetName = null; editing = true; hasRun = false; SetMode(); ResetRows(SelectedCategory == null ? null : SelectedCategory());
         }
 
         internal void ShowBrowser()
@@ -776,12 +816,12 @@ namespace BimTd.Revit
             if (dialog.ShowDialog() == true) ShowBrowser();
         }
 
-        void ResetRows()
+        void ResetRows(SelectionRule initial = null)
         {
             debounce.Stop(); hasRun = false; updating = true;
             try
             {
-                rows.Clear(); rowPanel.Children.Clear(); AddRow(EmptyRule());
+                rows.Clear(); rowPanel.Children.Clear(); AddRow(initial ?? EmptyRule());
                 if (editingPresetName == null) ClearSavedSearch();
             }
             finally { updating = false; }
@@ -859,8 +899,7 @@ namespace BimTd.Revit
                     }
                     var fields = collectCategory != null && i == 0
                         ? new List<SelectionField> { new SelectionField { Key = "category", Label = "Category", Kind = SelectionFieldKind.Choice } }
-                        : getFields(current).Where(field => field.Key != "type" && !field.Key.StartsWith("type:", StringComparison.Ordinal) && !used.Contains(field.Key)
-                            && !(used.Contains("family") && field.Key == "category")).ToList();
+                        : AvailableFields(current, row, used);
                     if (row.NeedsSavedFormat && row.Rule.Number.HasValue)
                     {
                         var savedField = fields.FirstOrDefault(field => field.Key == row.Rule.FieldKey);
@@ -893,7 +932,7 @@ namespace BimTd.Revit
                     {
                         current = SelectionFilter.Apply(current, row.Field, row.Rule);
                     }
-                    used.Add(row.Field.Key);
+                    used.Add(row.Field.FilterKey);
                     row.Hint.Text = row.Field.UnitHint ?? ""; completed++;
                 }
                 if (collectCategory != null && completed == 0) current = new List<SelectionRecord>();
