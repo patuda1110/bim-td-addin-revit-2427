@@ -78,11 +78,19 @@ namespace BimTd.Revit
                 if (rule.Comparison != SelectionComparison.Equal && rule.Comparison != SelectionComparison.NotEqual &&
                     rule.Comparison != SelectionComparison.Greater && rule.Comparison != SelectionComparison.GreaterOrEqual &&
                     rule.Comparison != SelectionComparison.Less && rule.Comparison != SelectionComparison.LessOrEqual) return "Choose a numeric comparison.";
-                return rule.Number.HasValue && IsFinite(rule.Number.Value) ? null : "Enter a finite number in the property units.";
+                if (!rule.Number.HasValue || !IsFinite(rule.Number.Value)) return "Enter a finite number in the property units.";
+                double number = rule.Number.Value;
+                if (field.IsInteger && (number != Math.Truncate(number) || number < Int32.MinValue || number > Int32.MaxValue))
+                    return "Enter a whole number within the integer range.";
+                return null;
             }
             if (rule.Comparison != SelectionComparison.Equal && rule.Comparison != SelectionComparison.NotEqual &&
                 rule.Comparison != SelectionComparison.Contains && rule.Comparison != SelectionComparison.DoesNotContain &&
                 rule.Comparison != SelectionComparison.StartsWith && rule.Comparison != SelectionComparison.EndsWith) return "Choose a text comparison.";
+            long id;
+            if (field.Key == "element-id" && !Int64.TryParse(rule.Text, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out id))
+                return "Enter digits for the Element ID.";
             return string.IsNullOrWhiteSpace(rule.Text) ? "Enter a text value, or choose Is Empty." : null;
         }
         public static IList<SelectionRecord> Apply(IEnumerable<SelectionRecord> records, SelectionField field, SelectionRule rule)

@@ -839,7 +839,7 @@ namespace BimTd.Revit
         void Changed(bool delayed)
         {
             if (updating) return;
-            ready = false; select.IsEnabled = false;
+            ready = false; select.IsEnabled = false; addRow.IsEnabled = false;
             rulesComplete = false; saveFilter.IsEnabled = false;
             SelectedRecords = null;
             availableCount.Text = "Available: ..."; availableStep.Text = "Updating filters..."; availableList.ItemsSource = null;
@@ -853,6 +853,7 @@ namespace BimTd.Revit
             ready = false; SelectedRecords = null; select.IsEnabled = false;
             rulesComplete = false; saveFilter.IsEnabled = false;
             availableCount.Text = "Available: -"; availableStep.Text = "Results unavailable."; availableList.ItemsSource = null;
+            addRow.IsEnabled = false;
             status.Text = error; status.Foreground = Brushes.Firebrick;
         }
 
@@ -875,7 +876,7 @@ namespace BimTd.Revit
             try
             {
                 IList<SelectionRecord> current = records;
-                bool valid = true; string firstError = null; int completed = 0;
+                bool valid = true, invalidValue = false; string firstError = null; int completed = 0;
                 var used = new HashSet<string>(StringComparer.Ordinal);
                 for (int i = 0; i < rows.Count; i++)
                 {
@@ -921,6 +922,7 @@ namespace BimTd.Revit
                     if (error != null)
                     {
                         valid = false;
+                        invalidValue = row.Field != null;
                         firstError = "Row " + (i + 1) + ": " + error;
                         row.Hint.Text = error; continue;
                     }
@@ -938,7 +940,7 @@ namespace BimTd.Revit
                 if (collectCategory != null && completed == 0) current = new List<SelectionRecord>();
                 availableCount.Text = collectCategory != null && completed == 0 ? "Available: -" : "Available: " + current.Count.ToString("N0");
                 bool noMatches = completed > 0 && current.Count == 0;
-                addRow.IsEnabled = !noMatches;
+                addRow.IsEnabled = !noMatches && !invalidValue;
                 addRow.Visibility = noMatches ? Visibility.Collapsed : Visibility.Visible;
                 noElementsIcon.Visibility = noMatches ? Visibility.Visible : Visibility.Collapsed;
                 addHint.Text = noMatches ? "Cannot add a filter because there are no matching elements." : "Add filter";
@@ -1188,7 +1190,10 @@ namespace BimTd.Revit
                     else
                     {
                         input = new TextBox { Text = Rule.Text ?? "", MinWidth = 130, Padding = new Thickness(4, 2, 4, 2),
-                            VerticalContentAlignment = VerticalAlignment.Center };
+                            VerticalContentAlignment = VerticalAlignment.Center,
+                            ToolTip = Field.Kind == SelectionFieldKind.Text ? (Field.Key == "element-id" ? "Enter digits." : "Enter text.")
+                                : Field.IsInteger ? "Enter a whole number."
+                                : String.IsNullOrEmpty(Field.UnitHint) ? "Enter a number." : "Enter a number in " + Field.UnitHint + " or a compatible unit." };
                         input.TextChanged += (s, e) => { if (Rule.Text != input.Text) UseStoredNumber = false; Rule.Text = input.Text; window.Changed(true); };
                         editor.Content = input;
                         var options = Field.Kind == SelectionFieldKind.Number

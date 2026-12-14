@@ -73,6 +73,18 @@ internal static class SelectionFilterTests
             Check(Ids(SelectionFilter.Apply(numbers, field, new SelectionRule { Number = 1000000000, Comparison = SelectionComparison.Equal })) == "a", "Adjacent integer matched equality");
             Check(Ids(SelectionFilter.Apply(numbers, field, new SelectionRule { Number = 1000000000, Comparison = SelectionComparison.Greater })) == "b", "Adjacent larger integer excluded");
         });
+        Test("stored integer filters reject fractions and overflow but text preserves numeric-looking values", delegate {
+            var integer = Field(SelectionFieldKind.Number);
+            integer.IsInteger = true;
+            foreach (double value in new[] { 1.5, (double)Int32.MaxValue + 1, (double)Int32.MinValue - 1 })
+                Check(SelectionFilter.Validate(integer, new SelectionRule { Number = value }) != null, "Invalid integer accepted");
+            Check(SelectionFilter.Validate(integer, new SelectionRule { Number = Int32.MinValue }) == null, "Valid integer rejected");
+            var text = Field(SelectionFieldKind.Text);
+            Check(SelectionFilter.Validate(text, new SelectionRule { Text = "001" }) == null, "Numeric text rejected");
+            text.Key = "element-id";
+            Check(SelectionFilter.Validate(text, new SelectionRule { Text = "12x" }) != null, "Malformed element ID accepted");
+            Check(SelectionFilter.Validate(text, new SelectionRule { Text = "4294967296" }) == null, "64-bit element ID rejected");
+        });
         Test("invalid rules are pending and never silently match all", delegate {
             var invalid = new[] {
                 new { Field = Field(SelectionFieldKind.Text), Rule = new SelectionRule { Text = " " } },

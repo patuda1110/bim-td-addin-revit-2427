@@ -550,7 +550,12 @@ internal static class SelectionWindowTests
                 Check(!Select(window).IsEnabled, "Text edit left Select enabled before debounce: " + invalid);
                 Recalculate(window);
                 Check(!Select(window).IsEnabled && window.SelectedRecords == null, "Invalid numeric input accepted: " + invalid);
+                Check(!((Button)Member(window, "saveFilter")).IsEnabled && !((Button)Member(window, "addRow")).IsEnabled,
+                    "Invalid numeric input still permits saving or extending the filter");
+                Check(!window.SavePreset("Invalid input"), "An invalid rule could be saved");
             }
+            input.Text = "3000"; Recalculate(window);
+            Check(Select(window).IsEnabled && ((Button)Member(window, "addRow")).IsEnabled, "Correcting the number did not restore actions");
         });
         Test("editing text disables Select immediately until recalculation", delegate {
             var window = Window(new SelectionRule { FieldKey = "comments", Comparison = SelectionComparison.Contains, Text = "ext" });

@@ -278,7 +278,8 @@ namespace BimTd.Revit
             if (!parsed || Double.IsNaN(value) || Double.IsInfinity(value))
             {
                 error = metadata.Storage == StorageType.Integer ? "Enter a whole number." :
-                    "Enter a finite number using the project units or an explicit compatible unit.";
+                    String.IsNullOrEmpty(field.UnitHint) ? "Enter a finite number." :
+                    "Enter a number in " + field.UnitHint + " or a compatible unit.";
                 return false;
             }
             return true;
@@ -371,7 +372,7 @@ namespace BimTd.Revit
                             int integer;
                             string formatted = storage == StorageType.Integer && parameter.HasValue ? parameter.AsValueString() : null;
                             bool namedInteger = !String.IsNullOrWhiteSpace(formatted) && !Int32.TryParse(formatted, NumberStyles.Integer, CultureInfo.CurrentCulture, out integer);
-                            SelectionFieldKind kind = storage == StorageType.ElementId || yesNo || namedInteger ? SelectionFieldKind.Choice :
+                            SelectionFieldKind kind = storage == StorageType.None || storage == StorageType.ElementId || yesNo || namedInteger ? SelectionFieldKind.Choice :
                                 storage == StorageType.Integer || storage == StorageType.Double ? SelectionFieldKind.Number : SelectionFieldKind.Text;
                             var field = Field(key, parameter.Definition.Name, kind);
                             field.IsInteger = storage == StorageType.Integer;
