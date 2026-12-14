@@ -5,7 +5,8 @@ $output = Join-Path ([IO.Path]::GetTempPath()) ('btd-information-window-' + [Gui
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
 $references = @('PresentationFramework','PresentationCore','WindowsBase','System.Xaml') | ForEach-Object { '/reference:' + (Join-Path $refs ($_ + '.dll')) }
-$sources = @('RevitButtonLayout','RevitToolWindow','InformationWindow','McpServerWindow') | ForEach-Object { Join-Path $root ("src/Addin/" + $_ + ".cs") }
+$sources = @('RevitButtonLayout','RevitToolWindow','InformationWindow','McpServerWindow','DesktopMcpSetup') | ForEach-Object { Join-Path $root ("src/Addin/" + $_ + ".cs") }
+$sources += Join-Path $root 'src/Loader/McpServerIcon.cs'
 try {
     & $compiler /nologo /langversion:5 /warnaserror "/out:$output" @references @sources (Join-Path $PSScriptRoot 'InformationWindowTests.cs')
     if ($LASTEXITCODE) { throw 'Information window tests could not compile.' }

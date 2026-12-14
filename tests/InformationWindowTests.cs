@@ -102,7 +102,8 @@ class InformationWindowTests
         bool running = false, configured = false;
         int toggles = 0, writes = 0;
         var mcp = new McpServerWindow(
-            key => Task.FromResult(key == "claude" || configured ? "Installed" : "Needs update"),
+            key => Task.FromResult(new DesktopSetupInfo(key == "claude" || configured ? "Installed" : "Needs update",
+                @"D:\Revit Tools\bimTD\server\main.mjs", key == "claude" ? @"C:\Profiles\Claude\claude_desktop_config.json" : @"C:\Profiles\Codex\config.toml")),
             key => { Check(key == "codex", "Only the chosen client is configured"); configured = running = true; writes++; return Task.FromResult(0); },
             () => running, () => { running = !running; toggles++; });
         mcp.ShowActivated = false; mcp.Left = -20000; mcp.Top = -20000; mcp.Show();
@@ -113,10 +114,21 @@ class InformationWindowTests
             "Opening MCP Server detects existing setup without rewriting it or toggling the listener");
         row = (DockPanel)((StackPanel)labels.Single(item => item.Text == "Codex Desktop").Parent).Parent;
         var fix = row.Children.OfType<Button>().Single();
-        if (args.Length > 0) Capture(mcp, Path.Combine(Path.GetDirectoryName(args[0]), "mcp-server.png"));
         fix.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         WaitFor(() => !fix.IsEnabled && HasText(mcp, "reopen Codex Desktop"));
         Check(writes == 1 && running, "Corrected setup is rechecked and the listener is running");
+        var locations = ((StackPanel)row.Parent).Children.OfType<Expander>().Last();
+        var paths = (TextBox)locations.Content;
+        Check(locations.IsExpanded && paths.IsReadOnly && paths.Text.Contains(@"D:\Revit Tools\bimTD\server\main.mjs") &&
+            paths.Text.Contains(@"C:\Profiles\Codex\config.toml"), "Verified setup displays both selectable file locations");
+        if (args.Length > 0) Capture(mcp, Path.Combine(Path.GetDirectoryName(args[0]), "mcp-server.png"));
+        var footer = ((StackPanel)row.Parent).Children.OfType<DockPanel>().Last();
+        var control = footer.Children.OfType<Button>().Single();
+        var stop = ((Image)control.Content).Source;
+        Check((string)control.ToolTip == "Stop Server", "Running server has a single Stop icon in the footer");
+        control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!running && toggles == 1 && (string)control.ToolTip == "Start Server" && !ReferenceEquals(stop, ((Image)control.Content).Source),
+            "Stop switches to the Start icon");
         mcp.Close();
 
         var offline = new ManualResetEventSlim();

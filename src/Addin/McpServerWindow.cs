@@ -8,14 +8,14 @@ namespace BimTd.Revit
 {
     internal sealed class McpServerWindow : RevitToolWindow
     {
-        readonly Func<string, Task<string>> inspect;
+        readonly Func<string, Task<DesktopSetupInfo>> inspect;
         readonly Func<string, Task> configure;
         readonly Func<bool> running;
         readonly Button toggle;
         readonly TextBlock message = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
         bool installing;
 
-        internal McpServerWindow(Func<string, Task<string>> inspect, Func<string, Task> configure, Func<bool> running, Action toggleServer)
+        internal McpServerWindow(Func<string, Task<DesktopSetupInfo>> inspect, Func<string, Task> configure, Func<bool> running, Action toggleServer)
         {
             this.inspect = inspect;
             this.configure = configure;
@@ -33,15 +33,17 @@ namespace BimTd.Revit
             body.Children.Add(message);
             var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
             toggle = ActionButton();
+            toggle.Width = toggle.MinWidth = 32;
+            toggle.Padding = new Thickness(0);
             SetListenerLabel();
             toggle.Click += (s, e) => {
                 try { toggleServer(); SetListenerLabel(); message.Visibility = Visibility.Collapsed; }
                 catch (Exception ex) { ShowMessage(ex.Message, true); }
             };
             footer.Children.Add(toggle);
-            var close = ActionButton();
-            close.Content = "Close"; close.IsCancel = true;
-            DockPanel.SetDock(close, Dock.Right); footer.Children.Add(close);
+            PreviewKeyDown += (s, e) => {
+                if (e.Key == System.Windows.Input.Key.Escape && !installing) { e.Handled = true; Close(); }
+            };
             body.Children.Add(footer);
             Content = body;
             Closing += (s, e) => { if (installing) e.Cancel = true; };
@@ -58,7 +60,11 @@ namespace BimTd.Revit
             details.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold });
             var status = new TextBlock { Text = "Checking…", Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap };
             details.Children.Add(status); row.Children.Add(details); body.Children.Add(row);
-            ContentRendered += async (s, e) => await Refresh(key, status, action);
+            var paths = new TextBox { IsReadOnly = true, BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 2, 0, 0) };
+            var locations = new Expander { Header = "File locations", Content = paths, Visibility = Visibility.Collapsed };
+            body.Children.Add(locations);
+            ContentRendered += async (s, e) => await Refresh(key, status, action, locations, paths);
             action.Click += async (s, e) => {
                 if (installing || !action.IsEnabled) return;
                 installing = true;
@@ -69,7 +75,8 @@ namespace BimTd.Revit
                     string failure = null;
                     try { await configure(key); }
                     catch (Exception ex) { failure = ex.Message; }
-                    await Refresh(key, status, action);
+                    await Refresh(key, status, action, locations, paths);
+                    locations.IsExpanded = locations.IsVisible;
                     if (failure != null) ShowMessage(failure, true);
                     else if (status.Text == "Installed")
                         ShowMessage("Close this window, then quit and reopen " + label + " to connect.", false);
@@ -79,11 +86,14 @@ namespace BimTd.Revit
             };
         }
 
-        async Task Refresh(string key, TextBlock status, Button action)
+        async Task Refresh(string key, TextBlock status, Button action, Expander locations, TextBox paths)
         {
             try
             {
-                string state = await inspect(key);
+                var info = await inspect(key);
+                string state = info.State;
+                paths.Text = "MCP server\n" + info.ServerFile + "\n\nDesktop configuration\n" + info.ConfigFile;
+                locations.Visibility = state == "Installed" ? Visibility.Visible : Visibility.Collapsed;
                 status.Text = state;
                 status.Foreground = state == "Installed" ? Brushes.ForestGreen : Brushes.DimGray;
                 status.ToolTip = null;
@@ -92,6 +102,7 @@ namespace BimTd.Revit
             }
             catch (Exception ex)
             {
+                locations.Visibility = Visibility.Collapsed;
                 status.Text = "Could not verify setup";
                 status.Foreground = Brushes.Firebrick;
                 status.ToolTip = ex.Message;
@@ -99,7 +110,14 @@ namespace BimTd.Revit
             }
         }
 
-        void SetListenerLabel() { toggle.Content = running() ? "Stop Server" : "Start Server"; }
+        void SetListenerLabel()
+        {
+            bool started = running();
+            string name = started ? "Stop Server" : "Start Server";
+            toggle.Content = new Image { Source = McpServerIcon.ForListener(started), Width = 16, Height = 16 };
+            toggle.ToolTip = name;
+            System.Windows.Automation.AutomationProperties.SetName(toggle, name);
+        }
 
         void ShowMessage(string text, bool error)
         {

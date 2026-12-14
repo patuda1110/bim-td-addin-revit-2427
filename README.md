@@ -1,6 +1,6 @@
 # bimTD for Autodesk Revit
 
-**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → MCP → MCP Server**. Bảng hiển thị trạng thái riêng cho Claude Desktop và Codex Desktop. Bấm **Set Up** bên cạnh ứng dụng bạn dùng. **Installed** nghĩa là cấu hình đã đúng cho bản bimTD này. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Update setup** trong phiên bản muốn dùng.
+**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → MCP → MCP Server**. Bảng hiển thị trạng thái riêng cho Claude Desktop và Codex Desktop. Bấm **Set Up** bên cạnh ứng dụng bạn dùng. **Installed** nghĩa là cấu hình đã đúng cho bản bimTD này. Sau khi cài, **File locations** hiển thị đường dẫn MCP server và file cấu hình của ứng dụng. Bạn có thể mở lại mục này để sao chép đường dẫn. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Update setup** trong phiên bản muốn dùng.
 
 
 [Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)

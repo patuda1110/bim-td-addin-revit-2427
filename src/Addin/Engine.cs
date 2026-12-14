@@ -43,9 +43,9 @@ namespace BimTd.Revit
             catch (Exception ex) { throw new InvalidOperationException("Desktop configured. Revit could not start the MCP server. " + ex.Message); }
         }
 
-        internal System.Threading.Tasks.Task<string> GetDesktopSetupStatus(string client)
+        internal System.Threading.Tasks.Task<DesktopSetupInfo> GetDesktopSetupStatus(string client)
         {
-            return System.Threading.Tasks.Task.Run(() => DesktopMcpSetup.Configure(packageRoot, client, true));
+            return System.Threading.Tasks.Task.Run(() => DesktopMcpSetup.Inspect(packageRoot, client));
         }
 
         internal bool McpIncluded { get { return mcpIncluded; } }

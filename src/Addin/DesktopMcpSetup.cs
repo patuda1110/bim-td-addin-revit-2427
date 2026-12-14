@@ -5,9 +5,27 @@ using System.Text;
 
 namespace BimTd.Revit
 {
+    internal sealed class DesktopSetupInfo
+    {
+        internal readonly string State, ServerFile, ConfigFile;
+        internal DesktopSetupInfo(string state, string serverFile, string configFile)
+        { State = state; ServerFile = serverFile; ConfigFile = configFile; }
+    }
+
     internal static class DesktopMcpSetup
     {
-        internal static string Configure(string root, string client, bool inspectOnly = false)
+        internal static void Configure(string root, string client) { Run(root, client, false); }
+
+        internal static DesktopSetupInfo Inspect(string root, string client)
+        {
+            var lines = Run(root, client, true).Replace("\r\n", "\n").Split('\n');
+            if (lines.Length != 3 || (lines[0] != "Installed" && lines[0] != "Not set up" && lines[0] != "Needs update") ||
+                !Path.IsPathRooted(lines[1]) || !Path.IsPathRooted(lines[2]))
+                throw new InvalidDataException("Could not verify desktop setup and file locations.");
+            return new DesktopSetupInfo(lines[0], lines[1], lines[2]);
+        }
+
+        static string Run(string root, string client, bool inspectOnly)
         {
             if (client != "claude" && client != "codex") throw new ArgumentException("Choose a desktop app.");
             if (!File.Exists(Path.Combine(root, "scripts", "Configure-Desktop.mjs")) ||
@@ -21,7 +39,7 @@ namespace BimTd.Revit
                 if (node == null) throw new FileNotFoundException("Install the full bimTD package with Node.js, or install Node.js 22 or later, then retry.");
             }
             var start = new ProcessStartInfo {
-                FileName = node, Arguments = "\"scripts\\Configure-Desktop.mjs\" " + (inspectOnly ? "status " : "") + client,
+                FileName = node, Arguments = "\"scripts\\Configure-Desktop.mjs\" " + (inspectOnly ? "status " + client + " --locations" : client),
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8,
                 RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
@@ -34,8 +52,6 @@ namespace BimTd.Revit
                 if (process.ExitCode != 0)
                     throw new InvalidOperationException(String.IsNullOrEmpty(error) ? "Desktop MCP setup failed." : error);
                 string result = output.GetAwaiter().GetResult().Trim();
-                if (inspectOnly && result != "Installed" && result != "Not set up" && result != "Needs update")
-                    throw new InvalidDataException("Could not verify desktop setup.");
                 return result;
             }
         }

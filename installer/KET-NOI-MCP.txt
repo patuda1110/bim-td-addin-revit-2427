@@ -6,6 +6,7 @@ KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
 
 2. Trong bimTD > MCP > MCP Server, xem trạng thái bên cạnh ứng dụng.
    Installed nghĩa là đã thiết lập. Nếu chưa, bấm Set Up hoặc Update setup. bimTD tự ghi đường dẫn của máy đang dùng và bật server.
+   Mục File locations cho biết đường dẫn server và file cấu hình để bạn sao chép.
    Nếu dùng cả hai ứng dụng, thiết lập cả hai dòng.
    Khi đổi thư mục hoặc năm Revit, mở Revit tương ứng rồi chạy lại thao tác này.
    Bạn cũng có thể chạy KET-NOI-MCP.cmd trong thư mục cài đặt.

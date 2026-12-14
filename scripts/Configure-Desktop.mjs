@@ -103,8 +103,12 @@ function codexCommand() {
   return isFile(npmCli) ? [process.execPath, npmCli] : null;
 }
 
+function codexConfigDirectory() {
+  return path.resolve(process.env.CODEX_HOME || path.join(process.env.USERPROFILE, '.codex'));
+}
+
 function configureCodex(command, server, inspectOnly = false) {
-  const directory = process.env.CODEX_HOME || path.join(process.env.USERPROFILE, '.codex');
+  const directory = codexConfigDirectory();
   if (!inspectOnly) fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, 'config.toml');
   if (inspectOnly && !isFile(file)) return "Not set up";
@@ -149,15 +153,16 @@ function main() {
   const client = (process.argv[inspectOnly ? 3 : 2] ?? '').toLowerCase();
   const server = fileURLToPath(new URL('../server/main.mjs', import.meta.url));
   if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
+  const report = (state, file) => console.log(process.argv[4] === '--locations' ? [state, server, file].join('\n') : state);
   if (client === 'claude') {
     const file = claudeConfigPath(process.env);
     const backup = configureClaude(file, process.execPath, server, path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime'), inspectOnly);
-    if (inspectOnly) { console.log(backup); return; }
+    if (inspectOnly) { report(backup, file); return; }
     if (backup) console.log('Bản sao: ' + backup);
     console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
   } else if (client === 'codex') {
     const result = configureCodex(process.execPath, server, inspectOnly);
-    if (inspectOnly) { console.log(result); return; }
+    if (inspectOnly) { report(result, path.join(codexConfigDirectory(), 'config.toml')); return; }
     const { file } = result;
     console.log('Đã kiểm tra cấu hình Codex: ' + file);
   } else throw Error('Chọn Claude hoặc Codex.');
