@@ -78,6 +78,10 @@ if ($VerifiedBuildCache -and (Test-Path -LiteralPath $VerifiedBuildCache -PathTy
     }
 }
 [IO.File]::WriteAllLines($knownCatalog, [string[]]($knownFiles | Sort-Object -Unique), [Text.UTF8Encoding]::new($false))
+$worker = Join-Path $payloadRoot 'Cleanup.exe'
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 "/out:$worker" "/win32manifest:$(Join-Path $root 'Setup.manifest')" /reference:System.Web.Extensions.dll "/resource:$knownCatalog,KnownPackageFiles" (Join-Path $root 'OldPackages.cs') (Join-Path $root 'CleanupWorker.cs')
+if ($LASTEXITCODE) { throw 'Cleanup worker compilation failed.' }
+$options += "/resource:$worker,CleanupWorker"
 $options += "/resource:$knownCatalog,KnownPackageFiles"
 & $csc @options (Join-Path $root 'OldPackages.cs') (Join-Path $root 'MultiSetup.cs') (Join-Path $root 'SetupWindow.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) {
@@ -86,7 +90,7 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) {
 $catalog = Join-Path $payloadRoot 'owned-files.txt'
 [IO.File]::WriteAllLines($catalog, [string[]]($inventory | Sort-Object), [Text.UTF8Encoding]::new($false))
 $uninstaller = Join-Path $root 'uninstall.exe'
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 "/out:$uninstaller" "/resource:$catalog,OwnedFiles" (Join-Path $root 'Uninstall.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 "/out:$uninstaller" "/win32manifest:$(Join-Path $root 'Setup.manifest')" /reference:System.Web.Extensions.dll "/resource:$catalog,OwnedFiles" "/resource:$knownCatalog,KnownPackageFiles" (Join-Path $root 'OldPackages.cs') (Join-Path $root 'Uninstall.cs') (Join-Path $projectRoot 'src\Addin\ProductVersion.cs')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'Uninstaller compilation failed.' }
 Get-Item -LiteralPath $output,$uninstaller | Select-Object FullName, Length
 

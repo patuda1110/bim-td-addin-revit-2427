@@ -26,7 +26,7 @@ $cases = @(
 )
 $expected = @($cases | ForEach-Object { "BimTd.Revit.$($_[0]).$($_[3])" })
 $expected += 'BimTd.Node.WindowsX64'
-$expected += 'KnownPackageFiles'
+$expected += 'KnownPackageFiles','CleanupWorker'
 if (Compare-Object $expected $resources) { throw 'Unexpected embedded packages.' }
 $qa = Join-Path $PSScriptRoot ('QA ' + [Guid]::NewGuid().ToString('N'))
 $env:USERPROFILE = Join-Path $qa 'User'
@@ -72,6 +72,7 @@ foreach ($case in $cases) {
         $setupIndex++
     }
     $destination = [string]$install.Invoke($package, [object[]]@($chosenFolder))
+    if ((Split-Path -Leaf $destination) -notmatch '^bimTD(?: [1-9]\d*)?$') { throw 'Unexpected install folder name.' }
     Assert-ClaudeRegistration $destination
     if (!$destination.StartsWith([IO.Path]::Combine($chosenFolder, "Revit $year") + '\', [StringComparison]::OrdinalIgnoreCase)) {
         throw "Installer ignored the chosen folder for $year / $runtime."
@@ -152,6 +153,19 @@ foreach ($case in $cases) {
         throw 'Repeated install changed the Claude configuration or added redundant backups.'
     }
     if ($year -eq 2024) {
+        # Reproduce a previous installer with a 64-character folder and a long file path.
+        $legacy = Join-Path (Split-Path $destination) ('A' * 64)
+        Move-Item -LiteralPath $destination -Destination $legacy
+        $oldManifest = [IO.File]::ReadAllText($manifest)
+        [IO.File]::WriteAllText($manifest,$oldManifest.Replace($destination,$legacy))
+        $deep = [IO.Path]::Combine($legacy,('long-directory-' * 8),'user-note.txt')
+        [void][IO.Directory]::CreateDirectory(('\\?\' + [IO.Path]::GetDirectoryName($deep)))
+        [IO.File]::WriteAllText(('\\?\' + $deep),'preserve')
+        $destination = [string]$install.Invoke($package,[object[]]@($chosenFolder))
+        Assert-ClaudeRegistration $destination
+        if ([IO.Directory]::Exists($legacy) -or !(Get-ChildItem -LiteralPath (Join-Path $chosenFolder 'bimTD Recovered') -Filter user-note.txt -File -Recurse)) {
+            throw 'Legacy hash migration failed or lost a user file.'
+        }
         $oldDestination = $destination
         $movedFolder = Join-Path $qa 'Autre emplacement'
         $previousConfig = [IO.File]::ReadAllBytes($claudeConfig)

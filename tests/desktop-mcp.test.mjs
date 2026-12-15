@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claudeConfigPath, configureClaude } from '../scripts/Configure-Desktop.mjs';
+import { claudeConfigPath, claudeConfigPaths, configureClaude } from '../scripts/Configure-Desktop.mjs';
 
 function directory(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bimtd-desktop-'));
@@ -20,6 +20,14 @@ test('locates Claude Store redirected config and conventional desktop config', t
   const store = path.join(env.LOCALAPPDATA, 'Packages', 'Claude_pzs8sxrjxfjjc');
   fs.mkdirSync(store, { recursive: true });
   assert.equal(claudeConfigPath(env), path.join(store, 'LocalCache', 'Roaming', 'Claude', 'claude_desktop_config.json'));
+  const conventional = path.join(env.APPDATA, 'Claude', 'claude_desktop_config.json');
+  fs.mkdirSync(path.dirname(conventional), { recursive: true });
+  fs.writeFileSync(conventional, '{}');
+  assert.deepEqual(claudeConfigPaths(env), [conventional]);
+  const redirected = path.join(store, 'LocalCache', 'Roaming', 'Claude', 'claude_desktop_config.json');
+  fs.mkdirSync(path.dirname(redirected), { recursive: true });
+  fs.writeFileSync(redirected, '{}');
+  assert.deepEqual(claudeConfigPaths(env), [redirected, conventional]);
 });
 
 test('registration preserves Claude settings, another server and existing environment, and is idempotent', t => {

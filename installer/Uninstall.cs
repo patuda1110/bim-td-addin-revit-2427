@@ -10,6 +10,7 @@ using System.Windows.Forms;
 using System.Xml;
 
 [assembly: AssemblyProduct("bimTD")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("bimTD Uninstall")]
 
 internal static class Uninstall
@@ -51,54 +52,57 @@ internal static class Uninstall
     static void CleanPackage(string root)
     {
         var dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using (var list = new StreamReader(typeof(Uninstall).Assembly.GetManifestResourceStream("OwnedFiles")))
+        foreach (var entry in OldPackages.KnownFiles())
         {
-            string line;
-            while ((line = list.ReadLine()) != null)
-            {
-                var hash = line.Substring(0, 64);
-                var file = Path.GetFullPath(Path.Combine(root, line.Substring(65)));
-                if (!file.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
-                if (Linked(file)) continue;
-                for (var dir = Path.GetDirectoryName(file); dir.Length > root.Length; dir = Path.GetDirectoryName(dir))
-                    dirs.Add(dir);
-                if (!File.Exists(file)) continue;
-                string actual;
-                using (var sha = SHA256.Create())
-                using (var stream = File.OpenRead(file))
-                    actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-                if (actual == hash) File.Delete(file);
-            }
+            var file = Path.GetFullPath(Path.Combine(root, entry.Key));
+            if (!file.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+            if (Linked(file)) continue;
+            for (var dir = Path.GetDirectoryName(file); dir.Length > root.Length; dir = Path.GetDirectoryName(dir))
+                dirs.Add(dir);
+            if (!File.Exists(file)) continue;
+            string actual;
+            using (var sha = SHA256.Create())
+            using (var stream = File.OpenRead(file))
+                actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+            if (entry.Value.Contains(actual)) File.Delete(file);
         }
         foreach (var dir in dirs.OrderByDescending(path => path.Length).Concat(new[] {root}))
             if (!Linked(dir) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
                 Directory.Delete(dir);
     }
 
-    internal static void Remove(int year)
+    internal static string Remove(int year)
     {
         var manifest = Manifest(year);
         var loader = Loader(manifest);
         if (String.IsNullOrEmpty(loader) || Linked(manifest))
             throw new InvalidOperationException("Không tìm thấy đăng ký bimTD hợp lệ cho Revit " + year + ".");
+        string warning = null;
         // Only the EXE's revision directory is eligible for removing known, unmodified files.
         var match = Regex.Match(loader, @"^(?<root>[A-Z]:\\.+\\Revit " + year +
-            @"\\[0-9A-F]{64}(?:-[0-9A-F]{32})?)\\bin\\" + year +
+            @"\\" + OldPackages.PackageName + @")\\bin\\" + year +
             @"\\(?:net48|net(?:8|10)\.0-windows)\\loader\\[0-9A-F]{64}\\BimTd\.Loader\.dll$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (match.Success)
         {
             var root = match.Groups["root"].Value;
             if (String.Equals(Path.GetFullPath(root), root, StringComparison.OrdinalIgnoreCase) && !Linked(root))
+            {
+                if (OldPackages.RegisteredPackage(year) != null)
+                    warning = OldPackages.Clean(year, root, null);
                 CleanPackage(root);
+            }
         }
         if (Loader(manifest) != loader) throw new IOException("Bản cài vừa thay đổi. Hãy mở lại công cụ gỡ.");
         File.Delete(manifest);
+        return warning;
     }
 
     [STAThread]
     static void Main()
     {
+        AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+        AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
         Application.EnableVisualStyles();
         try
         {
@@ -125,11 +129,11 @@ internal static class Uninstall
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                     try
                     {
-                        Remove(year);
-                        MessageBox.Show(form, "Đã gỡ bimTD khỏi Revit " + year + ". Mở lại Revit để kiểm tra.", Title);
+                        var warning = Remove(year);
+                        MessageBox.Show(form, "Đã gỡ bimTD khỏi Revit " + year + ". Mở lại Revit để kiểm tra." + (String.IsNullOrEmpty(warning) ? "" : "\r\n\r\n" + warning), Title);
                         form.Close();
                     }
-                    catch (Exception e) { MessageBox.Show(form, "Hãy đóng Revit, Codex và Claude rồi thử lại.\r\n\r\n" + e.Message, Title); }
+                    catch (Exception e) { MessageBox.Show(form, "Chưa gỡ xong bimTD.\r\n\r\n" + e.Message, Title); }
                 };
                 form.ShowDialog();
             }

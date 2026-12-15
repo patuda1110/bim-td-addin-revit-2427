@@ -14,6 +14,7 @@ using Microsoft.Win32.SafeHandles;
 internal static class OldPackages
 {
     const string Revision = @"[0-9a-f]{64}(?:-[0-9a-f]{32})?";
+    internal const string PackageName = @"(?:" + Revision + @"|bimTD(?: [1-9]\d*)?)";
     const string Runtime = @"(?:net48|net(?:8|10)\.0-windows)";
     const RegexOptions MatchOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
@@ -91,6 +92,13 @@ internal static class OldPackages
             return Paths.Equals(Hash(stream), hash) && AssemblyName.GetAssemblyName(loader).Name == "BimTd.Loader";
     }
 
+    internal static bool IsInstallSlot(string path, int year)
+    {
+        if (!Directory.Exists(path)) return false;
+        CheckLinks(path);
+        return IsPackage(path, year, null);
+    }
+
     internal static string RegisteredPackage(int year)
     {
         var manifest = Path.Combine(Location("APPDATA"), @"Autodesk\Revit\Addins", Year(year), "BIMTD.Revit.addin");
@@ -106,7 +114,7 @@ internal static class OldPackages
         if (entry["AddInId"] == null || !Guid.TryParse(entry["AddInId"].InnerText, out id) || id != AddInId ||
             entry["FullClassName"] == null || entry["FullClassName"].InnerText.Trim() != "BimTd.Loader.App" || entry["Assembly"] == null) return null;
         var assembly = entry["Assembly"].InnerText.Trim();
-        var match = Regex.Match(assembly, @"^(?<package>.+\\Revit " + Year(year) + @"\\" + Revision + @")\\bin\\" +
+        var match = Regex.Match(assembly, @"^(?<package>.+\\Revit " + Year(year) + @"\\" + PackageName + @")\\bin\\" +
             Year(year) + @"\\" + Runtime + @"\\loader\\[0-9a-f]{64}\\BimTd\.Loader\.dll$", MatchOptions);
         if (!match.Success || !Paths.Equals(Path.GetFullPath(assembly), assembly)) return null;
         var package = match.Groups["package"].Value;
@@ -158,7 +166,7 @@ internal static class OldPackages
     {
         // The same revision can be installed under two different user-selected roots.
         var current = new Regex(Regex.Escape(NormalizeReference(destination)) + @"(?=\\|[""'\s<]|$)", MatchOptions);
-        var old = new Regex("(?<![a-f0-9-])" + Regex.Escape(Path.GetFileName(candidate)) + "(?![a-f0-9-])", MatchOptions);
+        var old = new Regex(Regex.Escape(NormalizeReference(candidate)) + @"(?=\\|[""'\s<]|$)", MatchOptions);
         foreach (var file in Registrations().Distinct(Paths))
         {
             if (Missing(file)) continue;
@@ -171,7 +179,7 @@ internal static class OldPackages
         return false;
     }
 
-    static Dictionary<string, HashSet<string>> KnownFiles()
+    internal static Dictionary<string, HashSet<string>> KnownFiles()
     {
         var entries = new Dictionary<string, HashSet<string>>(Paths);
         using (var stream = typeof(OldPackages).Assembly.GetManifestResourceStream("KnownPackageFiles"))
@@ -205,10 +213,15 @@ internal static class OldPackages
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref byte deleteFile, uint length);
 
+    static string NativePath(string path)
+    {
+        return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path.Substring(2) : @"\\?\" + path;
+    }
+
     static void DeleteKnownFile(string file, HashSet<string> hashes)
     {
         CheckLinks(file);
-        using (var handle = CreateFile(file, 0x80010000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero))
+        using (var handle = CreateFile(NativePath(file), 0x80010000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero))
         {
             if (handle.IsInvalid) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             using (var input = new FileStream(handle, FileAccess.Read))
@@ -235,6 +248,11 @@ internal static class OldPackages
         directories.Add(folder);
     }
 
+    sealed class PackageInUseException : IOException
+    {
+        internal PackageInUseException(string file) : base("Tệp bimTD đang được dùng: " + file) { }
+    }
+
     static void CheckAvailable(IEnumerable<string> files)
     {
         foreach (var file in files)
@@ -243,9 +261,13 @@ internal static class OldPackages
             // has closed the original handle. Request write access without writing.
             var extension = Path.GetExtension(file);
             uint access = Paths.Equals(extension, ".dll") || Paths.Equals(extension, ".exe") ? 0xC0010000u : 0x80000000u;
-            using (var handle = CreateFile(file, access, 0, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero))
-                if (handle.IsInvalid) throw new IOException("Tệp đang được dùng hoặc bị khóa: " + file,
-                    new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            using (var handle = CreateFile(NativePath(file), access, 0, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero))
+                if (handle.IsInvalid)
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == 32 || error == 33) throw new PackageInUseException(file);
+                    throw new IOException("Không thể truy cập " + file, new System.ComponentModel.Win32Exception(error));
+                }
         }
     }
 
@@ -255,7 +277,7 @@ internal static class OldPackages
         var recoveryRoot = DirectChild(Path.GetDirectoryName(yearFolder), "bimTD Recovered");
         var recovery = DirectChild(recoveryRoot, "Revit " + Year(year));
         var name = Path.GetFileName(candidate);
-        var retained = DirectChild(recovery, name.Substring(0, 12) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        var retained = DirectChild(recovery, name.Substring(0, Math.Min(name.Length, 12)) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         var files = new List<string>();
         var directories = new List<string>();
         Inventory(candidate, files, directories);
@@ -313,6 +335,13 @@ internal static class OldPackages
 
     internal static string Clean(int year, string destination, string previousYearFolder)
     {
+        bool unused;
+        return Clean(year, destination, previousYearFolder, out unused);
+    }
+
+    internal static string Clean(int year, string destination, string previousYearFolder, out bool locked)
+    {
+        locked = false;
         var warnings = new List<string>();
         try
         {
@@ -330,7 +359,7 @@ internal static class OldPackages
                 foreach (var candidate in Directory.GetDirectories(folder))
                 {
                     var name = Path.GetFileName(candidate);
-                    if (!Regex.IsMatch(name, "^" + Revision + "$", MatchOptions) || Paths.Equals(candidate, destination)) continue;
+                    if (!Regex.IsMatch(name, "^" + PackageName + "$", MatchOptions) || Paths.Equals(candidate, destination)) continue;
                     if (destination.StartsWith(candidate + "\\", StringComparison.OrdinalIgnoreCase) ||
                         candidate.StartsWith(destination + "\\", StringComparison.OrdinalIgnoreCase)) continue;
                     try
@@ -339,6 +368,7 @@ internal static class OldPackages
                         CheckLinks(candidate);
                         if (IsPackage(candidate, year, null)) Retire(year, folder, candidate, destination, catalog, warnings);
                     }
+                    catch (PackageInUseException e) { locked = true; warnings.Add(e.Message); }
                     catch (Exception e) { warnings.Add("Chưa dọn hết " + candidate + ". " + e.Message); }
                 }
                 // Older setup versions kept unrecognized files inside the active version folder.
@@ -357,6 +387,7 @@ internal static class OldPackages
                         Retire(year, folder, candidate, destination, catalog, warnings);
                         retiredLegacy |= Missing(candidate);
                     }
+                    catch (PackageInUseException e) { locked = true; warnings.Add(e.Message); }
                     catch (Exception e) { warnings.Add("Chưa dọn hết " + candidate + ". " + e.Message); }
                 }
                 if (retiredLegacy && !Directory.EnumerateFileSystemEntries(legacy).Any()) Directory.Delete(legacy);

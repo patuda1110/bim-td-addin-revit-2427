@@ -13,11 +13,15 @@ const samePath = (a, b) => typeof a === 'string' && typeof b === 'string' &&
 const runtimeFolder = () => path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime');
 const backupName = file => file + '.bimTD-' + randomUUID() + '.bak';
 
-export function claudeConfigPath(env) {
+export function claudeConfigPaths(env) {
   const packaged = path.join(env.LOCALAPPDATA, 'Packages', 'Claude_pzs8sxrjxfjjc');
-  const directory = fs.existsSync(packaged) ? path.join(packaged, 'LocalCache', 'Roaming', 'Claude') : path.join(env.APPDATA, 'Claude');
-  return path.join(directory, 'claude_desktop_config.json');
+  const conventional = path.join(env.APPDATA, 'Claude', 'claude_desktop_config.json');
+  const redirected = path.join(packaged, 'LocalCache', 'Roaming', 'Claude', 'claude_desktop_config.json');
+  const existing = [redirected, conventional].filter(isFile);
+  return existing.length ? existing : [fs.existsSync(packaged) ? redirected : conventional];
 }
+
+export function claudeConfigPath(env) { return claudeConfigPaths(env)[0]; }
 
 function repairRawWindowsPaths(source) {
   // Match whole strings so an escaped quote or a property name cannot become a path value.
@@ -155,11 +159,18 @@ function main() {
   if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
   const report = (state, file) => console.log(process.argv[4] === '--locations' ? [state, server, file].join('\n') : state);
   if (client === 'claude') {
-    const file = claudeConfigPath(process.env);
-    const backup = configureClaude(file, process.execPath, server, path.join(process.env.LOCALAPPDATA, 'bimTD', 'runtime'), inspectOnly);
-    if (inspectOnly) { report(backup, file); return; }
-    if (backup) console.log('Bản sao: ' + backup);
-    console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
+    const files = claudeConfigPaths(process.env);
+    const states = files.map(file => configureClaude(file, process.execPath, server, runtimeFolder(), true));
+    if (inspectOnly) {
+      const pending = states.findIndex(state => state !== 'Installed');
+      report(pending < 0 ? 'Installed' : states[pending], files[Math.max(0, pending)]);
+      return;
+    }
+    for (const file of files) {
+      const backup = configureClaude(file, process.execPath, server, runtimeFolder());
+      if (backup) console.log('Bản sao: ' + backup);
+      console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
+    }
   } else if (client === 'codex') {
     const result = configureCodex(process.execPath, server, inspectOnly);
     if (inspectOnly) { report(result, path.join(codexConfigDirectory(), 'config.toml')); return; }

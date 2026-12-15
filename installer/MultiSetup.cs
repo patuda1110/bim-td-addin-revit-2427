@@ -275,10 +275,18 @@ internal sealed class BtdSetup
         try
         {
             var warnings = new List<string>();
+            bool locked = false;
             foreach (var prior in priorFolders.DefaultIfEmpty(null))
             {
-                var warning = OldPackages.Clean(year, destination, prior);
+                bool retry;
+                var warning = OldPackages.Clean(year, destination, prior, out retry);
+                locked |= retry;
                 if (!String.IsNullOrWhiteSpace(warning)) warnings.Add(warning);
+            }
+            if (locked)
+            {
+                StartCleanupWorker(destination);
+                warnings.Add("bimTD sẽ thử dọn lại sau khi bạn đóng phiên Revit hoặc ứng dụng đang dùng bản cũ.");
             }
             if (warnings.Count > 0) CleanupWarning = String.Join("\r\n", warnings.Distinct());
             else if (File.Exists(pending)) File.Delete(pending);
@@ -290,27 +298,59 @@ internal sealed class BtdSetup
         return destination;
     }
 
+    void StartCleanupWorker(string destination)
+    {
+        var directory = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "bimTD", "Maintenance");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "Cleanup.exe");
+        using (var input = typeof(BtdSetup).Assembly.GetManifestResourceStream("CleanupWorker"))
+        {
+            string expected = Hash(input);
+            bool same = false;
+            if (File.Exists(path))
+                using (var prior = File.OpenRead(path)) same = Hash(prior) == expected;
+            if (!same)
+            {
+                string temp = path + "." + Guid.NewGuid().ToString("N");
+                try
+                {
+                    input.Position = 0;
+                    using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) input.CopyTo(output);
+                    if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+            }
+            using (var binary = File.OpenRead(path))
+            {
+                if (Hash(binary) != expected) throw new IOException("Tệp dọn bản cũ chưa được xác minh.");
+                var start = new ProcessStartInfo(path, Year + " \"" + destination + "\"") {
+                    UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory };
+                using (Process.Start(start)) { }
+            }
+        }
+    }
+
     string Extract(string selectedFolder)
     {
         var folder = Path.Combine(Path.GetFullPath(selectedFolder), "Revit " + year.ToString(CultureInfo.InvariantCulture));
         string destination;
         using (var node = typeof(BtdSetup).Assembly.GetManifestResourceStream(NodePayload))
-        using (var bytes = new MemoryStream(payload, false))
         using (var archive = OpenPackage())
         {
             if (node == null) throw new InvalidDataException("Missing bundled Node.js runtime.");
-            string revision;
-            using (var identity = new MemoryStream(Encoding.ASCII.GetBytes(Hash(bytes) + Hash(node))))
-                revision = Hash(identity);
-            node.Position = 0;
-            destination = Path.Combine(folder, revision);
             using (var nodeArchive = new ZipArchive(node, ZipArchiveMode.Read, true))
             {
                 var entries = archive.Entries.Concat(nodeArchive.Entries);
-                if (Directory.Exists(destination) && !MatchesPackage(entries, destination))
-                    destination = Directory.EnumerateDirectories(folder, revision + "-*")
-                        .FirstOrDefault(dir => Regex.IsMatch(Path.GetFileName(dir).Substring(revision.Length), "^-[a-fA-F0-9]{32}$") &&
-                            MatchesPackage(entries, dir)) ?? Path.Combine(folder, revision + "-" + Guid.NewGuid().ToString("N"));
+                // Keep the registered package intact until its replacement has been verified.
+                var slot = 1;
+                do
+                {
+                    var name = slot == 1 ? "bimTD" : "bimTD " + slot.ToString(CultureInfo.InvariantCulture);
+                    destination = Path.Combine(folder, name);
+                    if (!Directory.Exists(destination) && !File.Exists(destination)) break;
+                    if (OldPackages.IsInstallSlot(destination, year) && MatchesPackage(entries, destination)) break;
+                    slot++;
+                } while (true);
                 if (!Directory.Exists(destination))
                 {
                     var staging = Path.Combine(folder, ".new-" + Guid.NewGuid().ToString("N"));
