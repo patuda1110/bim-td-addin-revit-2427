@@ -228,6 +228,24 @@ namespace BimTd.Revit
             RefreshNumber();
         }
 
+        internal void DiscardName()
+        {
+            nameRule = new ModifySheetRule();
+            currentName = ruleName = OriginalName;
+            manualName = null;
+            Notify("CurrentName");
+            Notify("NewName");
+        }
+
+        internal void DiscardNumber()
+        {
+            numberRule = new ModifySheetRule();
+            currentNumber = ruleNumber = Number;
+            manualNumber = sequenceDigits = null;
+            Notify("CurrentNumber");
+            Notify("NewNumber");
+        }
+
         internal void SetSequence(string digits)
         {
             sequenceDigits = digits;

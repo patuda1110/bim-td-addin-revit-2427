@@ -223,6 +223,16 @@ namespace BimTd.Revit
             if (window.Owner != IntPtr.Zero && IsWindowEnabled(window.Owner)) SetForegroundWindow(window.Owner);
         }
 
+        protected Rect WindowWorkArea()
+        {
+            var monitor = MonitorFromWindow(new WindowInteropHelper(this).Handle, 2);
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info)) return SystemParameters.WorkArea;
+            var scale = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
+            return new Rect(scale.Transform(new Point(info.Work.Left, info.Work.Top)),
+                scale.Transform(new Point(info.Work.Right, info.Work.Bottom)));
+        }
+
         void PositionCompactWindow(IntPtr handle, IntPtr owner)
         {
             if (compactBounds.HasValue)

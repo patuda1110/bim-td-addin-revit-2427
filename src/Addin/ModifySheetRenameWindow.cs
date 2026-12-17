@@ -16,14 +16,23 @@ namespace BimTd.Revit
         readonly IList<ModifySheetRenameRow> rows;
         readonly IList<string> existingNumbers;
         const string NameKey = "SheetName", NumberKey = "SheetNumber";
+        readonly ScrollViewer ruleScroll;
         readonly Grid ruleBar = new Grid { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
         readonly Dictionary<string, ModifySheetRule> rules = new Dictionary<string, ModifySheetRule>();
-        readonly Dictionary<string, DataGridColumn> results = new Dictionary<string, DataGridColumn>();
-        readonly Dictionary<DataGridColumn, string> editable = new Dictionary<DataGridColumn, string>();
+        sealed class SheetColumn : DataGridTextColumn
+        {
+            internal string Key;
+            internal bool Preview;
+        }
+
+        readonly TextBlock prompt = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        readonly WrapPanel actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 7) };
+        readonly HashSet<ModifySheetRenameRow> initiallyIncluded;
+        Size tableSize = new Size(1040, 590);
         readonly Func<IList<SheetViewParameterOption>> options;
         readonly Func<ModifySheetRenameRow, SheetViewParameterOption, string> readValue;
-        readonly StackPanel scopes = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
-        Style previewHeader;
+        readonly StackPanel scopes = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 3) };
+        readonly Style previewHeader;
         readonly TextBlock ruleHint = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)),
             Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         string firstNumber = "001";
@@ -47,13 +56,12 @@ namespace BimTd.Revit
             this.options = options;
             this.readValue = readValue;
             rows = sheets;
+            initiallyIncluded = new HashSet<ModifySheetRenameRow>(rows.Where(row => row.Included));
             for (int i = 0; i < rows.Count; i++) rows[i].RowNumber = i + 1;
             this.existingNumbers = existingNumbers;
             Title = "bimTD - " + ModifySheetRename.ButtonName;
-            Width = 1040;
-            Height = 590;
-            MinWidth = 590;
-            MinHeight = 360;
+            Width = MinWidth = 590;
+            Height = MinHeight = 172;
             FontSize = 13;
             FontFamily = new FontFamily("Segoe UI");
             Background = new SolidColorBrush(Color.FromRgb(246, 247, 249));
@@ -74,17 +82,14 @@ namespace BimTd.Revit
             top.Children.Add(heading);
 
             var add = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "Parameter", "Add Parameter", "Add a sheet parameter or a naming rule.");
-            add.Margin = new Thickness(14, 0, 0, 0);
             add.Height = 28;
             add.Click += (s, e) => ChooseField();
-            heading.Children.Add(add);
-            var ruleScroll = new ScrollViewer { Content = ruleBar, MaxHeight = 140, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            ruleScroll = new ScrollViewer { Content = ruleBar, MaxHeight = 140, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             top.Children.Add(ruleScroll);
 
-            var actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 7) };
             var all = Button("Select all");
             var none = Button("Clear selection");
-            all.Click += (s, e) => { ShowControls(); foreach (var row in rows) row.Included = true; };
+            all.Click += (s, e) => { foreach (var row in rows) row.Included = true; };
             none.Click += (s, e) => { foreach (var row in rows) row.Included = false; };
             actions.Children.Add(all);
             actions.Children.Add(none);
@@ -115,8 +120,8 @@ namespace BimTd.Revit
             specified.Click += (s, e) => Renumber(false);
             scopes.Children.Add(everySheet);
             scopes.Children.Add(specified);
-            DockPanel.SetDock(scopes, Dock.Left);
-            bottom.Children.Add(scopes);
+            DockPanel.SetDock(add, Dock.Left);
+            bottom.Children.Add(add);
             bottom.Children.Add(error);
 
             var include = CheckColumn("Include", "Included", 70);
@@ -124,69 +129,40 @@ namespace BimTd.Revit
             SheetGridHistory.AddNumberColumn(grid);
             grid.Columns.Add(include);
             grid.Columns.Add(viewports);
-            var currentNumber = Column("Sheet Number", "CurrentNumber", 124, false);
-            grid.Columns.Add(currentNumber);
-            var number = Column("New number", "NewNumber", 120, false);
-            var current = Column("Sheet Name", "CurrentName", 225, false);
-            var name = Column("New name", "NewName", 240, false);
-            grid.Columns.Add(number);
-            grid.Columns.Add(current);
-            grid.Columns.Add(name);
-            editable.Add(currentNumber, NumberKey);
-            editable.Add(current, NameKey);
-            results.Add(NumberKey, number);
-            results.Add(NameKey, name);
-            foreach (var column in grid.Columns.Where(c => c != currentNumber && c != current))
-                column.Visibility = Visibility.Collapsed;
             RevitTableLayout.Apply(grid, displayText: (col, item) =>
             {
-                var field = col.SortMemberPath;
+                var field = col as SheetColumn;
                 SheetParameterDraft value;
-                if (field == null || !((ModifySheetRenameRow)item).Fields.TryGetValue(field, out value)) return null;
-                return editable.ContainsKey(col) ? value.Current : value.Result;
+                if (field == null || !((ModifySheetRenameRow)item).Fields.TryGetValue(field.Key, out value)) return null;
+                return field.Preview ? value.Result : value.Current;
             });
             RevitTableLayout.EnableClickAwaySelection(this, grid);
             SheetSelectionUi.EnableCheckbox(grid, "Included", item => true, item => ((ModifySheetRenameRow)item).Included,
                 (item, value) => ((ModifySheetRenameRow)item).Included = value);
             SheetSelectionUi.EnableCheckbox(grid, "ShowViewports", item => ((ModifySheetRenameRow)item).HasViewports,
                 item => ((ModifySheetRenameRow)item).ShowViewports, (item, value) => ((ModifySheetRenameRow)item).ShowViewports = value);
-            var originalHint = new Style(typeof(DataGridCell), grid.CellStyle);
-            originalHint.Setters.Add(new Setter(ToolTipProperty, new Binding("OriginalName") { StringFormat = "Original name: {0}" }));
-            current.CellStyle = originalHint;
-            var originalNumberHint = new Style(typeof(DataGridCell), grid.CellStyle);
-            originalNumberHint.Setters.Add(new Setter(ToolTipProperty, new Binding("Number") { StringFormat = "Original number: {0}" }));
-            currentNumber.CellStyle = originalNumberHint;
             previewHeader = new Style(typeof(DataGridColumnHeader), grid.ColumnHeaderStyle);
             previewHeader.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(198, 90, 17))));
-            name.HeaderStyle = number.HeaderStyle = previewHeader;
-            name.CellStyle = ResultCells(false);
-            number.CellStyle = ResultCells(true);
             viewports.CellStyle = LockedCells("HasViewports");
-            foreach (var column in new[] { currentNumber, current, name, number }) RevitTableLayout.EditOnDoubleClick(grid, column);
             grid.BeginningEdit += (s, e) =>
             {
-                string key;
+                var column = e.Column as SheetColumn;
+                if (column == null) return;
+                var mouse = e.EditingEventArgs as System.Windows.Input.MouseButtonEventArgs;
                 var row = (ModifySheetRenameRow)e.Row.Item;
-                if (editable.TryGetValue(e.Column, out key))
-                {
-                    SheetParameterDraft draft;
-                    if (row.Fields.TryGetValue(key, out draft) && !draft.Editable) { e.Cancel = true; return; }
-                    ShowResult(key);
-                }
-                else if (!row.Included) e.Cancel = true;
+                SheetParameterDraft draft;
+                e.Cancel = (mouse != null && mouse.ClickCount < 2) || (column.Preview && !row.Included)
+                    || (row.Fields.TryGetValue(column.Key, out draft) && !draft.Editable);
             };
             ConfigureViewportDetails();
-            grid.ItemsSource = rows;
             var body = new Grid();
             body.Children.Add(grid);
+            body.Children.Add(prompt);
             layout.Children.Add(body);
-            if (rows.Count == 0)
-            {
-                body.Children.Add(new TextBlock { Text = "This project contains no sheets to modify.",
-                    Foreground = Brushes.DimGray, HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
-                add.IsEnabled = actions.IsEnabled = false;
-            }
+            add.IsEnabled = rows.Count > 0;
+            prompt.Text = ModifySheetRename.SheetCount(rows.Count) + " in this project. " +
+                (rows.Count == 0 ? "There are no sheets to modify." : "Please choose a parameter to modify.");
+            SetTableVisible(false);
             foreach (var row in rows) row.PropertyChanged += (s, e) => { if (e.PropertyName != "ShowViewports") QueueRefresh(); };
             Refresh();
         }
@@ -241,7 +217,6 @@ namespace BimTd.Revit
             if (dialog.ShowDialog() == true && ModifySheetRename.SetSequence(grid.Items.Cast<ModifySheetRenameRow>(), input.Text, allSheets))
             {
                 firstNumber = input.Text;
-                ShowResult(NumberKey);
             }
         }
 
@@ -270,16 +245,58 @@ namespace BimTd.Revit
             return style;
         }
 
-        void ShowControls()
+        void SetTableVisible(bool visible)
         {
-            foreach (var col in grid.Columns.Take(3)) col.Visibility = Visibility.Visible;
+            prompt.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+            grid.Visibility = actions.Visibility = ruleBar.Visibility = rename.Visibility =
+                visible ? Visibility.Visible : Visibility.Collapsed;
+            grid.ItemsSource = visible ? rows : null;
+            MinHeight = visible ? 360 : 172;
+            if (!IsLoaded || WindowState != WindowState.Normal) return;
+            if (!visible) tableSize = new Size(ActualWidth, ActualHeight);
+            var target = visible ? tableSize : new Size(590, 172);
+            double left = Left + (ActualWidth - target.Width) / 2;
+            double top = Top + (ActualHeight - target.Height) / 2;
+            if (visible && WindowStartupLocation != WindowStartupLocation.Manual)
+            {
+                var bounds = WindowWorkArea();
+                left = Math.Max(bounds.Left, Math.Min(left, bounds.Right - target.Width));
+                top = Math.Max(bounds.Top, Math.Min(top, bounds.Bottom - target.Height));
+            }
+            Width = target.Width;
+            Height = target.Height;
+            Left = left;
+            Top = top;
         }
 
-        void ShowResult(string key)
+        void RemoveField(string key, int line)
         {
-            ShowControls();
-            results[key].Visibility = Visibility.Visible;
-            RevitTableLayout.RefreshWidths(grid);
+            if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) return;
+            if (!rules.Remove(key)) return;
+            foreach (var col in grid.Columns.OfType<SheetColumn>().Where(c => c.Key == key).ToList())
+                grid.Columns.Remove(col);
+            int lines = key == NumberKey ? 2 : 1;
+            foreach (var control in ruleBar.Children.Cast<UIElement>().ToList())
+            {
+                int index = Grid.GetRow(control);
+                if (index >= line + lines) Grid.SetRow(control, index - lines);
+                else if (index >= line) ruleBar.Children.Remove(control);
+            }
+            for (int i = 0; i < lines; i++) ruleBar.RowDefinitions.RemoveAt(line);
+            if (key == NumberKey) firstNumber = "001";
+            foreach (var row in rows)
+            {
+                if (key == NameKey) row.DiscardName();
+                else if (key == NumberKey) row.DiscardNumber();
+                else row.Fields.Remove(key);
+                if (rules.Count == 0)
+                {
+                    row.Included = initiallyIncluded.Contains(row);
+                    row.ShowViewports = false;
+                }
+            }
+            if (rules.Count == 0) SetTableVisible(false);
+            Refresh();
         }
 
         void ChooseField()
@@ -292,35 +309,48 @@ namespace BimTd.Revit
                 .Where(option => !rules.ContainsKey(option.Key)).ToList();
             if (choices.Count == 0) { error.Text = "All editable sheet parameters have been added."; error.Visibility = Visibility.Visible; return; }
             var optionToAdd = SheetViewParameterGrid.Choose(this, Title, choices);
-            if (optionToAdd != null) AddField(optionToAdd);
+            if (optionToAdd == null) return;
+            AddField(optionToAdd);
+            var last = grid.Columns.Last();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!grid.Columns.Contains(last)) return;
+                ruleScroll.ScrollToEnd();
+                grid.ScrollIntoView(null, last);
+            }));
         }
 
         internal void AddField(SheetViewParameterOption option)
         {
             var key = option.Key;
-            if (rules.ContainsKey(key)) return;
-            rules.Add(key, new ModifySheetRule());
-            ShowControls();
-            if (key == NumberKey) scopes.Visibility = Visibility.Visible;
-            if (!results.ContainsKey(key))
+            if (rows.Count == 0 || rules.ContainsKey(key)) return;
+            bool number = key == NumberKey;
+            bool builtIn = number || key == NameKey;
+            string path = "Fields[" + key + "].";
+            string source = builtIn ? (number ? "CurrentNumber" : "CurrentName") : path + "Current";
+            string preview = builtIn ? (number ? "NewNumber" : "NewName") : path + "Result";
+            var current = Column(option, source, false);
+            var result = Column(option, preview, true);
+            result.HeaderStyle = previewHeader;
+            if (builtIn)
             {
-                foreach (var row in rows)
-                    row.Fields.Add(key, new SheetParameterDraft(row, option, readValue(row, option)));
-                string path = "Fields[" + key + "].";
-                var current = Column(option.Name, path + "Current", 155, false);
-                var result = Column("New " + option.Name, path + "Result", 155, false);
-                current.SortMemberPath = result.SortMemberPath = key;
-                editable.Add(current, key);
-                results.Add(key, result);
-                result.HeaderStyle = previewHeader;
-                result.Visibility = Visibility.Collapsed;
-                grid.Columns.Add(current);
-                grid.Columns.Add(result);
+                var hint = new Style(typeof(DataGridCell), grid.CellStyle);
+                hint.Setters.Add(new Setter(ToolTipProperty, new Binding(number ? "Number" : "OriginalName")
+                    { StringFormat = number ? "Original number: {0}" : "Original name: {0}" }));
+                current.CellStyle = hint;
+                result.CellStyle = ResultCells(number);
+            }
+            else
+            {
+                var drafts = rows.Select(row => new SheetParameterDraft(row, option, readValue(row, option))).ToArray();
+                for (int i = 0; i < rows.Count; i++) rows[i].Fields.Add(key, drafts[i]);
                 current.CellStyle = LockedCells(path + "Editable", true);
                 result.CellStyle = LockedCells(path + "ResultEditable", true);
-                RevitTableLayout.EditOnDoubleClick(grid, current);
-                RevitTableLayout.EditOnDoubleClick(grid, result);
             }
+            rules.Add(key, new ModifySheetRule());
+            grid.Columns.Add(current);
+            grid.Columns.Add(result);
+            if (rules.Count == 1) SetTableVisible(true);
 
             var labels = new[] { "Find", "Replace with", "Prefix", "Suffix" };
             if (ruleBar.RowDefinitions.Count == 0)
@@ -334,12 +364,25 @@ namespace BimTd.Revit
                     Grid.SetColumn(title, i + 1);
                     ruleBar.Children.Add(title);
                 }
+                ruleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             }
             int line = ruleBar.RowDefinitions.Count;
             ruleBar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = option.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            var label = new TextBlock { Text = option.Name, ToolTip = option.Name, MaxWidth = 190,
+                TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0) };
             Grid.SetRow(label, line);
             ruleBar.Children.Add(label);
+            var remove = RevitButtonLayout.IconAction(RevitButtonLayout.DeleteGlyph, "", "Remove " + option.Name,
+                "Remove " + option.Name + " and discard its pending changes.");
+            remove.Height = 27;
+            remove.Width = 30;
+            remove.Margin = new Thickness(8, 2, 0, 1);
+            remove.Padding = new Thickness(0);
+            Grid.SetRow(remove, line);
+            Grid.SetColumn(remove, labels.Length + 1);
+            remove.Click += (sender, args) => RemoveField(key, Grid.GetRow(remove));
+            ruleBar.Children.Add(remove);
             var boxes = new TextBox[labels.Length];
             for (int i = 0; i < labels.Length; i++)
             {
@@ -351,11 +394,17 @@ namespace BimTd.Revit
                 Grid.SetColumn(box, i + 1);
                 ruleBar.Children.Add(box);
             }
+            if (number)
+            {
+                ruleBar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(scopes, line + 1);
+                Grid.SetColumnSpan(scopes, ruleBar.ColumnDefinitions.Count);
+                ruleBar.Children.Add(scopes);
+            }
             foreach (var box in boxes) box.TextChanged += (s, e) =>
             {
                 var rule = new ModifySheetRule(boxes[0].Text, boxes[1].Text, boxes[2].Text, boxes[3].Text);
                 rules[key] = rule;
-                ShowResult(key);
                 if (key == NameKey || key == NumberKey)
                 {
                     var names = GetRule(NameKey);
@@ -365,7 +414,7 @@ namespace BimTd.Revit
                 else foreach (var row in rows) row.Fields[key].SetRule(rule);
                 QueueRefresh();
             };
-            ruleBar.Visibility = Visibility.Visible;
+            Refresh();
         }
 
         ModifySheetRule GetRule(string key)
@@ -477,7 +526,7 @@ namespace BimTd.Revit
             }
             ruleHint.Text = hint;
             ruleHint.Visibility = hint.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            count.Text = selected + " selected  ·  " + changed + " changed";
+            count.Text = selected + " of " + ModifySheetRename.SheetCount(rows.Count) + " selected  ·  " + changed + " changed";
             rename.IsEnabled = changed > 0;
             error.Visibility = Visibility.Collapsed;
             RevitTableLayout.RefreshWidths(grid);
@@ -507,11 +556,13 @@ namespace BimTd.Revit
                 Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(0, 0, 7, 0) });
         }
 
-        static DataGridTextColumn Column(string label, string property, int width, bool readOnly)
+        static SheetColumn Column(SheetViewParameterOption option, string property, bool preview)
         {
-            return new DataGridTextColumn { Header = label, Width = width, IsReadOnly = readOnly,
-                Binding = new Binding(property) { Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay,
-                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged } };
+            return new SheetColumn {
+                Key = option.Key, Preview = preview, Header = (preview ? "New " : "Current ") + option.Name,
+                Width = option.Key == NameKey ? 210 : 155, SortMemberPath = property,
+                Binding = new Binding(property) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }
+            };
         }
     }
 }
