@@ -21,16 +21,17 @@ namespace BimTd.Revit
         public bool HasValue;
         public override string ToString() { return Text; }
     }
-    internal sealed class InstanceProperty
-    {
-        public string Group { get; set; }
-        public string Name { get; set; }
-        public string Value { get; set; }
-    }
-
     internal sealed class SelectionRecord
     {
         public string Id, Label;
+        public string Category
+        {
+            get
+            {
+                var value = Get("category");
+                return value == null ? "" : value.Text;
+            }
+        }
         private readonly Func<string, SelectionValue> resolver;
         private readonly Dictionary<string, SelectionValue> cache = new Dictionary<string, SelectionValue>(StringComparer.Ordinal);
         public SelectionRecord(string id, string label, Func<string, SelectionValue> resolver)

@@ -161,6 +161,11 @@ internal static class SelectionWindowTests
             var status = (TextBlock)Member(window, "status");
             Check(status.Visibility == Visibility.Visible && status.Text == "Row 1: Choose a value.",
                 "The editor should show the Row 1 message when the Category value is empty.");
+            var choices = Control<ComboBox>(Row(window, 0), "choices");
+            choices.Text = "asdf";
+            Recalculate(window);
+            Check(status.Text == "Row 1: No matching value for Category." && choices.Text == "asdf" && !Select(window).IsEnabled,
+                "An unmatched choice must keep the typed query and block Select.");
             Check(((Button)Member(window, "backToSaved")).Content.ToString() == "\u2190 Back", "New filter editor has no explicit Back.");
         });
         Test("Edit names the selected filter and Update changes only that filter", delegate {
@@ -300,7 +305,7 @@ internal static class SelectionWindowTests
             var window = Window(Rule("category", "walls"));
             Check(Member(window, "availableList") is DataGrid, "Available still uses a manually sized GridView with filler space.");
             var grid = (DataGrid)Member(window, "availableList");
-            Check(grid.Columns.Count == 3 && !grid.Columns.Last().CanUserResize && !grid.CanUserReorderColumns, "Last real result column is not protected.");
+            Check(grid.Columns.Select(c => c.Header as string).SequenceEqual(new[] { "No.", "Category", "Name", "Element ID" }) && !grid.Columns.Last().CanUserResize && !grid.CanUserReorderColumns, "Last real result column is not protected.");
             foreach(var column in grid.Columns.Where(column => column.CanUserResize)) column.Width = 75;
             RenderWindow(window, Path.Combine(Path.GetDirectoryName(args[0]), "elements-available-resized.png"));
             Check(grid.ActualWidth - grid.Columns.Sum(column => column.ActualWidth) <= SystemParameters.VerticalScrollBarWidth + 3, "Available has a trailing blank column after resizing.");
@@ -591,7 +596,7 @@ internal static class SelectionWindowTests
             Check(count.Text == "Available: 1" && list.Items.Count == 1, "Second condition must narrow Available to one");
             object item = list.Items[0];
             Check((string)item.GetType().GetProperty("ElementId").GetValue(item, null) == "wall2", "Element table contains wrong identity");
-            Check(!string.IsNullOrEmpty((string)item.GetType().GetProperty("Content").GetValue(item, null)), "Result content missing");
+            Check(!string.IsNullOrEmpty((string)item.GetType().GetProperty("Name").GetValue(item, null)), "Result content missing");
             Control<TextBox>(Row(window, 1), "input").Text = "Wall A";
             Check(list.Items.Count == 0 && !Select(window).IsEnabled, "Debounce must not leave stale element table actionable");
             Recalculate(window); Check(count.Text == "Available: 1", "Available did not recover after editing");
@@ -761,12 +766,6 @@ internal static class SelectionWindowTests
             Check(!Control<ComboBox>(Row(window, 2), "property").Items.Cast<SelectionField>().Any(f => f.Label == "Level"), "Level appears again under another key.");
             Click(Descendants<Button>(Control<Border>(Row(window, 1), "Root")).Single(button => Equals(button.ToolTip, "Remove row")));
             Check(Control<ComboBox>(Row(window, 1), "property").Items.Cast<SelectionField>().Count(f => f.Label == "Level") == 1, "Removing Level did not release exactly one option.");
-            window.ShowProperties("Wall", new[] { new InstanceProperty { Group = "Identity Data", Name = "Mark", Value = "" },
-                new InstanceProperty { Group = "Dimensions", Name = "Area", Value = "12 m2" } });
-            var list = (DataGrid)Member(window, "propertyList");
-            Check(list.Items.Count == 2 && list.Items.Groups.Count == 2, "Blank or grouped instance properties missing.");
-            window.ShowProperties(null, null);
-            Check(list.Items.Count == 0, "Clearing properties retained stale data.");
             window.SelectedCategory = () => Rule("category", "walls");
             window.BeginCreateFilter();
             Check(window.Rules[0].ChoiceKey == "walls", "New filter ignored the selected element category.");
@@ -997,16 +996,6 @@ internal static class SelectionWindowTests
         content.Measure(new Size(1240, 680)); content.Arrange(new Rect(0, 0, 1240, 680)); content.UpdateLayout();
         Recalculate(window); content.UpdateLayout();
         var bitmap = new RenderTargetBitmap(1280, 720, 96, 96, PixelFormats.Pbgra32);
-        if (expectedCount == 1)
-        {
-            window.ShowProperties("Wall A", new[] {
-                new InstanceProperty { Group = "Constraints", Name = "Base Constraint", Value = "Level 1" },
-                new InstanceProperty { Group = "Constraints", Name = "Base Offset", Value = "0 mm" },
-                new InstanceProperty { Group = "Identity Data", Name = "Comments", Value = "" },
-                new InstanceProperty { Group = "Dimensions", Name = "Length", Value = "4,480 mm" }
-            });
-            content.UpdateLayout();
-        }
         var backdrop = new DrawingVisual();
         using (DrawingContext context = backdrop.RenderOpen()) {
             context.DrawRectangle(window.Background, null, new Rect(0, 0, 1280, 720));

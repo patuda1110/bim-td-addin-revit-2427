@@ -31,6 +31,7 @@ namespace BimTd.Revit
         private readonly Dictionary<string, ElementId> categories = new Dictionary<string, ElementId>(StringComparer.Ordinal);
         private readonly Dictionary<string, IList<SelectionRecord>> categoryResults = new Dictionary<string, IList<SelectionRecord>>(StringComparer.Ordinal);
         private readonly Dictionary<string, ElementType> elementTypes = new Dictionary<string, ElementType>(StringComparer.Ordinal);
+        private Dictionary<ElementId, string> sectionBoxViews;
         private IList<SelectionRecord> categoryCatalog;
         private static readonly HashSet<string> StructuralParameters = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -69,6 +70,7 @@ namespace BimTd.Revit
             elementTypes.Clear();
             categories.Clear();
             parameterFields.Clear();
+            sectionBoxViews = null;
             categoryCatalog = null;
             accessErrors = 0;
             firstError = null;
@@ -153,8 +155,8 @@ namespace BimTd.Revit
                         elements.Add(id, data);
                     }
                     ElementData captured = data;
-                    string label = id;
-                    try { label = element.Name; }
+                    string label = element.GetType().Name;
+                    try { label = ResultName(element, categoryId, id); }
                     catch (Exception ex) { ReadFailed(ex); }
                     result.Add(new SelectionRecord(id, label, delegate(string key) { return Resolve(captured, key); }));
                 }
@@ -162,6 +164,34 @@ namespace BimTd.Revit
             cached = result.AsReadOnly();
             categoryResults.Add(cacheKey, cached);
             return cached;
+        }
+
+        private string ResultName(Element element, ElementId categoryId, string id)
+        {
+            if (categoryId.Equals(new ElementId(BuiltInCategory.OST_SectionBox)))
+            {
+                var owner = document.GetElement(element.OwnerViewId) as View;
+                if (owner != null && !String.IsNullOrWhiteSpace(owner.Name)) return owner.Name;
+                if (sectionBoxViews == null)
+                {
+                    sectionBoxViews = new Dictionary<ElementId, string>();
+                    using (var filter = new ElementCategoryFilter(BuiltInCategory.OST_SectionBox))
+                    using (var views = new FilteredElementCollector(document))
+                        foreach (View3D view in views.OfClass(typeof(View3D)))
+                            if (!view.IsTemplate)
+                                foreach (ElementId box in view.GetDependentElements(filter))
+                                    sectionBoxViews[box] = view.Name;
+                }
+                string viewName;
+                if (sectionBoxViews.TryGetValue(element.Id, out viewName)) return viewName;
+            }
+            var name = element.Name;
+            if (!String.IsNullOrWhiteSpace(name) && name != id) return name;
+            var type = GetElementType(element.GetTypeId());
+            if (type != null && !String.IsNullOrWhiteSpace(type.Name)) return type.Name;
+            var mark = element.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
+            if (mark != null && !String.IsNullOrWhiteSpace(mark.AsString())) return mark.AsString();
+            return "Unnamed " + (element.Category == null ? element.GetType().Name : element.Category.Name);
         }
 
         internal IList<SelectionField> GetFields(IList<SelectionRecord> candidates)
@@ -201,33 +231,6 @@ namespace BimTd.Revit
             }
             fields.AddRange(availableKeys.Select(key => parameterFields[key].Field).OrderBy(field => field.Label, StringComparer.CurrentCultureIgnoreCase).ThenBy(field => field.Key, StringComparer.Ordinal));
             return fields;
-        }
-
-        internal IList<InstanceProperty> Inspect(Element element)
-        {
-            var result = new List<InstanceProperty>();
-            foreach (Parameter parameter in element.GetOrderedParameters())
-            {
-                var property = new InstanceProperty { Name = parameter.Definition.Name, Group = "Other", Value = "" };
-                result.Add(property);
-                try
-                {
-                    property.Group = LabelUtils.GetLabelForGroup(parameter.Definition.GetGroupTypeId());
-                    if (!parameter.HasValue) continue;
-                    string value = parameter.StorageType == StorageType.String ? parameter.AsString() : parameter.AsValueString();
-                    if (String.IsNullOrEmpty(value) && parameter.StorageType == StorageType.ElementId)
-                    {
-                        var id = parameter.AsElementId();
-                        var target = IsPositive(id) ? document.GetElement(id) : null;
-                        value = target != null ? target.Name : id == ElementId.InvalidElementId ? "None" : Id(id);
-                    }
-                    if (String.IsNullOrEmpty(value) && parameter.StorageType == StorageType.Integer)
-                        value = parameter.AsInteger().ToString(CultureInfo.CurrentCulture);
-                    property.Value = value ?? "";
-                }
-                catch (Exception ex) { ReadFailed(ex); }
-            }
-            return result;
         }
 
         internal IList<SelectionRule> SampleRules(Element sample)

@@ -50,10 +50,6 @@ namespace BimTd.Revit
         readonly ColumnDefinition toolbarRightColumn = new ColumnDefinition();
         readonly Grid editorView = new Grid();
         readonly Grid previewView = new Grid();
-        readonly Expander propertyPanel = new Expander { IsExpanded = true, Visibility = Visibility.Collapsed };
-        readonly DataGrid propertyList = new DataGrid { IsReadOnly = true, AutoGenerateColumns = false,
-            CanUserAddRows = false, CanUserDeleteRows = false, CanUserReorderColumns = false,
-            HeadersVisibility = DataGridHeadersVisibility.Column, MaxHeight = 195 };
         readonly TextBlock pageTitle = new TextBlock { FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         readonly StackPanel editorActions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly TextBlock previewTitle = new TextBlock { Text = "Saved filters", FontSize = 16, FontWeight = FontWeights.SemiBold };
@@ -316,7 +312,8 @@ namespace BimTd.Revit
             resultsHeading.Children.Add(availableStep);
             resultLayout.Children.Add(resultsHeading);
             availableList.Columns.Add(new DataGridTextColumn { Header = "No.", Width = 42, Binding = new Binding("Number") });
-            availableList.Columns.Add(new DataGridTextColumn { Header = "Element", Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 150, Binding = new Binding("Content") });
+            availableList.Columns.Add(new DataGridTextColumn { Header = "Category", Binding = new Binding("Category"), Width = DataGridLength.SizeToCells });
+            availableList.Columns.Add(new DataGridTextColumn { Header = "Name", Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 150, Binding = new Binding("Name") });
             availableList.Columns.Add(new DataGridTextColumn { Header = "Element ID", Width = new DataGridLength(0.35, DataGridLengthUnitType.Star), MinWidth = 105, CanUserResize = false, Binding = new Binding("ElementId") });
             RevitTableLayout.Apply(availableList);
             RevitTableLayout.EnableClickAwaySelection(this, availableList, TrackAvailableSelection);
@@ -325,18 +322,6 @@ namespace BimTd.Revit
             ScrollViewer.SetCanContentScroll(availableList, true);
             availableList.ToolTip = "Choose a row to locate its element in Revit. Select applies all matches.";
             Grid.SetRow(availableList, 1); resultLayout.Children.Add(availableList);
-            resultLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            propertyList.Columns.Add(new DataGridTextColumn { Header = "Property", Binding = new Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-            propertyList.Columns.Add(new DataGridTextColumn { Header = "Value", Binding = new Binding("Value"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-            var groupTitle = new FrameworkElementFactory(typeof(TextBlock));
-            groupTitle.SetBinding(TextBlock.TextProperty, new Binding("Name"));
-            groupTitle.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-            groupTitle.SetValue(TextBlock.MarginProperty, new Thickness(4, 4, 0, 2));
-            propertyList.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = groupTitle } });
-            RevitTableLayout.Apply(propertyList);
-            RevitTableLayout.EnableClickAwaySelection(this, propertyList);
-            propertyPanel.Content = propertyList;
-            Grid.SetRow(propertyPanel, 2); resultLayout.Children.Add(propertyPanel);
             var resultPanel = new Border { Child = resultLayout, Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(215, 219, 224)),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
             Grid.SetColumn(resultPanel, 2); body.Children.Add(resultPanel);
@@ -483,15 +468,6 @@ namespace BimTd.Revit
         internal string SelectedPreviewId
         {
             get { var row = availableList.SelectedItem as AvailableRow; return row == null ? null : row.ElementId; }
-        }
-
-        internal void ShowProperties(string name, IList<InstanceProperty> properties)
-        {
-            propertyPanel.Visibility = properties == null ? Visibility.Collapsed : Visibility.Visible;
-            propertyPanel.Header = name == null ? "" : "Properties · " + name;
-            var view = properties == null ? null : new ListCollectionView(properties.ToList());
-            if (view != null) view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
-            propertyList.ItemsSource = view;
         }
 
         internal void PreviewFailed(Exception error)
@@ -918,7 +894,7 @@ namespace BimTd.Revit
                         if (!parseNumber(row.Field, row.Rule.Text ?? "", out number, out error)) row.Rule.Number = null;
                         else row.Rule.Number = number;
                     }
-                    error = error ?? SelectionFilter.Validate(row.Field, row.Rule);
+                    error = error ?? row.ChoiceError ?? SelectionFilter.Validate(row.Field, row.Rule);
                     if (error != null)
                     {
                         valid = false;
@@ -947,7 +923,7 @@ namespace BimTd.Revit
                 availableStep.Text = completed == 0 ? (collectCategory == null ? "Complete the first filter." : "Choose a Category to read its elements.")
                     : "After filter " + completed + (valid ? "." : ". Complete the next filter to continue.");
                 availableList.ItemsSource = current.Select((record, index) => new AvailableRow {
-                    Number = index + 1, Content = record.Label, ElementId = record.Id }).ToList();
+                    Number = index + 1, Category = record.Category, Name = record.Label, ElementId = record.Id }).ToList();
                 ready = valid && rows.Count > 0 && current.Count > 0;
                 rulesComplete = valid && rows.Count > 0;
                 saveFilter.IsEnabled = editing && rulesComplete && presetStore != null && !String.IsNullOrEmpty(presetContext);
@@ -1097,6 +1073,16 @@ namespace BimTd.Revit
 
         sealed class FilterRow
         {
+            public string ChoiceError
+            {
+                get
+                {
+                    if (Field == null || Field.Kind != SelectionFieldKind.Choice || !String.IsNullOrEmpty(Rule.ChoiceKey)
+                        || choices == null || choices.Items.Count != 0 || String.IsNullOrWhiteSpace(choices.Text)) return null;
+                    return "No matching value for " + Field.Label + ".";
+                }
+            }
+
             public string ValueText { get { return Field != null && Field.Kind == SelectionFieldKind.Choice && choices != null ? choices.Text : Rule.Text ?? ""; } }
             readonly SelectionWindow window;
             readonly Grid grid = new Grid();
@@ -1226,7 +1212,8 @@ namespace BimTd.Revit
         sealed class AvailableRow
         {
             public int Number { get; set; }
-            public string Content { get; set; }
+            public string Name { get; set; }
+            public string Category { get; set; }
             public string ElementId { get; set; }
         }
 
