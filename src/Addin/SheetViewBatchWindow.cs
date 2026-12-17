@@ -344,7 +344,7 @@ namespace BimTd.Revit
                 ShowError("There are no more editable view parameters for the source views in the list.");
                 return;
             }
-            var choice = SheetViewParameterGrid.Choose(this, DialogTitle, options);
+            var choice = SheetViewParameterGrid.Choose(this, DialogTitle, options, primaryAdd: true);
             if (choice == null) return;
             var column = SheetViewParameterGrid.AddColumn(grid, choice, true);
             if (column == null) return;

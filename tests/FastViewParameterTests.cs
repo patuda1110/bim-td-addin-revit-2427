@@ -19,8 +19,39 @@ internal static class FastViewParameterTests
             var path = Path.Combine(args[0], new AssemblyName(e.Name).Name + ".dll");
             return File.Exists(path) ? Assembly.LoadFrom(path) : null;
         };
-        try { CheckEditor(); CheckReferences(); Console.WriteLine("Fast Views parameter tests passed."); return 0; }
+        try { CheckPicker(); CheckEditor(); CheckReferences(); Console.WriteLine("Fast Views parameter tests passed."); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    static void CheckPicker()
+    {
+        var option = new SheetViewParameterOption { Key = SheetViewParameters.ViewTemplateKey, Name = "View Template" };
+        var owner = new Window { Width = 180, Height = 95, ShowInTaskbar = false };
+        owner.Show();
+        Exception failure = null;
+        try
+        {
+            owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => {
+                var dialog = owner.OwnedWindows.Cast<Window>().Single();
+                try
+                {
+                    var list = Find<ListBox>(dialog);
+                    list.SelectedIndex = 0;
+                    var add = ((Panel)dialog.Content).Children.OfType<DockPanel>().Single()
+                        .Children.OfType<Button>().Single(button => button.IsDefault);
+                    var background = (SolidColorBrush)add.Background;
+                    var glyph = Find<System.Windows.Shapes.Path>(add);
+                    Check(add.IsEnabled && background.Color == Color.FromRgb(198, 90, 17) &&
+                        ((SolidColorBrush)glyph.Stroke).Color == Colors.White, "Wrong Fast Views add-button colors");
+                    add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch (Exception ex) { failure = ex; dialog.Close(); }
+            }));
+            var selected = SheetViewParameterGrid.Choose(owner, "bimTD - Fast Views", new[] { option }, primaryAdd: true);
+            if (failure != null) throw failure;
+            Check(selected == option, "Add did not return the selected parameter");
+        }
+        finally { owner.Close(); }
     }
 
     static void CheckReferences()
@@ -111,6 +142,22 @@ internal static class FastViewParameterTests
             long id;
             Check(rows[2].Parameters.ChoiceOption("scope").TryElementId(rows[2].Parameters["scope"], out id) && id == 32,
                 "Pasted references must resolve to their original element");
+            var template = new SheetViewParameterOption { Key = SheetViewParameters.ViewTemplateKey, Name = "View Template", IsReference = true };
+            var compatible = new SheetViewParameterOption { Key = template.Key, Name = template.Name, IsReference = true };
+            compatible.AddNamedValue(41, "Floor Plan - QA");
+            template.SourceChoices = source => compatible;
+            var templates = SheetViewParameterGrid.AddColumn(grid, template);
+            grid.SelectedCells.Clear();
+            grid.CurrentCell = new DataGridCellInfo(rows[0], templates);
+            grid.SelectedCells.Add(grid.CurrentCell);
+            Check(grid.BeginEdit(), "Begin view template edit");
+            Drain();
+            combo = Find<ComboBox>(grid);
+            Check(combo.Items.Count == 1, "Source-specific view templates were not available");
+            combo.SelectedIndex = 0;
+            Check(grid.CommitEdit(DataGridEditingUnit.Cell, true), "Commit view template selection");
+            Check(rows[0].Parameters.ChoiceOption(template.Key).TryNamedValue(rows[0].Parameters[template.Key], out id)
+                && id == 41, "The displayed template did not resolve by name");
         }
         finally { window.Close(); }
     }

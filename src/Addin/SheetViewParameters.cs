@@ -17,6 +17,7 @@ namespace BimTd.Revit
         public string Key { get; set; }
         public string Name { get; set; }
         public string Hint { get; set; }
+        internal Func<ElementId, SheetViewParameterOption> SourceChoices { get; set; }
         internal bool IsReference { get; set; }
         internal bool HasNamedChoices { get { return IsReference || namesByValue.Count > 0; } }
 
@@ -158,6 +159,47 @@ namespace BimTd.Revit
             return options.Values.OrderBy(option => option.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
 
+        internal const string ViewTemplateKey = "ViewTemplate";
+
+        internal static IList<SheetViewParameterOption> CollectForViews(Document document, IList<ElementId> sourceIds)
+        {
+            var views = sourceIds.Select(id => (View)document.GetElement(id)).ToList();
+            var fields = Collect(views, BuiltInParameter.VIEW_NAME, BuiltInParameter.VIEW_TEMPLATE,
+                BuiltInParameter.VIEW_TEMPLATE_FOR_SCHEDULE).ToList();
+            var template = new SheetViewParameterOption { Key = ViewTemplateKey, Name = "View Template",
+                IsReference = true, Hint = "Choose a view template by name" };
+            foreach (var view in views)
+            {
+                var parameter = view.get_Parameter(view is ViewSchedule ? BuiltInParameter.VIEW_TEMPLATE_FOR_SCHEDULE
+                    : BuiltInParameter.VIEW_TEMPLATE);
+                if (parameter != null && !parameter.IsReadOnly) template.AddSource(view.Id);
+            }
+            if (sourceIds.Any(template.AppliesTo))
+            {
+                List<View> templates;
+                using (var collector = new FilteredElementCollector(document).OfClass(typeof(View)))
+                    templates = collector.Cast<View>().Where(view => view.IsTemplate).ToList();
+                var choicesByView = new Dictionary<ElementId, SheetViewParameterOption>();
+                template.SourceChoices = sourceId =>
+                {
+                    SheetViewParameterOption choices;
+                    if (choicesByView.TryGetValue(sourceId, out choices)) return choices;
+                    var source = (View)document.GetElement(sourceId);
+                    choices = new SheetViewParameterOption { Key = ViewTemplateKey, Name = template.Name,
+                        Hint = template.Hint, IsReference = true };
+                    choices.AddNamedValue(RevitDispatcher.Id(ElementId.InvalidElementId), "None");
+                    foreach (var candidate in templates.Where(view => source.IsValidViewTemplate(view.Id)))
+                        choices.AddNamedValue(RevitDispatcher.Id(candidate.Id), candidate.Name);
+                    choicesByView.Add(sourceId, choices);
+                    return choices;
+                };
+                foreach (var field in fields.Where(f => string.Equals(f.Name, template.Name, StringComparison.CurrentCultureIgnoreCase)))
+                    field.Name += " (project parameter)";
+                fields.Add(template);
+            }
+            return fields.OrderBy(field => field.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
         static SheetViewParameterOption CreateOption(Parameter parameter)
         {
             var option = new SheetViewParameterOption { Key = Key(parameter), Name = parameter.Definition.Name,
@@ -242,11 +284,24 @@ namespace BimTd.Revit
         {
             var entries = values.Entries.Where(entry => !string.IsNullOrWhiteSpace(entry.Value)).ToArray();
             if (entries.Length == 0) return;
+            var template = entries.FirstOrDefault(pair => pair.Key == ViewTemplateKey);
+            if (template.Key != null)
+            {
+                var view = element as View;
+                var option = values.ChoiceOption(ViewTemplateKey);
+                long value;
+                if (view == null || option == null || !option.TryNamedValue(template.Value, out value))
+                    throw new ArgumentException("Choose a View Template by name.");
+                var id = ParseId(value);
+                if (id == null || (id != ElementId.InvalidElementId && !view.IsValidViewTemplate(id)))
+                    throw new ArgumentException("View Template '" + template.Value + "' cannot be applied to " + view.Name + ".");
+                view.ViewTemplateId = id;
+            }
             var available = new Dictionary<string, Parameter>(StringComparer.Ordinal);
             foreach (Parameter parameter in element.Parameters)
                 if (!available.ContainsKey(Key(parameter))) available.Add(Key(parameter), parameter);
 
-            foreach (var entry in entries)
+            foreach (var entry in entries.Where(pair => pair.Key != ViewTemplateKey))
             {
                 Parameter parameter;
                 if (!available.TryGetValue(entry.Key, out parameter) || parameter.IsReadOnly)
@@ -259,7 +314,7 @@ namespace BimTd.Revit
             }
         }
 
-        static bool SetValue(Document document, Parameter parameter, string value, SheetViewParameterOption choiceOptions)
+        internal static bool SetValue(Document document, Parameter parameter, string value, SheetViewParameterOption choiceOptions)
         {
             if (parameter.StorageType == StorageType.String)
                 return parameter.AsString() == value || parameter.Set(value);
@@ -340,7 +395,7 @@ namespace BimTd.Revit
                 ? LabelUtils.GetLabelFor((BuiltInParameter)value) : null;
         }
 
-        static string Key(Parameter parameter)
+        internal static string Key(Parameter parameter)
         {
             return RevitDispatcher.Id(parameter.Id).ToString(CultureInfo.InvariantCulture);
         }

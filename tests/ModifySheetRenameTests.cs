@@ -112,6 +112,13 @@ class ModifySheetRenameTests
         return new ModifySheetRenameWindow(rows, rows.Select(row => row.Number).ToArray());
     }
 
+    static void AddRules(ModifySheetRenameWindow window)
+    {
+        window.AddField(new SheetViewParameterOption { Key = "SheetNumber", Name = "Sheet Number" });
+        window.AddField(new SheetViewParameterOption { Key = "SheetName", Name = "Sheet Name" });
+        Layout(window);
+    }
+
     static void Sequence()
     {
         var rows = new[] { Row(8, "Plan"), Row(3, "Plan"), Row(6, "Unused"), Row(2, "Plan") };
@@ -148,7 +155,12 @@ class ModifySheetRenameTests
             window.Show();
             Layout(window);
             var grid = Descendants<DataGrid>(window).Single();
-            Check(grid.Items.Count == size && grid.Columns.Count == 7 && Equals(grid.Columns[0].Header, "No."), "Unexpected sheet list.");
+            Check(grid.Items.Count == size && grid.Columns.Where(c => c.Visibility == Visibility.Visible)
+                .Select(c => (string)c.Header).SequenceEqual(new[] { "Sheet Number", "Sheet Name" }), "Unexpected initial columns.");
+            Check(!Descendants<TextBox>(window).Any(box => box.IsVisible), "Rules appeared before Add.");
+            AddRules(window);
+            Check(grid.Columns[4].Visibility != Visibility.Visible && grid.Columns[6].Visibility != Visibility.Visible,
+                "Adding a rule prematurely revealed preview columns.");
             Check(!Descendants<Button>(window).Single(b => Equals(b.Content, "Apply")).IsEnabled, "No-op batch was enabled.");
             Check(Descendants<Button>(window).Single(b => Equals(b.Content, "Renumber All Sheets")).IsEnabled, "All sheets must remain available.");
             Check(rows.Select(row => row.RowNumber).SequenceEqual(Enumerable.Range(1, size)), "Wrong sheet row indices.");
@@ -158,7 +170,7 @@ class ModifySheetRenameTests
 
             if (size > 0)
             {
-                var find = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet number Find");
+                var find = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet Number Find");
                 find.Text = "missing";
                 Layout(window);
                 Check(Descendants<TextBlock>(window).Any(block => block.IsVisible && block.Text == "Please select at least one sheet."), "Missing selection hint.");
@@ -170,7 +182,7 @@ class ModifySheetRenameTests
                 Check(!Descendants<TextBlock>(window).Any(block => block.IsVisible && block.Text == "No selected sheets match the entered rules."), "Matching number kept the warning.");
                 find.Text = "";
                 Descendants<Button>(window).Single(b => Equals(b.Content, "Select all")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var prefix = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet name Prefix");
+                var prefix = Descendants<TextBox>(window).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Sheet Name Prefix");
                 prefix.Text = "P-";
                 Layout(window);
                 Check(rows.All(row => row.Changed && row.NewName == "P-" + row.OriginalName), "Selected sheets were omitted.");
@@ -189,7 +201,7 @@ class ModifySheetRenameTests
                     grip.RaiseEvent(new DragCompletedEventArgs(delta, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
                     Layout(window);
                     var viewer = Descendants<ScrollViewer>(grid).First();
-                    var last = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns.Last());
+                    var last = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns.Last(c => c.Visibility == Visibility.Visible));
                     double edge = last.TranslatePoint(new Point(), grid).X + last.ActualWidth;
                     Check(edge >= viewer.ViewportWidth - 1, "A trailing filler column is visible.");
                     if (size == 80) Check(grid.Columns[5].MinWidth > 500, "Virtualized name lost its minimum width.");
@@ -218,6 +230,7 @@ class ModifySheetRenameTests
             window.Show();
             Layout(window);
             var grid = Descendants<DataGrid>(window).Single();
+            AddRules(window);
             Check(grid.SelectionMode == DataGridSelectionMode.Extended && grid.SelectionUnit == DataGridSelectionUnit.FullRow, "Native multi-selection disabled.");
             SelectRow(grid, rows[0], ModifierKeys.None);
             SelectRow(grid, rows[2], ModifierKeys.Control);
@@ -250,6 +263,7 @@ class ModifySheetRenameTests
             Check(rows.Select(item => item.NewNumber).SequenceEqual(new[] { "009", "010", "011", "A4" }), "Renumber did not use included sheets in table order.");
             rows[0].NewNumber = "MANUAL";
             var changedNumber = grid.Columns.Single(c => Equals(c.Header, "New number"));
+            Layout(window);
             var ownerCell = Descendants<DataGridCell>((DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(rows[0])).Single(c => c.Column == changedNumber);
             var menu = ownerCell.ContextMenu;
             menu.PlacementTarget = ownerCell;
@@ -267,7 +281,7 @@ class ModifySheetRenameTests
             grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[1]);
             Space(grid);
             Check(rows.All(row => !row.Included) && rows[0].ShowViewports, "Space on Include changed the wrong property.");
-            var draft = grid.Columns.Single(c => Equals(c.Header, "Current number"));
+            var draft = grid.Columns.Single(c => Equals(c.Header, "Sheet Number"));
             grid.CurrentCell = new DataGridCellInfo(rows[3], draft);
             Check(grid.BeginEdit(), "Current number cannot be edited on an excluded sheet.");
             ((TextBox)draft.GetCellContent(rows[3])).Text = "A1";
@@ -286,7 +300,7 @@ class ModifySheetRenameTests
                 var brush = header.Foreground as SolidColorBrush;
                 Check(result == (brush != null && brush.Color == Color.FromRgb(198, 90, 17)), "Wrong header accent.");
             }
-            var current = grid.Columns.Single(c => c.SortMemberPath == "CurrentName" || Equals(c.Header, "Current name"));
+            var current = grid.Columns.Single(c => c.SortMemberPath == "CurrentName" || Equals(c.Header, "Sheet Name"));
             grid.CurrentCell = new DataGridCellInfo(rows[3], current);
             Check(grid.BeginEdit(), "Current name cannot be edited.");
             var editor = (TextBox)current.GetCellContent(rows[3]);
@@ -299,6 +313,41 @@ class ModifySheetRenameTests
             Check(rows.Count(r => r.Included) == 1 && rows.Select(r => r.NewNumber).SequenceEqual(before), "Cancel changed the all-sheets scope.");
             RenumberDialog(window, " zz ", true, true);
             Check(rows.All(r => r.Included) && rows.Select(r => r.NewNumber).SequenceEqual(new[] { " zz ", " aaa ", " aab ", " aac " }), "All sheets did not receive the literal alphabetic sequence.");
+        }
+        finally { window.Close(); }
+    }
+
+    static void ExtraParameter()
+    {
+        var rows = new[] { Row(1, "Floor Plan"), Row(2, "Roof") };
+        var field = new SheetViewParameterOption { Key = "-123", Name = "Drawn By" };
+        var window = new ModifySheetRenameWindow(rows, new[] { "A1", "A2" }, () => new[] { field },
+            (row, option) => row == rows[0] ? "AB" : null);
+        try
+        {
+            window.Show();
+            window.AddField(field);
+            window.AddField(field);
+            Layout(window);
+            var grid = Descendants<DataGrid>(window).Single();
+            var current = grid.Columns.Single(c => Equals(c.Header, "Drawn By"));
+            var result = grid.Columns.Single(c => Equals(c.Header, "New Drawn By"));
+            Check(((TextBlock)current.GetCellContent(rows[0])).Text == "AB" && result.Visibility == Visibility.Collapsed,
+                "Added parameter did not show the current value alone.");
+            Check(!rows[1].Fields[field.Key].Editable, "Missing parameter was editable.");
+            grid.CurrentCell = new DataGridCellInfo(rows[0], current);
+            Check(grid.BeginEdit() && result.Visibility == Visibility.Visible, "Parameter edit did not show its preview.");
+            ((TextBox)current.GetCellContent(rows[0])).Text = "CD";
+            grid.CommitEdit(DataGridEditingUnit.Cell, true);
+            grid.CommitEdit(DataGridEditingUnit.Row, true);
+            var prefix = Descendants<TextBox>(window).Single(box =>
+                System.Windows.Automation.AutomationProperties.GetName(box) == "Drawn By Prefix");
+            prefix.Text = "Team ";
+            Layout(window);
+            Check(rows[0].Changed && rows[0].Fields[field.Key].Result == "Team CD" && !rows[1].Changed,
+                "Rule did not update just the eligible sheet.");
+            Check(grid.Columns[4].Visibility == Visibility.Collapsed && grid.Columns[6].Visibility == Visibility.Collapsed,
+                "Editing a parameter opened unrelated previews.");
         }
         finally { window.Close(); }
     }
@@ -382,10 +431,11 @@ class ModifySheetRenameTests
         {
             window.Show();
             Layout(window);
+            AddRules(window);
             var fields = Descendants<TextBox>(window).ToDictionary(box => System.Windows.Automation.AutomationProperties.GetName(box));
-            fields["Sheet name Find"].Text = "Level";
-            fields["Sheet name Replace with"].Text = "Floor";
-            fields["Sheet number Prefix"].Text = "GA-";
+            fields["Sheet Name Find"].Text = "Level";
+            fields["Sheet Name Replace with"].Text = "Floor";
+            fields["Sheet Number Prefix"].Text = "GA-";
             RenumberDialog(window, "001", true);
             Layout(window);
             var content = (FrameworkElement)window.Content;
@@ -421,6 +471,7 @@ class ModifySheetRenameTests
             Numbers();
             Sequence();
             MultipleSelection();
+            ExtraParameter();
             foreach (int size in new[] { 0, 1, 80 }) Table(size);
             if (args.Length > 1) Screenshot(args[1]);
             Console.WriteLine("PASS Rename Sheets drafts, number collisions and swaps, batch inclusion and viewport details, header drags and restore (0, 1 and 80 sheets).");

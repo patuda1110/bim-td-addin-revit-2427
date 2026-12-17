@@ -52,7 +52,7 @@ namespace BimTd.Revit
             return open;
         }
 
-        internal static SheetViewParameterOption Choose(Window owner, string title, IEnumerable<SheetViewParameterOption> choices)
+        internal static SheetViewParameterOption Choose(Window owner, string title, IEnumerable<SheetViewParameterOption> choices, bool primaryAdd = false)
         {
             var all = choices.ToArray();
             var dialog = Dialog(owner, title, 510, 415);
@@ -72,7 +72,7 @@ namespace BimTd.Revit
             cancel.IsCancel = true;
             DockPanel.SetDock(cancel, Dock.Right);
             actions.Children.Add(cancel);
-            var add = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "", "Add", "Add the selected parameter.");
+            var add = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "", "Add", "Add the selected parameter.", primaryAdd);
             add.Height = 29;
             add.IsDefault = true;
             add.IsEnabled = false;
@@ -601,7 +601,7 @@ namespace BimTd.Revit
                 var row = cell.Item as ISheetViewParameterRow;
                 if (row == null) return null;
                 var key = path.Substring(ParameterPath.Length, path.Length - ParameterPath.Length - 1);
-                var option = restricted == null ? null : restricted.Option;
+                var option = restricted == null ? null : restricted.ChoicesFor(row);
                 return TextTarget(() => row.Parameters[key], text => {
                     if (option != null) row.Parameters.UseOption(option);
                     row.Parameters[key] = text;
@@ -667,10 +667,18 @@ namespace BimTd.Revit
             internal SheetViewParameterOption Option;
             internal SheetViewParameterOption RestrictedParameter;
 
+            internal SheetViewParameterOption ChoicesFor(ISheetViewParameterRow row)
+            {
+                var view = row as SheetViewRequest;
+                return Option.SourceChoices != null && view != null ? Option.SourceChoices(view.SourceViewId) : Option;
+            }
+
             protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
             {
-                ((ISheetViewParameterRow)dataItem).Parameters.UseOption(Option);
-                var editor = ParameterEditor(Option);
+                var row = (ISheetViewParameterRow)dataItem;
+                var choices = ChoicesFor(row);
+                row.Parameters.UseOption(choices);
+                var editor = ParameterEditor(choices);
                 editor.SetBinding(ComboBox.TextProperty, Binding);
                 return editor;
             }

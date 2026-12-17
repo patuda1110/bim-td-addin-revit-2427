@@ -30,8 +30,7 @@ namespace BimTd.Revit
                     ButtonDialog.Show(ButtonName, "This project has no views that can be duplicated.");
                     return Result.Cancelled;
                 }
-                var parameters = SheetViewParameters.Collect(templates.Select(item => document.GetElement(item.Id)),
-                    BuiltInParameter.VIEW_NAME);
+                var parameters = SheetViewParameters.CollectForViews(document, templates.Select(item => item.Id).ToList());
                 var window = new SheetViewBatchWindow(templates, SheetViewBatchService.SheetOptions(document),
                     sources => parameters.Where(option => sources.Any(option.AppliesTo)).ToList());
                 new WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;

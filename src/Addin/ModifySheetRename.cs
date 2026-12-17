@@ -40,8 +40,80 @@ namespace BimTd.Revit
         }
     }
 
+    internal sealed class SheetParameterDraft : INotifyPropertyChanged
+    {
+        readonly ModifySheetRenameRow row;
+        readonly SheetViewParameterOption option;
+        readonly string original;
+        string current, manual;
+        ModifySheetRule rule = new ModifySheetRule();
+        internal SheetParameterDraft(ModifySheetRenameRow row, SheetViewParameterOption option, string value)
+        {
+            this.row = row;
+            this.option = option;
+            Editable = value != null;
+            original = current = value ?? "";
+        }
+
+        public bool Editable { get; private set; }
+        public bool ResultEditable { get { return Editable && row.Included; } }
+        internal bool Changed { get { return ResultEditable && Result != original; } }
+        public string Current
+        {
+            get { return current; }
+            set
+            {
+                if (!Editable || value == current) return;
+                current = value ?? "";
+                manual = null;
+                row.Included = true;
+                Notify("Current");
+                Refresh();
+            }
+        }
+        public string Result
+        {
+            get { return ResultEditable ? manual ?? rule.Apply(current) : original; }
+            set
+            {
+                if (!ResultEditable || value == Result) return;
+                manual = value ?? "";
+                Refresh();
+            }
+        }
+        internal void KeepOriginal() { Result = original; }
+        internal void SetRule(ModifySheetRule value) { rule = value; Refresh(); }
+        internal void Refresh()
+        {
+            Notify("ResultEditable");
+            Notify("Result");
+            row.ParameterChanged();
+        }
+        internal void Apply(ViewSheet sheet)
+        {
+            if (!Changed) return;
+            var parameter = sheet.Parameters.Cast<Parameter>().FirstOrDefault(p => SheetViewParameters.Key(p) == option.Key);
+            if (parameter == null || parameter.IsReadOnly)
+                throw new InvalidOperationException(option.Name + " is unavailable or read-only.");
+            var stored = parameter.HasValue ? ModifySheetExport.DisplayValue(sheet.Document, parameter) : "";
+            if (stored != original)
+                throw new InvalidOperationException(option.Name + " changed since opening Modify Sheet.");
+            if (!SheetViewParameters.SetValue(sheet.Document, parameter, Result, option))
+                throw new ArgumentException("Enter a valid value for " + option.Name + ". " + option.Hint + ".");
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+        void Notify(string property)
+        {
+            var changed = PropertyChanged;
+            if (changed != null) changed(this, new PropertyChangedEventArgs(property));
+        }
+    }
+
     internal sealed class ModifySheetRenameRow : INotifyPropertyChanged
     {
+        public Dictionary<string, SheetParameterDraft> Fields { get; private set; }
+        internal void ParameterChanged() { Notify("Changed"); }
         bool included, showViewports;
         string currentNumber, currentName, ruleName, ruleNumber, manualName, manualNumber, sequenceDigits;
         ModifySheetRule nameRule = new ModifySheetRule();
@@ -55,6 +127,7 @@ namespace BimTd.Revit
 
         internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected, IEnumerable<SheetViewportEntry> viewports)
         {
+            Fields = new Dictionary<string, SheetParameterDraft>();
             Id = sheet.Id;
             ruleNumber = currentNumber = Number = sheet.Number;
             ruleName = currentName = OriginalName = sheet.Name;
@@ -83,6 +156,7 @@ namespace BimTd.Revit
             {
                 if (included == value) return;
                 included = value;
+                foreach (var draft in Fields.Values) draft.Refresh();
                 Notify("Included");
                 Notify("NewName");
                 Notify("NewNumber");
@@ -143,7 +217,7 @@ namespace BimTd.Revit
 
         internal bool NumberChanged { get { return Included && Number != NewNumber; } }
         internal bool NameChanged { get { return Included && OriginalName != NewName; } }
-        internal bool Changed { get { return NameChanged || NumberChanged; } }
+        internal bool Changed { get { return NameChanged || NumberChanged || Fields.Values.Any(draft => draft.Changed); } }
 
         internal void UpdateRules(ModifySheetRule names, ModifySheetRule numbers)
         {
@@ -202,7 +276,15 @@ namespace BimTd.Revit
             var selected = new HashSet<ElementId>(ui.Selection.GetElementIds());
             var rows = SheetViewBatchService.SheetOptions(doc).Select(sheet =>
                 new ModifySheetRenameRow(sheet, selected.Contains(sheet.Id), ReadViewports(doc, (ViewSheet)doc.GetElement(sheet.Id)))).ToArray();
-            var window = new ModifySheetRenameWindow(rows, ExistingNumbers(doc));
+            var sheets = rows.ToDictionary(row => row, row => (ViewSheet)doc.GetElement(row.Id));
+            var options = new Lazy<IList<SheetViewParameterOption>>(() => SheetViewParameters.Collect(sheets.Values,
+                BuiltInParameter.SHEET_NAME, BuiltInParameter.SHEET_NUMBER, BuiltInParameter.VIEW_NAME));
+            var window = new ModifySheetRenameWindow(rows, ExistingNumbers(doc), () => options.Value, (row, option) =>
+            {
+                var parameter = sheets[row].Parameters.Cast<Parameter>().FirstOrDefault(p => SheetViewParameters.Key(p) == option.Key);
+                if (parameter == null || parameter.IsReadOnly) return null;
+                return parameter.HasValue ? ModifySheetExport.DisplayValue(doc, parameter) : "";
+            });
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             if (window.ShowDialog() == true)
             {
@@ -343,10 +425,10 @@ namespace BimTd.Revit
             {
                 var sheet = doc.GetElement(row.Id) as ViewSheet;
                 if (sheet == null || sheet.IsPlaceholder || sheet.Name != row.OriginalName || sheet.SheetNumber != row.Number)
-                    throw new InvalidOperationException("Sheet " + row.Number + " has changed. Reopen Rename & Renumber Sheets to refresh the preview.");
+                    throw new InvalidOperationException("Sheet " + row.Number + " has changed. Reopen Modify Sheet to refresh the preview.");
                 sheets.Add(row, sheet);
             }
-            using (var transaction = new Transaction(doc, "bimTD - Rename & Renumber Sheets"))
+            using (var transaction = new Transaction(doc, "bimTD - Modify Sheet"))
             {
                 if (transaction.Start() != TransactionStatus.Started)
                     throw new InvalidOperationException("Revit could not start the sheet update.");
@@ -365,6 +447,7 @@ namespace BimTd.Revit
                     {
                         active = row;
                         var sheet = sheets[row];
+                        foreach (var draft in row.Fields.Values) draft.Apply(sheet);
                         if (row.NameChanged) sheet.Name = row.NewName;
                         if (sheet.Name != row.NewName || sheet.SheetNumber != row.NewNumber)
                             throw new InvalidOperationException("The stored value differs from the preview.");

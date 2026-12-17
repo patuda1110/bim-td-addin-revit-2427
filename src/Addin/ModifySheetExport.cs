@@ -48,7 +48,7 @@ namespace BimTd.Revit
             return window.BackRequested;
         }
 
-        static string DisplayValue(Document document, Parameter parameter)
+        internal static string DisplayValue(Document document, Parameter parameter)
         {
             if (parameter.StorageType == StorageType.String) return parameter.AsString() ?? "";
             var display = parameter.AsValueString();

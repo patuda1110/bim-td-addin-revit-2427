@@ -81,7 +81,7 @@ class ModifySheetActionTests
         window.UpdateLayout();
         Check(window.Title == "bimTD - Modify Sheets", "Unexpected dialog title.");
         var export = Card(window, "Export");
-        var rename = Card(window, "Rename");
+        var rename = Card(window, "Modify Sheet");
         var left = export.TranslatePoint(new Point(), window);
         var right = rename.TranslatePoint(new Point(), window);
         Check(Math.Abs(left.Y - right.Y) < 2 && left.X + export.ActualWidth <= right.X, "Cards are not side by side.");
@@ -141,12 +141,12 @@ class ModifySheetActionTests
             {
                 window.Width = window.MinWidth;
                 Inspect(window, null);
-                Invoke(Card(window, "Rename"));
+                Invoke(Card(window, "Modify Sheet"));
             });
             Scenario("Tab from Export to Rename and press Space", true, false, window =>
             {
                 var left = Card(window, "Export");
-                var right = Card(window, "Rename");
+                var right = Card(window, "Modify Sheet");
                 Check(left.Focus(), "Could not focus Export.");
                 Press(window, Key.Tab);
                 window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -162,7 +162,7 @@ class ModifySheetActionTests
             });
             Scenario("Escape from Rename", false, false, window =>
             {
-                Check(Card(window, "Rename").Focus(), "Could not focus Rename.");
+                Check(Card(window, "Modify Sheet").Focus(), "Could not focus Rename.");
                 Press(window, Key.Escape);
             });
             Scenario("Cancel button", false, false, window => Invoke(Card(window, "Cancel")));
