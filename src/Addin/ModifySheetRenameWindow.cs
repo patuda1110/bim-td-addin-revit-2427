@@ -308,7 +308,7 @@ namespace BimTd.Revit
             }.Concat(options == null ? Enumerable.Empty<SheetViewParameterOption>() : options())
                 .Where(option => !rules.ContainsKey(option.Key)).ToList();
             if (choices.Count == 0) { error.Text = "All editable sheet parameters have been added."; error.Visibility = Visibility.Visible; return; }
-            var optionToAdd = SheetViewParameterGrid.Choose(this, Title, choices);
+            var optionToAdd = SheetViewParameterGrid.Choose(this, Title, choices, primaryAdd: true);
             if (optionToAdd == null) return;
             AddField(optionToAdd);
             var last = grid.Columns.Last();

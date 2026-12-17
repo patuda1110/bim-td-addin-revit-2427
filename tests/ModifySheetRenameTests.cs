@@ -321,6 +321,16 @@ class ModifySheetRenameTests
         finally { window.Close(); }
     }
 
+    static void CheckAddButton(Button button, bool enabled)
+    {
+        Check(button.IsEnabled == enabled, "Unexpected Add Parameter button state.");
+        var face = Descendants<Border>(button).First();
+        var color = ((SolidColorBrush)face.Background).Color;
+        Check(color.R > color.G && color.G > color.B && color.R - color.B > 100, "Add Parameter needs an orange background.");
+        var glyph = Descendants<System.Windows.Shapes.Path>(button).Single();
+        Check(((SolidColorBrush)glyph.Stroke).Color == Colors.White, "Add Parameter needs a white plus.");
+    }
+
     static void ExtraParameter()
     {
         var rows = new[] { Row(1, "Floor Plan"), Row(2, "Roof") };
@@ -334,8 +344,12 @@ class ModifySheetRenameTests
             window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 var picker = window.OwnedWindows.Cast<Window>().Single(child => child.IsVisible);
+                var confirm = Descendants<Button>(picker).Single(b => b.IsDefault);
+                CheckAddButton(confirm, false);
                 Descendants<ListBox>(picker).Single().SelectedItem = field;
-                Descendants<Button>(picker).Single(b => b.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                picker.UpdateLayout();
+                CheckAddButton(confirm, true);
+                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }));
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout(window);

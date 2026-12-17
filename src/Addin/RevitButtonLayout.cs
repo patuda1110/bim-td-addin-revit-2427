@@ -20,7 +20,7 @@ namespace BimTd.Revit
             var style = new Style(typeof(Path));
             var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
             disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.4));
-            style.Triggers.Add(disabled);
+            if (!primary) style.Triggers.Add(disabled);
             icon.Style = style;
             var content = new StackPanel { Orientation = Orientation.Horizontal };
             content.Children.Add(icon);
@@ -29,10 +29,38 @@ namespace BimTd.Revit
                     VerticalAlignment = VerticalAlignment.Center });
             var button = Center(new Button { Content = content, ToolTip = hint,
                 Padding = new Thickness(8, 0, 8, 0), Height = 32, Margin = new Thickness(0, 0, 8, 0) });
-            if (primary) button.Background = new SolidColorBrush(Color.FromRgb(198, 90, 17));
+            if (primary)
+            {
+                button.Background = new SolidColorBrush(Color.FromRgb(198, 90, 17));
+                button.Foreground = Brushes.White;
+                button.Template = PrimaryIconTemplate();
+            }
             AutomationProperties.SetName(button, name);
             ToolTipService.SetShowOnDisabled(button, true);
             return button;
+        }
+
+        static ControlTemplate PrimaryIconTemplate()
+        {
+            // The Windows button theme replaces the orange fill when disabled or hovered.
+            var face = new FrameworkElementFactory(typeof(Border), "Face");
+            face.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            face.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            face.AppendChild(content);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = face };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(172, 74, 9)), "Face"));
+            template.Triggers.Add(hover);
+            var pressed = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            pressed.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(145, 60, 6)), "Face"));
+            template.Triggers.Add(pressed);
+            var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(230, 149, 92)), "Face"));
+            template.Triggers.Add(disabled);
+            return template;
         }
 
         internal static Button Center(Button button)
