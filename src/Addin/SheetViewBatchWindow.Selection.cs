@@ -2,13 +2,38 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace BimTd.Revit
 {
     internal sealed partial class SheetViewBatchWindow
     {
+        static readonly DependencyProperty HasMultipleCellsProperty = DependencyProperty.RegisterAttached(
+            "HasMultipleCells", typeof(bool), typeof(SheetViewBatchWindow), new PropertyMetadata(false));
+        static readonly Brush MultiSelectionBrush = new SolidColorBrush(Color.FromRgb(201, 228, 250));
+        readonly Style gridPickerStyle = new Style(typeof(ComboBox));
         DataGridCellInfo selectionAnchor;
+
+        void EnableSelectionTint()
+        {
+            grid.SelectedCellsChanged += (sender, args) =>
+                grid.SetValue(HasMultipleCellsProperty, grid.SelectedCells.Count > 1);
+            grid.CellStyle.Triggers.Add(SelectionTint(RelativeSource.Self));
+            // Editable pickers cover most of the cell, so tint their surface as well.
+            gridPickerStyle.Setters.Add(new Setter(Control.BackgroundProperty, SystemColors.WindowBrush));
+            gridPickerStyle.Triggers.Add(SelectionTint(new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridCell), 1)));
+        }
+
+        MultiDataTrigger SelectionTint(RelativeSource cell)
+        {
+            var selected = new MultiDataTrigger();
+            selected.Conditions.Add(new Condition(new Binding("IsSelected") { RelativeSource = cell }, true));
+            selected.Conditions.Add(new Condition(new Binding { Source = grid, Path = new PropertyPath(HasMultipleCellsProperty) }, true));
+            selected.Setters.Add(new Setter(Control.BackgroundProperty, MultiSelectionBrush));
+            return selected;
+        }
 
         void EnableModifiedCellSelection()
         {

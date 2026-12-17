@@ -51,6 +51,7 @@ namespace BimTd.Revit
         internal SheetViewSearchChoice<T> Choice { get { return SelectedItem as SheetViewSearchChoice<T>; } }
         internal Func<SheetViewSearchChoice<T>> RestoreChoice { get; set; }
         internal bool AutoSelectSingleMatch { get; set; }
+        internal bool TintEditor { get; set; }
         internal bool AllowCustomText { get; set; }
         public event EventHandler SearchChoiceAccepted;
         string ISheetViewSearchEditor.ChosenCaption
@@ -89,6 +90,10 @@ namespace BimTd.Revit
             editor = GetTemplateChild("PART_EditableTextBox") as TextBox;
             if (editor != null)
             {
+                // The editable ComboBox template paints a separate background behind the text.
+                var surface = System.Windows.Media.VisualTreeHelper.GetParent(editor) as Border;
+                if (TintEditor && surface != null)
+                    surface.SetBinding(Border.BackgroundProperty, new Binding("Background") { Source = this });
                 editor.SetCurrentValue(VerticalContentAlignmentProperty, VerticalContentAlignment);
                 editor.TextChanged += QueueSearch;
             }

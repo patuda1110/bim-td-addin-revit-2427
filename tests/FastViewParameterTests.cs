@@ -19,8 +19,55 @@ internal static class FastViewParameterTests
             var path = Path.Combine(args[0], new AssemblyName(e.Name).Name + ".dll");
             return File.Exists(path) ? Assembly.LoadFrom(path) : null;
         };
-        try { CheckPicker(); CheckEditor(); CheckReferences(); Console.WriteLine("Fast Views parameter tests passed."); return 0; }
+        try { CheckSelectionTint(); CheckPicker(); CheckEditor(); CheckReferences(); Console.WriteLine("Fast Views parameter tests passed."); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    static void CheckSelectionTint()
+    {
+        var id = Autodesk.Revit.DB.ElementId.InvalidElementId;
+        var view = new SheetViewTemplateOption { Id = id, Name = "Level 1", Kind = "Floor Plan", CanDuplicate = true };
+        var sheet = new SheetViewTargetOption { Id = id, Label = "A101" };
+        var window = new SheetViewBatchWindow(new[] { view }, new[] { sheet }, ids => new SheetViewParameterOption[0]);
+        try
+        {
+            window.Show();
+            var grid = Find<DataGrid>(window);
+            var rows = ((System.Windows.Data.ListCollectionView)grid.ItemsSource).SourceCollection as System.Collections.IList;
+            for (int i = 1; i <= 3; i++) rows.Add(new SheetViewRequest { SourceViewId = id, RowNumber = i });
+            Drain();
+            var first = new DataGridCellInfo(rows[0], grid.Columns[2]);
+            var last = new DataGridCellInfo(rows[2], grid.Columns[2]);
+            grid.SelectedCells.Add(first);
+            Drain();
+            var picker = (ComboBox)grid.Columns[2].GetCellContent(rows[0]);
+            var cell = RevitTableLayout.FindCell(picker);
+            var normal = picker.Background;
+            var single = Color.FromRgb(222, 239, 252);
+            var multi = Color.FromRgb(201, 228, 250);
+            Check(((SolidColorBrush)cell.Background).Color == single, "Keep the single-cell selection color");
+            grid.SelectedCells.Add(last);
+            Drain();
+            Check(((SolidColorBrush)cell.Background).Color == multi && ((SolidColorBrush)picker.Background).Color == multi,
+                "Tint the first cell and its picker when another cell is selected");
+            Check(((ComboBox)grid.Columns[2].GetCellContent(rows[1])).Background == normal, "Skip unselected pickers");
+            grid.SelectedCells.Add(new DataGridCellInfo(rows[1], grid.Columns[1]));
+            grid.SelectedCells.Add(new DataGridCellInfo(rows[0], grid.Columns[4]));
+            Drain();
+            Check(((SolidColorBrush)RevitTableLayout.FindCell(grid.Columns[1].GetCellContent(rows[1])).Background).Color == multi,
+                "Tint selected view names");
+            Check(RevitTableLayout.FindCell(grid.Columns[4].GetCellContent(rows[0])).Background == Brushes.Gainsboro,
+                "Keep unavailable sheet cells gray");
+            var editor = (TextBox)picker.Template.FindName("PART_EditableTextBox", picker);
+            var surface = VisualTreeHelper.GetParent(editor) as Border;
+            Check(surface == null || surface.Background == picker.Background, "Keep the editable surface tinted");
+            grid.SelectedCells.Remove(new DataGridCellInfo(rows[1], grid.Columns[1]));
+            grid.SelectedCells.Remove(new DataGridCellInfo(rows[0], grid.Columns[4]));
+            grid.SelectedCells.Remove(last);
+            Drain();
+            Check(((SolidColorBrush)cell.Background).Color == single && picker.Background == normal, "Restore single selection");
+        }
+        finally { window.Close(); }
     }
 
     static void CheckPicker()

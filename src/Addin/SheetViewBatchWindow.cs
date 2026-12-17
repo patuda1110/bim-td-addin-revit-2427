@@ -114,6 +114,7 @@ namespace BimTd.Revit
             }
             RevitTableLayout.Apply(grid, displayText: (column, item) =>
                 column == nameColumn && item is SheetViewRequest ? FinalViewName((SheetViewRequest)item) : null);
+            EnableSelectionTint();
             if (sheetColumn != null)
             {
                 var sheetCell = new Style(typeof(DataGridCell), grid.CellStyle);
@@ -426,7 +427,7 @@ namespace BimTd.Revit
             var choices = duplicateChoices[row.SourceViewId]
                 .Select(choice => new SheetViewSearchChoice<DuplicateChoice>(choice, choice.Label)).ToArray();
             var combo = new SheetViewSearchCombo<DuplicateChoice>(choices) {
-                SelectedValuePath = "Value.Mode", Margin = new Thickness(3), MinHeight = 26,
+                TintEditor = true, Style = gridPickerStyle, SelectedValuePath = "Value.Mode", Margin = new Thickness(3), MinHeight = 26,
                 ToolTip = "Type to find a supported duplicate option.",
                 RestoreChoice = () => choices.FirstOrDefault(choice => choice.Value.Mode == row.DuplicateOption)
             };
@@ -459,7 +460,7 @@ namespace BimTd.Revit
         FrameworkElement SheetControl(SheetViewRequest row)
         {
             var picker = new SheetViewSearchCombo<SheetViewTargetOption>(sheetChoices) {
-                Margin = new Thickness(3), MinHeight = 26, SelectedValuePath = "Value.Id",
+                TintEditor = true, Style = gridPickerStyle, Margin = new Thickness(3), MinHeight = 26, SelectedValuePath = "Value.Id",
                 ToolTip = "Check Place on Sheet, then search by sheet number or name.",
                 RestoreChoice = () => {
                     SheetViewSearchChoice<SheetViewTargetOption> choice;
