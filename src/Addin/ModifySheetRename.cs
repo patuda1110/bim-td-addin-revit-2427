@@ -136,12 +136,14 @@ namespace BimTd.Revit
             get { return BlockEditable ? proposedBlock ?? OriginalBlock : OriginalBlock; }
             set
             {
-                if (!BlockEditable || value == null || value == NewBlock) return;
+                if (!CanReplaceBlock || value == null || value == NewBlock) return;
                 proposedBlock = value;
+                Included = true;
                 Notify("NewBlock");
+                Notify("BlockChanged");
             }
         }
-        internal bool BlockChanged { get { return BlockEditable && NewBlock.Id != OriginalBlock.Id; } }
+        public bool BlockChanged { get { return BlockEditable && NewBlock.Id != OriginalBlock.Id; } }
 
         internal void SetBlock(ElementId id, CreateSheetTitleBlock block, string label, string hint)
         {
@@ -155,6 +157,7 @@ namespace BimTd.Revit
         {
             proposedBlock = null;
             Notify("NewBlock");
+            Notify("BlockChanged");
         }
 
         public bool HasViewports { get { return Viewports.Count > 0; } }
@@ -194,6 +197,7 @@ namespace BimTd.Revit
                 Notify("Included");
                 Notify("BlockEditable");
                 Notify("NewBlock");
+                Notify("BlockChanged");
                 Notify("NewName");
                 Notify("NewNumber");
             }

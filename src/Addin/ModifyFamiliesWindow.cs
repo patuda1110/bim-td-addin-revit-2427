@@ -14,345 +14,519 @@ using ElementId = Autodesk.Revit.DB.ElementId;
 
 namespace BimTd.Revit
 {
-    internal sealed class ModifyFamiliesWindow : RevitToolWindow
+    internal sealed partial class ModifyFamiliesWindow : RevitToolWindow
     {
         internal const string ButtonName = "Modify Families";
         const string Caption = "bimTD - " + ButtonName;
         readonly DataGrid table = Table(false);
-        readonly DataGrid preview = Table(true);
-        readonly TextBlock scopeLabel = Label("");
-        readonly Button categories = Button("Categories");
-        readonly Button choose = Button("Change...");
-        readonly Button reset = Button("Clear Changes");
-        readonly TextBlock noRows = Label("No matching families.");
-        readonly HashSet<string> categoryFilter = new HashSet<string>();
-        readonly TextBox keyword = Input(185, "Search families");
-        readonly Button rename = Button("Rename");
-        readonly Button changeCategory = Button("Change Category");
-        readonly Button goToView = Button("Go to View");
-        readonly Button convertInPlace = Button("Convert In-Place");
-        readonly Button apply = Button("Apply");
-        readonly TextBlock count = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray };
-        readonly TextBlock editRestriction = new TextBlock
-        {
-            Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontWeight = FontWeights.SemiBold,
-            Height = 18, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0),
-            Visibility = Visibility.Collapsed
-        };
-        readonly TextBlock notice = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed
-        };
-        readonly TextBlock previewHeading = Heading("Preview");
-        readonly HashSet<ElementId> tracked = new HashSet<ElementId>();
-        readonly HashSet<ElementId> placed = new HashSet<ElementId>();
-        IList<ModifyFamilyChange> changes = new ModifyFamilyChange[0];
+        readonly ComboBox group = new ComboBox { Height = 28 };
+        readonly ComboBox target = new ComboBox { Height = 28 };
+        readonly RadioButton[] areas = { Area("All Families"), Area("Active View"), Area("Selected Families") };
+        readonly TextBox search = Input(210, "Search");
+        readonly TextBox find = Input(double.NaN, "Find"), replace = Input(double.NaN, "Replace");
+        readonly TextBox prefix = Input(double.NaN, "Prefix"), suffix = Input(double.NaN, "Suffix");
+        readonly ToggleButton match = new ToggleButton { Content = "Aa", IsChecked = true, Width = 34, ToolTip = "Match case" };
+        readonly Button next = Button("Find Next"), all = Button("Find All");
+        readonly Button one = Button("Replace"), every = Button("Replace All");
+        readonly Button prefixSelected = Button("Selected"), prefixAll = Button("All");
+        readonly Button suffixSelected = Button("Selected"), suffixAll = Button("All");
+        readonly Button changeCategory = Button("Change Category"), goToView = Button("Go to View");
+        readonly Button convertInPlace = Button("Convert In-Place"), apply = Button("Apply"), undo = Button("Undo");
+        readonly TextBlock count = Label(""), notice = Label(""), noRows = Label("No matching families.");
+        readonly HashSet<ElementId> placed = new HashSet<ElementId>(), tracked = new HashSet<ElementId>();
+        readonly Stack<Action> history = new Stack<Action>();
+        readonly NameFilter categories = new NameFilter("Categories"), names = new NameFilter("Families");
+        ModifyFamilyScope current;
         IList<ModifyFamilyRow> rows;
+        ModifyFamilyRow[] entities;
+        ModifyFamilyChange[] changes = new ModifyFamilyChange[0];
         Dictionary<ElementId, ModifyFamilyRow> rowsById;
-        ICollectionView view;
-        string[] searchWords = new string[0];
-        bool updatingDraft;
-        bool busy;
-        bool canConvert;
+        Action<FamilyTarget, FamilyScope> requestScope;
+        bool busy, canConvert, syncing;
+        string[] words = new string[0];
 
         internal ModifyFamiliesWindow(IList<ModifyFamilyRow> families, Action<IList<ModifyFamilyRow>> category,
             Action<IList<ModifyFamilyChange>> applyChanges, Action<ModifyFamilyRow> navigate, Action<ModifyFamilyRow> convert,
-            ModifyFamilyScope scope, Action changeScope)
+            ModifyFamilyScope scope, Action<FamilyTarget, FamilyScope> changeScope, Action<Action<Autodesk.Revit.UI.UIDocument>> queue = null)
         {
-            Setup(this, 1210, 615, 860, 440);
-            var layout = new DockPanel { Margin = new Thickness(18) };
-            Content = layout;
-            var heading = Heading(ButtonName);
-            var header = new WrapPanel();
-            heading.Margin = new Thickness(0, 0, 16, 0);
-            heading.VerticalAlignment = VerticalAlignment.Center;
-            header.Children.Add(heading);
-            header.Children.Add(scopeLabel);
-            header.Children.Add(choose);
-            header.Children.Add(categories);
-            header.Margin = new Thickness(0, 0, 0, 9);
-            DockPanel.SetDock(header, Dock.Top);
-            layout.Children.Add(header);
-            choose.ToolTip = "Choose a family group, scope and name to edit. Reopen the same options to refresh.";
-            choose.Click += (sender, args) =>
+            requestScope = changeScope;
+            Setup(this, 1140, 760, 880, 480);
+            var layout = new DockPanel();
+            InitializeTabs(layout, queue);
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
+            DockPanel.SetDock(top, Dock.Top);
+            layout.Children.Add(top);
+            foreach (var radio in areas)
             {
-                if (!CommitEdit()) return;
-                if (changes.Count > 0 && MessageBox.Show(this, "Discard pending changes and choose families again?",
-                    Caption, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                changeScope();
-            };
-            categories.Click += (sender, args) => ChooseCategories();
-
-            var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            toolbar.Children.Add(Label("Keyword"));
-            keyword.ToolTip = "Filter by family name, type name or category.";
-            toolbar.Children.Add(keyword);
-            rename.ToolTip = "Rename selected families using Find, Replace, Prefix and Suffix.";
-            changeCategory.ToolTip = "Choose a compatible category for the selected families.";
-            toolbar.Children.Add(rename);
-            toolbar.Children.Add(changeCategory);
-            toolbar.Children.Add(count);
-
-            var close = Button("Close");
-            goToView.ToolTip = "Open the matching view and focus a placed instance of the selected family.";
-            convertInPlace.ToolTip = "Run Convert In-Place for the selected model instance.";
-            SetPrimary(apply);
-            var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-            var actions = Actions(apply, close);
-            actions.Margin = new Thickness(0);
-            DockPanel.SetDock(actions, Dock.Right);
-            footer.Children.Add(actions);
-            var navigation = new StackPanel { Orientation = Orientation.Horizontal };
-            navigation.Children.Add(goToView);
-            navigation.Children.Add(convertInPlace);
-            navigation.Children.Add(reset);
-            reset.Click += (sender, args) =>
+                top.Children.Add(radio);
+                radio.Checked += (s, e) => RequestRefresh();
+            }
+            var refresh = Button("↻");
+            refresh.MinWidth = 34;
+            refresh.FontSize = 17;
+            refresh.Padding = new Thickness(4, 0, 4, 0);
+            refresh.Foreground = Brushes.Chocolate;
+            refresh.ToolTip = "Reload from Revit";
+            refresh.Click += (s, e) => RequestRefresh();
+            var file = Button("Export  ▾");
+            var menu = new ContextMenu { PlacementTarget = file, Placement = PlacementMode.Bottom };
+            foreach (string operation in new[] { "Export to Excel", "Element IDs to CSV", "Import From Excel" })
             {
-                if (!CommitEdit()) return;
-                UpdateDraft(() =>
-                {
-                    foreach (var row in rows) { row.Name = row.OriginalName; row.SetCategory(row.OriginalCategory); }
-                });
-            };
-            footer.Children.Add(navigation);
+                var option = new MenuItem { Header = operation };
+                option.Click += (s, e) => Exchange(operation);
+                menu.Items.Add(option);
+            }
+            file.Click += (s, e) => menu.IsOpen = true;
+            var tools = Actions(refresh, file);
+            tools.Margin = new Thickness(0, 0, 8, 0);
+            var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            right.Children.Add(tools);
+            right.Children.Add(Field(search, "Search"));
+            top.Children.Add(right);
+            var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
             DockPanel.SetDock(footer, Dock.Bottom);
             layout.Children.Add(footer);
+            var status = new DockPanel();
+            status.Children.Add(count);
+            notice.TextTrimming = TextTrimming.CharacterEllipsis;
+            status.Children.Add(notice);
+            footer.Children.Add(status);
+            var actions = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            actions.Children.Add(goToView);
+            actions.Children.Add(changeCategory);
+            actions.Children.Add(convertInPlace);
+            var save = Actions(undo, apply);
+            save.Margin = new Thickness(0);
+            SetPrimary(apply);
+            actions.Children.Add(save);
+            footer.Children.Add(actions);
 
-            var feedback = new StackPanel();
-            feedback.Children.Add(editRestriction);
-            feedback.Children.Add(notice);
-            DockPanel.SetDock(feedback, Dock.Bottom);
-            layout.Children.Add(feedback);
-
-            var typeColumn = Column("Family Name", "FamilyName", 150, true);
-            var categoryColumn = Column("Category", "Category", 150, true);
-            var name = Column("Name", "Name", 390, false);
-            table.Columns.Add(NumberColumn());
-            table.Columns.Add(typeColumn);
-            table.Columns.Add(categoryColumn);
-            table.Columns.Add(name);
-            RevitTableLayout.Apply(table, extraHeaderWidth: column => column.CanUserSort ? 24 : 0);
-            var headerStyle = SortableHeader(table.ColumnHeaderStyle);
-            typeColumn.HeaderStyle = categoryColumn.HeaderStyle = name.HeaderStyle = headerStyle;
-            name.CellStyle = LockedCells(table, "CanRename");
-            var trackedCell = new MultiDataTrigger();
-            trackedCell.Conditions.Add(new System.Windows.Condition(new Binding("MatchesRevitSelection"), true));
-            trackedCell.Conditions.Add(new System.Windows.Condition(new Binding("IsSelected") { RelativeSource = RelativeSource.Self }, false));
-            trackedCell.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(234, 244, 255))));
-            trackedCell.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.Black));
-            table.CellStyle.Triggers.Add(trackedCell);
-            RevitTableLayout.EnableClickAwaySelection(this, table);
-
-            preview.Columns.Add(NumberColumn());
-            preview.Columns.Add(Column("Category", "Category", 152, true, false));
-            preview.Columns.Add(Column("Family Name", "FamilyName", 115, true, false));
-            preview.Columns.Add(Column("Name", "Name", 250, true, false));
-            RevitTableLayout.Apply(preview);
-            RevitTableLayout.EnableClickAwaySelection(this, preview);
-            var panes = new Grid();
-            panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58, GridUnitType.Star), MinWidth = 360 });
-            panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42, GridUnitType.Star), MinWidth = 330 });
-            panes.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            panes.RowDefinitions.Add(new RowDefinition());
-            panes.Children.Add(toolbar);
-            Grid.SetRow(table, 1);
-            panes.Children.Add(table);
-            noRows.Foreground = Brushes.DimGray;
+            var left = new StackPanel { Margin = new Thickness(0, 0, 9, 0) };
+            var scroll = new ScrollViewer { Width = 316, Content = left, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            layout.Children.Add(scroll);
+            group.ItemsSource = new[] { "Loadable Families", "System Families", "Model Groups", "Assemblies", "Model In-Place" };
+            target.ItemsSource = new[] { "Family Name", "Type Name" };
+            group.SelectionChanged += (s, e) => RequestRefresh();
+            target.SelectionChanged += (s, e) => UpdateActions();
+            categories.Changed = () => { ResetNames(); Filter(); };
+            names.Changed = Filter;
+            left.Children.Add(Section("Families", group, categories, names, target));
+            var line = new DockPanel();
+            DockPanel.SetDock(match, Dock.Right);
+            line.Children.Add(match);
+            line.Children.Add(Field(find, "Find..."));
+            left.Children.Add(Section("Find and Replace", line, Actions(next, all), Field(replace, "Replace..."), Actions(one, every)));
+            left.Children.Add(Section("Prefix/Suffix", Field(prefix, "Prefix..."), Actions(prefixSelected, prefixAll),
+                Field(suffix, "Suffix..."), Actions(suffixSelected, suffixAll)));
+            var clear = Button("Clear");
+            clear.Click += (s, e) => { find.Clear(); replace.Clear(); prefix.Clear(); suffix.Clear(); ShowNotice(null, false); };
+            var clearPanel = Actions(clear);
+            clearPanel.Margin = new Thickness(0, 6, 0, 0);
+            left.Children.Add(clearPanel);
+            var main = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+            layout.Children.Add(main);
+            main.Children.Add(table);
             noRows.HorizontalAlignment = HorizontalAlignment.Center;
-            noRows.IsHitTestVisible = false;
-            Grid.SetRow(noRows, 1);
-            panes.Children.Add(noRows);
-            var splitter = new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Stretch, Background = Brushes.Transparent, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
-            Grid.SetColumn(splitter, 1);
-            Grid.SetRow(splitter, 1);
-            panes.Children.Add(splitter);
-            previewHeading.Margin = new Thickness(0, 0, 0, 8);
-            previewHeading.VerticalAlignment = VerticalAlignment.Bottom;
-            Grid.SetColumn(previewHeading, 2);
-            panes.Children.Add(previewHeading);
-            var previewBody = new Grid();
-            previewBody.Children.Add(preview);
-            var empty = new TextBlock { Text = "No changes to preview.", Foreground = Brushes.DimGray,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-            var emptyStyle = new Style(typeof(TextBlock));
-            emptyStyle.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
-            var noChanges = new DataTrigger { Binding = new Binding("HasItems") { Source = preview }, Value = false };
-            noChanges.Setters.Add(new Setter(VisibilityProperty, Visibility.Visible));
-            emptyStyle.Triggers.Add(noChanges);
-            empty.Style = emptyStyle;
-            previewBody.Children.Add(empty);
-            Grid.SetColumn(previewBody, 2);
-            Grid.SetRow(previewBody, 1);
-            panes.Children.Add(previewBody);
-            layout.Children.Add(panes);
-
-            RevitTableLayout.EditOnDoubleClick(table, name);
-            table.BeginningEdit += (sender, args) =>
+            noRows.Foreground = Brushes.DimGray;
+            main.Children.Add(noRows);
+            var familyColumn = Column("Family Name", "FamilyText", 270, false);
+            var typeColumn = Column("Type Name", "TypeText", 280, false);
+            table.Columns.Add(familyColumn);
+            table.Columns.Add(typeColumn);
+            table.Columns.Add(Column("Category", "DisplayCategory", 185, true));
+            table.RowHeight = 24;
+            table.IsSynchronizedWithCurrentItem = false;
+            RevitTableLayout.Apply(table, extraHeaderWidth: column => 24);
+            var header = SortableHeader(table.ColumnHeaderStyle);
+            foreach (var column in table.Columns) column.HeaderStyle = header;
+            foreach (string property in new[] { "Pending", "MatchesRevitSelection" })
             {
-                if (args.Cancel) return;
-                var row = args.Row.Item as ModifyFamilyRow;
-                if (row == null || !row.CanRename) args.Cancel = true;
-                else ShowNotice(null, false);
+                var mark = new MultiDataTrigger();
+                mark.Conditions.Add(new System.Windows.Condition(new Binding(property), true));
+                mark.Conditions.Add(new System.Windows.Condition(new Binding("IsSelected") { RelativeSource = RelativeSource.Self }, false));
+                mark.Setters.Add(new Setter(Control.BackgroundProperty, property == "Pending" ?
+                    new SolidColorBrush(Color.FromRgb(255, 232, 209)) : Brushes.LightCyan));
+                table.CellStyle.Triggers.Add(mark);
+            }
+            familyColumn.CellStyle = LockedCells(table, "CanEditFamily");
+            typeColumn.CellStyle = LockedCells(table, "CanEditType");
+            RevitTableLayout.EditOnDoubleClick(table, familyColumn);
+            RevitTableLayout.EditOnDoubleClick(table, typeColumn);
+            table.BeginningEdit += (s, e) =>
+            {
+                var row = (ModifyFamilyRow)e.Row.Item;
+                if (e.Column == familyColumn ? !row.CanEditFamily : !row.CanEditType) e.Cancel = true;
             };
-            table.CellEditEnding += (sender, args) => Dispatcher.BeginInvoke(new Action(() => RevitTableLayout.RefreshWidths(table)));
-            table.SelectionChanged += (sender, args) => UpdateActions();
-            Deactivated += (sender, args) =>
+            table.CellEditEnding += (s, e) =>
             {
-                if (!IsCompact && !busy && CommitEdit()) RevitTableLayout.ClearSelection(table);
-            };
-            keyword.TextChanged += (sender, args) =>
-            {
-                searchWords = keyword.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-                if (view != null && CommitEdit())
+                if (e.EditAction != DataGridEditAction.Commit) return;
+                var row = (ModifyFamilyRow)e.Row.Item;
+                var item = e.Column == familyColumn ? row.FamilyRow : row;
+                var old = item.Name;
+                string value = ((TextBox)e.EditingElement).Text;
+                if (old == value) return;
+                item.Name = value;
+                history.Push(() => item.Name = old);
+                Recount();
+                Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    view.Refresh();
-                    RevitTableLayout.RefreshWidths(table);
-                    UpdateActions();
+                    if (table.CurrentCell.IsValid && table.CurrentCell.Column.GetCellContent(table.CurrentCell.Item) is TextBox)
+                        return;
+                    Filter();
+                }));
+            };
+            table.SelectionChanged += (s, e) => UpdateActions();
+            PreviewMouseDown += (s, e) =>
+            {
+                var source = e.OriginalSource as DependencyObject;
+                if (tabs.SelectedIndex != 2 || IsCaptionSource(source)) return;
+                while (source != null)
+                {
+                    if (source is DataGridCell || source is ButtonBase || source is TextBoxBase ||
+                        source is ComboBox || source is ScrollBar || source is Thumb) return;
+                    source = source is Visual ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
                 }
+                if (CommitEdit()) RevitTableLayout.ClearSelection(table);
             };
-            rename.Click += (sender, args) => RenameSelected();
-            changeCategory.Click += (sender, args) =>
-            {
-                if (!CommitEdit()) return;
-                var selected = table.SelectedItems.Cast<ModifyFamilyRow>().Where(row => row.CanChangeCategory).ToArray();
-                if (selected.Length > 0) category(selected);
-            };
-            apply.Click += (sender, args) =>
-            {
-                if (CommitEdit() && changes.Count > 0) applyChanges(changes);
-            };
-            goToView.Click += (sender, args) => { var row = NavigationRow(); if (row != null) navigate(row); };
-            convertInPlace.Click += (sender, args) => { var row = NavigationRow(); if (row != null) convert(row); };
-            close.Click += (sender, args) => Close();
+            search.TextChanged += (s, e) => { words = search.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries); Filter(); };
+            foreach (var field in new[] { find, prefix, suffix }) field.TextChanged += (s, e) => UpdateActions();
+            next.Click += (s, e) => Find(false, false);
+            all.Click += (s, e) => Find(true, false);
+            one.Click += (s, e) => Find(false, true);
+            every.Click += (s, e) => Find(true, true);
+            prefixSelected.Click += (s, e) => Affix(true, false);
+            prefixAll.Click += (s, e) => Affix(true, true);
+            suffixSelected.Click += (s, e) => Affix(false, false);
+            suffixAll.Click += (s, e) => Affix(false, true);
+            undo.Click += (s, e) => { if (CommitEdit() && history.Count > 0) { history.Pop()(); RefreshDraft(); } };
+            changeCategory.Click += (s, e) => { if (CommitEdit()) category(SelectedOwners()); };
+            apply.Click += (s, e) => { if (CommitEdit() && changes.Length > 0) applyChanges(changes); };
+            goToView.Click += (s, e) => { var row = NavigationRow(); if (row != null) navigate(row); };
+            convertInPlace.Click += (s, e) => { var row = NavigationRow(); if (row != null) convert(row); };
             ChangeScope(scope, families);
+        }
+
+        static RadioButton Area(string text)
+        {
+            return new RadioButton { Content = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+        }
+
+        static Grid Field(TextBox box, string hint)
+        {
+            var grid = new Grid();
+            box.Margin = new Thickness(0);
+            box.Height = 30;
+            grid.Children.Add(box);
+            var label = Label(hint);
+            label.Foreground = Brushes.Gray;
+            label.IsHitTestVisible = false;
+            label.Margin = new Thickness(8, 0, 0, 0);
+            label.HorizontalAlignment = HorizontalAlignment.Left;
+            grid.Children.Add(label);
+            box.TextChanged += (s, e) => label.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            return grid;
+        }
+
+        static GroupBox Section(string label, params FrameworkElement[] fields)
+        {
+            var panel = new StackPanel();
+            foreach (var field in fields)
+            {
+                field.Margin = new Thickness(0, 4, 0, 0);
+                panel.Children.Add(field);
+            }
+            return new GroupBox { Header = label, Content = panel, Padding = new Thickness(6, 0, 6, 6),
+                Margin = new Thickness(0, 0, 0, 4) };
+        }
+
+        sealed class NameFilter : Button
+        {
+            internal Action Changed;
+            readonly string label;
+            string[] options = new string[0];
+            HashSet<string> selected;
+            internal NameFilter(string label)
+            {
+                this.label = label;
+                ShowCount();
+                Height = 28;
+                HorizontalContentAlignment = HorizontalAlignment.Left;
+                Padding = new Thickness(6, 0, 6, 0);
+                Click += (s, e) => OpenList();
+            }
+            internal string[] Selection
+            {
+                get { return selected == null ? null : selected.ToArray(); }
+                set { selected = value == null ? null : new HashSet<string>(value); ShowCount(); }
+            }
+            internal bool Includes(string value) { return selected == null || selected.Contains(value); }
+            internal void Reset(IEnumerable<string> values)
+            {
+                options = values.Distinct().OrderBy(v => v, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                selected = null;
+                ShowCount();
+            }
+            void ShowCount()
+            {
+                IsEnabled = options.Length > 0;
+                Content = (selected == null ? "All " + label : label + " (" + selected.Count + ")") + "   ▾";
+            }
+            void OpenList()
+            {
+                var panel = new StackPanel { Margin = new Thickness(6) };
+                var all = new CheckBox { Content = "All " + label, IsChecked = selected == null, Margin = new Thickness(3) };
+                panel.Children.Add(all);
+                var list = new StackPanel();
+                panel.Children.Add(new ScrollViewer { MaxHeight = 260, Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+                var popup = new Popup { PlacementTarget = this, Placement = PlacementMode.Bottom, StaysOpen = false,
+                    Child = new Border { MinWidth = ActualWidth, Background = Brushes.White, BorderThickness = new Thickness(1),
+                        BorderBrush = Brushes.DarkGray, Child = panel } };
+                var boxes = options.Select(v => new CheckBox { Content = v, IsChecked = Includes(v), Margin = new Thickness(3) }).ToArray();
+                Action update = () =>
+                {
+                    selected = boxes.All(b => b.IsChecked == true) ? null :
+                        new HashSet<string>(boxes.Where(b => b.IsChecked == true).Select(b => (string)b.Content));
+                    all.IsChecked = selected == null;
+                    ShowCount();
+                    Changed();
+                };
+                all.Click += (s, e) => { foreach (var box in boxes) box.IsChecked = all.IsChecked; update(); };
+                foreach (var box in boxes)
+                {
+                    list.Children.Add(box);
+                    box.Click += (s, e) => update();
+                }
+                popup.IsOpen = true;
+            }
+        }
+
+        void RequestRefresh()
+        {
+            if (syncing || current == null) return;
+            if (busy || !CommitEdit() || (changes.Length > 0 && MessageBox.Show(this,
+                "Discard pending changes and reload families?", Caption, MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes))
+            {
+                SyncScope();
+                return;
+            }
+            int index = Array.FindIndex(areas, r => r.IsChecked == true);
+            if (index >= 0 && group.SelectedIndex >= 0)
+                requestScope((FamilyTarget)group.SelectedIndex, (FamilyScope)index);
+        }
+
+        void SyncScope()
+        {
+            syncing = true;
+            group.SelectedIndex = (int)current.Target;
+            areas[(int)current.Scope].IsChecked = true;
+            syncing = false;
         }
 
         internal void ChangeScope(ModifyFamilyScope scope, IList<ModifyFamilyRow> families)
         {
-            keyword.Clear();
-            categoryFilter.Clear();
-            categories.Content = "Categories";
-            scopeLabel.Text = scope.Label;
-            changeCategory.Visibility = scope.Target == FamilyTarget.Loadable ? Visibility.Visible : Visibility.Collapsed;
-            convertInPlace.Visibility = scope.Target == FamilyTarget.InPlace ? Visibility.Visible : Visibility.Collapsed;
-            preview.Columns[1].Visibility = scope.Types ? Visibility.Collapsed : Visibility.Visible;
-            table.Columns[1].Visibility = preview.Columns[2].Visibility = scope.Types ? Visibility.Visible : Visibility.Collapsed;
-            table.Columns[3].Header = preview.Columns[3].Header = scope.Types ? "Type Name" : "Family Name";
-            table.Columns[2].CellStyle = scope.Target == FamilyTarget.Loadable ? LockedCells(table, "CanChangeCategory") : table.CellStyle;
-            view = null;
+            current = scope;
+            SyncScope();
+            target.SelectedIndex = scope.Target == FamilyTarget.LoadableType || !scope.Types ? 0 : 1;
+            target.IsEnabled = scope.Target == FamilyTarget.LoadableType;
+            convertInPlace.Visibility = scope.Types ? Visibility.Collapsed : Visibility.Visible;
+            changeCategory.Visibility = target.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+            search.Clear();
             ShowNotice(null, false);
-            SetRows(families, keepDraft: false);
+            SetRows(families, false);
         }
 
-        void ChooseCategories()
+        static string OriginalFamily(ModifyFamilyRow r) { return r.FamilyRow == null ? r.FamilyName : r.FamilyRow.OriginalName; }
+
+        void ResetNames()
+        {
+            names.Reset(rows.Where(r => categories.Includes(r.OriginalCategory.Name)).Select(OriginalFamily));
+        }
+
+        internal void SetRows(IList<ModifyFamilyRow> families, bool keepDraft)
+        {
+            if (rows != null) CommitEdit();
+            var drafts = keepDraft ? changes.ToDictionary(c => c.Id) : new Dictionary<ElementId, ModifyFamilyChange>();
+            history.Clear();
+            rows = families;
+            rowsById = rows.ToDictionary(r => r.Id);
+            entities = rows.Concat(rows.Select(r => r.Owner).Where(r => r != null)).Distinct().ToArray();
+            foreach (var row in entities)
+            {
+                ModifyFamilyChange change;
+                if (drafts.TryGetValue(row.Id, out change) && change.OriginalName == row.OriginalName &&
+                    change.OriginalCategory.Id == row.OriginalCategory.Id && row.CanRename)
+                {
+                    row.Name = change.NewName;
+                    if (row.CanChangeCategory) row.SetCategory(change.NewCategory);
+                }
+                row.MatchesRevitSelection = tracked.Contains(row.Id);
+            }
+            if (drafts.Count > 0)
+            {
+                history.Push(() => { foreach (var r in entities) { r.Name = r.OriginalName; r.SetCategory(r.OriginalCategory); } });
+                if (entities.Count(r => r.Changed) != drafts.Count)
+                    ShowNotice("Some items changed in Revit. Review the remaining edits.", true);
+            }
+            var selectedCategories = keepDraft ? categories.Selection : null;
+            var selectedFamilies = keepDraft ? names.Selection : null;
+            categories.Reset(rows.Select(r => r.OriginalCategory.Name));
+            categories.Selection = selectedCategories;
+            ResetNames();
+            names.Selection = selectedFamilies;
+            table.ItemsSource = rows.ToList();
+            var view = CollectionViewSource.GetDefaultView(table.ItemsSource);
+            view.Filter = item =>
+            {
+                var r = (ModifyFamilyRow)item;
+                return categories.Includes(r.OriginalCategory.Name) && names.Includes(OriginalFamily(r)) &&
+                    words.All(word => new[] { r.FamilyText, r.TypeText, r.DisplayCategory }.Any(v =>
+                        v != null && v.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0));
+            };
+            view.Refresh();
+            Recount();
+            RevitTableLayout.RefreshWidths(table);
+        }
+
+        void Filter()
+        {
+            if (rows == null || !CommitEdit()) return;
+            CollectionViewSource.GetDefaultView(table.ItemsSource).Refresh();
+            RevitTableLayout.RefreshWidths(table);
+            UpdateActions();
+        }
+
+        void Recount()
+        {
+            changes = entities.Where(r => r.Changed).Select(r => r.ToChange()).ToArray();
+            UpdateActions();
+        }
+
+        void RefreshDraft()
+        {
+            ShowNotice(null, false);
+            Recount();
+            Filter();
+        }
+
+        IEnumerable<ModifyFamilyRow> Visible(bool selected)
+        {
+            return selected ? table.SelectedItems.Cast<ModifyFamilyRow>() : table.Items.Cast<ModifyFamilyRow>();
+        }
+
+        ModifyFamilyRow[] SelectedOwners()
+        {
+            return Visible(true).Select(r => r.FamilyRow).Where(r => r != null).Distinct().ToArray();
+        }
+
+        ModifyFamilyRow TargetOf(ModifyFamilyRow row) { return target.SelectedIndex == 0 ? row.FamilyRow : row; }
+
+        void Stage(IDictionary<ModifyFamilyRow, string> values)
+        {
+            var before = values.Where(kv => kv.Key.Name != kv.Value && kv.Key.CanRename).ToDictionary(kv => kv.Key, kv => kv.Key.Name);
+            if (before.Count == 0) { ShowNotice("No names changed.", false); return; }
+            history.Push(() => { foreach (var pair in before) pair.Key.Name = pair.Value; });
+            foreach (var item in before.Keys) item.Name = values[item];
+            RefreshDraft();
+        }
+
+        void Affix(bool first, bool allRows)
         {
             if (!CommitEdit()) return;
-            var dialog = new Window { Owner = this };
-            Setup(dialog, 400, 455, 330, 270);
-            var panel = new DockPanel { Margin = new Thickness(16) };
-            dialog.Content = panel;
-            var header = Heading("Categories");
-            DockPanel.SetDock(header, Dock.Top);
-            panel.Children.Add(header);
-            var all = Button("All");
-            var none = Button("None");
-            var ok = Button("Apply");
-            SetPrimary(ok);
-            var cancel = Button("Cancel");
-            cancel.IsCancel = true;
-            var buttons = Actions(all, none, ok, cancel);
-            DockPanel.SetDock(buttons, Dock.Bottom);
-            panel.Children.Add(buttons);
-            var list = new StackPanel();
-            panel.Children.Add(new ScrollViewer { Content = list, Margin = new Thickness(0, 10, 0, 0),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            var options = rows.Select(r => r.OriginalCategory.Name).Distinct().OrderBy(c => c).Select(c =>
-                new CheckBox { Content = c, IsChecked = categoryFilter.Count == 0 || categoryFilter.Contains(c),
-                    Padding = new Thickness(5, 0, 0, 0), Margin = new Thickness(2, 4, 2, 4) }).ToList();
-            foreach (var option in options)
-            {
-                list.Children.Add(option);
-                option.Click += (s, e) => ok.IsEnabled = options.Any(o => o.IsChecked == true);
-            }
-            all.Click += (s, e) => { foreach (var o in options) o.IsChecked = true; ok.IsEnabled = true; };
-            none.Click += (s, e) => { foreach (var o in options) o.IsChecked = false; ok.IsEnabled = false; };
-            ok.Click += (s, e) => dialog.DialogResult = true;
-            if (dialog.ShowDialog() != true) return;
-            categoryFilter.Clear();
-            if (options.Any(o => o.IsChecked != true))
-                categoryFilter.UnionWith(options.Where(o => o.IsChecked == true).Select(o => (string)o.Content));
-            categories.Content = categoryFilter.Count == 0 ? "Categories" : "Categories (" + categoryFilter.Count + ")";
-            view.Refresh();
-            RevitTableLayout.RefreshWidths(table);
-            UpdateActions();
+            string text = first ? prefix.Text : suffix.Text;
+            Stage(Visible(!allRows).Select(TargetOf).Where(r => r != null).Distinct().ToDictionary(r => r, r =>
+                first ? (r.Name.StartsWith(text, StringComparison.Ordinal) ? r.Name : text + r.Name) :
+                    (r.Name.EndsWith(text, StringComparison.Ordinal) ? r.Name : r.Name + text)));
         }
 
-        internal void SetRows(IList<ModifyFamilyRow> latest, bool keepDraft)
+        void Find(bool many, bool change)
         {
-            if (keepDraft && rows != null)
-            {
-                var pending = rows.Where(row => row.Changed).Select(row => row.ToChange()).ToDictionary(change => change.Id);
-                foreach (var row in latest)
-                {
-                    ModifyFamilyChange change;
-                    if (!pending.TryGetValue(row.Id, out change) || row.OriginalName != change.OriginalName
-                        || row.OriginalCategory.Id != change.OriginalCategory.Id) continue;
-                    row.Name = change.NewName;
-                    row.SetCategory(change.NewCategory);
-                }
-            }
-            if (rows != null)
-                foreach (var row in rows) row.PropertyChanged -= DraftChanged;
-            var sorting = view == null ? new SortDescription[0] : view.SortDescriptions.ToArray();
-            rows = latest;
-            rowsById = rows.ToDictionary(row => row.Id);
-            foreach (var row in rows)
-            {
-                row.MatchesRevitSelection = tracked.Contains(row.Id);
-                row.PropertyChanged += DraftChanged;
-            }
-            view = CollectionViewSource.GetDefaultView(rows);
-            view.Filter = item => Matches((ModifyFamilyRow)item);
-            foreach (var sort in sorting) view.SortDescriptions.Add(sort);
-            table.ItemsSource = view;
-            foreach (var column in table.Columns)
-            {
-                var matches = sorting.Where(sort => sort.PropertyName == column.SortMemberPath).ToArray();
-                column.SortDirection = matches.Length == 0 ? (ListSortDirection?)null : matches[0].Direction;
-            }
-            RevitTableLayout.RefreshWidths(table);
-            UpdatePreview();
-            UpdateActions();
-        }
-
-        bool Matches(ModifyFamilyRow row)
-        {
-            if (categoryFilter.Count != 0 && !categoryFilter.Contains(row.OriginalCategory.Name)) return false;
-            return searchWords.All(word => HasWord(row.FamilyName, word) || HasWord(row.Name, word) || HasWord(row.OriginalName, word)
-                || HasWord(row.Category, word) || HasWord(row.OriginalCategory.Name, word) || HasWord(row.TypeNames, word));
-        }
-
-        static bool HasWord(string value, string word)
-        {
-            return value != null && value.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0;
-        }
-
-        void DraftChanged(object sender, PropertyChangedEventArgs args)
-        {
-            if (updatingDraft || (args.PropertyName != "Name" && args.PropertyName != "Category")) return;
+            if (!CommitEdit() || find.Text.Length == 0) return;
+            var comparison = match.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            var list = Visible(false).Where(r => TargetOf(r) != null && TargetOf(r).Name.IndexOf(find.Text, comparison) >= 0).ToList();
+            if (list.Count == 0) { ShowNotice("No matching names.", false); return; }
             ShowNotice(null, false);
-            UpdatePreview();
-            UpdateActions();
+            if (!many)
+            {
+                int i = list.IndexOf(table.SelectedItem as ModifyFamilyRow);
+                list = new List<ModifyFamilyRow> { list[i < 0 ? 0 : change ? i : (i + 1) % list.Count] };
+            }
+            table.UnselectAll();
+            if (list.Count == table.Items.Count) table.SelectAll();
+            else foreach (var row in list) table.SelectedItems.Add(row);
+            table.ScrollIntoView(list.First());
+            if (!change) return;
+            var values = new Dictionary<ModifyFamilyRow, string>();
+            foreach (var item in list.Select(TargetOf).Distinct())
+            {
+                int start = 0, pos;
+                var value = new System.Text.StringBuilder();
+                while ((pos = item.Name.IndexOf(find.Text, start, comparison)) >= 0)
+                {
+                    value.Append(item.Name, start, pos - start).Append(replace.Text);
+                    start = pos + find.Text.Length;
+                }
+                values.Add(item, value.Append(item.Name.Substring(start)).ToString());
+            }
+            Stage(values);
         }
 
-        void UpdatePreview()
+        void Exchange(string operation)
         {
-            changes = rows.Where(row => row.Changed).Select(row => row.ToChange()).ToArray();
-            preview.ItemsSource = changes;
-            previewHeading.Text = changes.Count == 0 ? "Preview" : "Preview (" + changes.Count + ")";
-            RevitTableLayout.RefreshWidths(preview);
+            if (!CommitEdit()) return;
+            try
+            {
+                if (operation == "Import From Excel")
+                {
+                    var open = new Microsoft.Win32.OpenFileDialog { Filter = "Excel workbook|*.xlsx" };
+                    if (open.ShowDialog(this) == true) Stage(FamilyWorkbook.Read(open.FileName, rows));
+                    return;
+                }
+                var visible = Visible(false).ToArray();
+                if (visible.Length == 0) { ShowNotice("No visible items to export.", false); return; }
+                bool csv = operation == "Element IDs to CSV";
+                var save = new Microsoft.Win32.SaveFileDialog { FileName = csv ? "Element IDs" : "Families",
+                    Filter = csv ? "CSV|*.csv" : "Excel workbook|*.xlsx" };
+                if (save.ShowDialog(this) != true) return;
+                FamilyWorkbook.Write(save.FileName, visible, csv);
+                ShowNotice("Exported " + visible.Length + " rows.", false);
+            }
+            catch (Exception error) { ShowNotice(error.Message, true); }
+        }
+
+        void UpdateActions()
+        {
+            if (rows == null) return;
+            bool some = table.SelectedItems.Count > 0, any = table.HasItems;
+            noRows.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+            next.IsEnabled = all.IsEnabled = one.IsEnabled = every.IsEnabled = any && find.Text.Length > 0;
+            prefixAll.IsEnabled = any && prefix.Text.Length > 0;
+            prefixSelected.IsEnabled = some && prefixAll.IsEnabled;
+            suffixAll.IsEnabled = any && suffix.Text.Length > 0;
+            suffixSelected.IsEnabled = some && suffixAll.IsEnabled;
+            changeCategory.IsEnabled = some && Visible(true).All(r => r.FamilyRow != null && r.FamilyRow.CanChangeCategory);
+            apply.IsEnabled = changes.Length > 0;
+            undo.IsEnabled = history.Count > 0;
+            var row = NavigationRow();
+            goToView.IsEnabled = row != null && placed.Contains(row.Id);
+            convertInPlace.IsEnabled = goToView.IsEnabled && canConvert && row.IsInPlace;
+            count.Text = table.Items.Count + " found   |   " + table.SelectedItems.Count + " selected   |   " + changes.Length + " changes";
+            if (notice.Visibility == Visibility.Collapsed || Equals(notice.Tag, "hint"))
+            {
+                var text = row == null ? null : row.EditHint ?? (row.Owner == null ? null : row.Owner.EditHint);
+                ShowNotice(text, false);
+                notice.Tag = "hint";
+                notice.Foreground = Brushes.Chocolate;
+            }
+        }
+
+        internal void SetBusy(bool value)
+        {
+            if (busy == value) return;
+            busy = value;
+            tabs.IsEnabled = !busy && step == null;
+            if (!busy) SyncScope();
+            UpdateActions();
         }
 
         ModifyFamilyRow NavigationRow()
@@ -361,14 +535,6 @@ namespace BimTd.Revit
             if (table.SelectedItems.Count == 0 && tracked.Count == 1)
                 return table.Items.Cast<ModifyFamilyRow>().FirstOrDefault(row => tracked.Contains(row.Id));
             return null;
-        }
-
-        internal void SetBusy(bool value)
-        {
-            if (busy == value) return;
-            busy = value;
-            table.IsEnabled = keyword.IsEnabled = !busy;
-            UpdateActions();
         }
 
         internal void SetPlacements(IEnumerable<ElementId> ids, bool writable)
@@ -398,47 +564,9 @@ namespace BimTd.Revit
             UpdateActions();
         }
 
-        void UpdateActions()
-        {
-            var selected = table.SelectedItems.Cast<ModifyFamilyRow>().ToArray();
-            choose.IsEnabled = !busy;
-            categories.IsEnabled = !busy && rows != null && rows.Count > 0;
-            reset.IsEnabled = !busy && changes.Count > 0;
-            noRows.Visibility = table.HasItems ? Visibility.Collapsed : Visibility.Visible;
-            rename.IsEnabled = !busy && (selected.Length == 0 ? table.Items.Cast<ModifyFamilyRow>() : selected).Any(row => row.CanRename);
-            rename.Content = selected.Length == 0 ? "Rename All" : "Rename";
-            rename.ToolTip = selected.Length == 0 ? "Rename all visible editable rows." : "Rename the selected editable rows.";
-            changeCategory.IsEnabled = !busy && selected.Any(row => row.CanChangeCategory);
-            apply.IsEnabled = !busy && changes.Count > 0;
-            var target = NavigationRow();
-            goToView.IsEnabled = !busy && target != null && placed.Contains(target.Id);
-            convertInPlace.IsEnabled = goToView.IsEnabled && canConvert && target.IsInPlace;
-            count.Text = table.Items.Count + " visible" + (selected.Length == 0 ? "" : "  |  " + selected.Length + " selected");
-            var restrictions = selected.Select(row => row.EditHint)
-                .Where(hint => !string.IsNullOrWhiteSpace(hint)).Distinct().ToArray();
-            editRestriction.Text = string.Join("  |  ", restrictions);
-            editRestriction.ToolTip = restrictions.Length == 0 ? null : string.Join(Environment.NewLine, restrictions);
-            editRestriction.Visibility = restrictions.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        }
-
         bool CommitEdit()
         {
             return table.CommitEdit(DataGridEditingUnit.Cell, true) && table.CommitEdit(DataGridEditingUnit.Row, true);
-        }
-
-        void RenameSelected()
-        {
-            if (!CommitEdit()) return;
-            var targets = table.SelectedItems.Count == 0 ? table.Items.Cast<ModifyFamilyRow>() :
-                table.SelectedItems.Cast<ModifyFamilyRow>();
-            var selected = targets.Where(row => row.CanRename).ToArray();
-            if (selected.Length == 0) return;
-            var dialog = new RenameDraft(selected) { Owner = this };
-            if (dialog.ShowDialog() != true) return;
-            UpdateDraft(() =>
-            {
-                foreach (var item in dialog.Proposals) item.Row.Name = item.Name;
-            });
         }
 
         internal void EditCategories(IList<ModifyFamilyRow> selected, IList<ModifyFamilyCategory> options)
@@ -450,27 +578,17 @@ namespace BimTd.Revit
             }
             var dialog = new CategoryDraft(options, selected.Count) { Owner = this };
             if (dialog.ShowDialog() == true)
-                UpdateDraft(() =>
-                {
-                    foreach (var row in selected) row.SetCategory(dialog.Category);
-                });
-        }
-
-        void UpdateDraft(Action edit)
-        {
-            updatingDraft = true;
-            try { edit(); }
-            finally { updatingDraft = false; }
-            view.Refresh();
-            RevitTableLayout.RefreshWidths(table);
-            ShowNotice(null, false);
-            UpdatePreview();
-            UpdateActions();
+            {
+                var before = selected.ToDictionary(r => r, r => r.ToChange().NewCategory);
+                history.Push(() => { foreach (var pair in before) pair.Key.SetCategory(pair.Value); });
+                foreach (var row in selected) row.SetCategory(dialog.Category);
+                RefreshDraft();
+            }
         }
 
         internal void ShowNotice(string message, bool error)
         {
-            notice.Text = message ?? "";
+            notice.Tag = null; notice.ToolTip = notice.Text = message ?? "";
             notice.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
             notice.Foreground = error ? Brushes.Firebrick : Brushes.DimGray;
         }
@@ -568,25 +686,12 @@ namespace BimTd.Revit
             return grid;
         }
 
-        static DataGridTextColumn NumberColumn()
-        {
-            return new DataGridTextColumn
-            {
-                Header = "No.", Width = 54, CanUserSort = false, IsReadOnly = true,
-                Binding = new Binding("Tag")
-                {
-                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
-                    Mode = BindingMode.OneWay
-                }
-            };
-        }
-
         static DataGridTextColumn Column(string header, string property, int width, bool readOnly, bool sortable = true)
         {
             return new DataGridTextColumn { Header = header, Width = width, IsReadOnly = readOnly,
                 CanUserSort = sortable, SortMemberPath = property,
                 Binding = new Binding(property) { Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay,
-                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged } };
+                    UpdateSourceTrigger = UpdateSourceTrigger.Explicit } };
         }
 
         static TextBlock Heading(string label)
@@ -626,128 +731,6 @@ namespace BimTd.Revit
             foreach (var button in buttons) panel.Children.Add(button);
             buttons[buttons.Length - 1].Margin = new Thickness(0);
             return panel;
-        }
-
-        static DockPanel ReviewLayout(Window target, string title, DataGrid grid, Button proceed, Button cancel)
-        {
-            var layout = new DockPanel { Margin = new Thickness(18) };
-            target.Content = layout;
-            var heading = Heading(title);
-            heading.Margin = new Thickness(0, 0, 0, 12);
-            DockPanel.SetDock(heading, Dock.Top);
-            layout.Children.Add(heading);
-            cancel.IsCancel = true;
-            var actions = Actions(proceed, cancel);
-            DockPanel.SetDock(actions, Dock.Bottom);
-            layout.Children.Add(actions);
-            layout.Children.Add(grid);
-            RevitTableLayout.Apply(grid);
-            RevitTableLayout.EnableClickAwaySelection(target, grid);
-            return layout;
-        }
-
-        internal sealed class RenameDraft : Window
-        {
-            internal sealed class Proposal
-            {
-                internal readonly ModifyFamilyRow Row;
-                internal Proposal(ModifyFamilyRow row) { Row = row; Name = row.Name; }
-                public string FamilyName { get { return Row.FamilyName; } }
-                public string CurrentName { get { return Row.Name; } }
-                public string Name { get; set; }
-            }
-
-            internal IList<Proposal> Proposals { get; private set; }
-            internal RenameDraft(IEnumerable<ModifyFamilyRow> selected)
-            {
-                Setup(this, 825, 485, 680, 355);
-                Proposals = selected.Select(row => new Proposal(row)).ToArray();
-                var grid = Table(false);
-                var bulk = new BulkRenameControls(Button("Preview All"), 95) { Margin = new Thickness(0, 0, 0, 10) };
-                var newName = bulk.NewNameColumn("Name", new DataGridLength(310));
-                grid.Columns.Add(NumberColumn());
-                if (Proposals[0].FamilyName != null) grid.Columns.Add(Column("Family Name", "FamilyName", 150, true));
-                grid.Columns.Add(Column("Current Name", "CurrentName", 270, true));
-                grid.Columns.Add(newName);
-                grid.ItemsSource = Proposals;
-                var accept = Button("Apply");
-                SetPrimary(accept);
-                var noun = Proposals[0].FamilyName == null ? (Proposals.Count == 1 ? " family" : " families")
-                    : (Proposals.Count == 1 ? " type" : " types");
-                var layout = ReviewLayout(this, "Rename " + Proposals.Count + noun,
-                    grid, accept, Button("Cancel"));
-                DockPanel.SetDock(bulk, Dock.Top);
-                layout.Children.Insert(1, bulk);
-                var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-                var matchCase = new CheckBox { Content = "Match case", IsChecked = true, VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 14, 0) };
-                var next = Button("Find Next");
-                var findAll = Button("Find All");
-                var replace = Button("Replace Next");
-                var undo = Button("Undo");
-                var status = Label("");
-                var history = new Stack<string[]>();
-                undo.IsEnabled = false;
-                foreach (var control in new FrameworkElement[] { matchCase, next, findAll, replace, undo, status })
-                    tools.Children.Add(control);
-                DockPanel.SetDock(tools, Dock.Top);
-                layout.Children.Insert(2, tools);
-                int cursor = -1;
-                Func<Proposal, bool> matches = p => bulk.Matches(p.CurrentName, matchCase.IsChecked == true);
-                Action snapshot = () => { history.Push(Proposals.Select(p => p.Name).ToArray()); undo.IsEnabled = true; };
-                Action refresh = () => { grid.Items.Refresh(); RevitTableLayout.RefreshWidths(grid); };
-                Func<bool> commit = () => grid.CommitEdit(DataGridEditingUnit.Cell, true) && grid.CommitEdit(DataGridEditingUnit.Row, true);
-                Action<bool> find = all =>
-                {
-                    if (!commit()) return;
-                    var order = grid.Items.Cast<Proposal>().ToList();
-                    grid.SelectedItems.Clear();
-                    var hits = Enumerable.Range(1, order.Count).Select(i => (cursor + i) % order.Count)
-                        .Where(i => matches(order[i])).ToList();
-                    if (hits.Count == 0) { status.Text = "No match."; cursor = -1; return; }
-                    cursor = hits[0];
-                    if (all) foreach (int i in hits) grid.SelectedItems.Add(order[i]);
-                    else grid.SelectedItem = order[cursor];
-                    grid.ScrollIntoView(order[cursor]);
-                    status.Text = hits.Count + (hits.Count == 1 ? " match" : " matches");
-                };
-                // Apply search selection after the window's click-away handler.
-                next.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => find(false)));
-                findAll.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => find(true)));
-                bulk.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((s, e) => { cursor = -1; status.Text = ""; }));
-                matchCase.Click += (s, e) => { cursor = -1; status.Text = ""; };
-                replace.Click += (s, e) =>
-                {
-                    if (!commit()) return;
-                    if (cursor < 0 || !matches((Proposal)grid.Items[cursor])) find(false);
-                    if (cursor < 0) return;
-                    var item = (Proposal)grid.Items[cursor];
-                    snapshot();
-                    item.Name = bulk.FamilyPreview(item.CurrentName, matchCase.IsChecked == true, false);
-                    refresh();
-                    Dispatcher.BeginInvoke(new Action(() => find(false)));
-                };
-                bulk.Connect(grid, newName, () =>
-                {
-                    snapshot();
-                    foreach (var item in Proposals) item.Name = bulk.FamilyPreview(item.CurrentName, matchCase.IsChecked == true, true);
-                    status.Text = Proposals.Count(p => p.CurrentName != p.Name) + " changed";
-                });
-                undo.Click += (s, e) =>
-                {
-                    if (!commit() || history.Count == 0) return;
-                    var prior = history.Pop();
-                    for (int i = 0; i < prior.Length; i++) Proposals[i].Name = prior[i];
-                    undo.IsEnabled = history.Count > 0;
-                    status.Text = "";
-                    refresh();
-                };
-                accept.Click += (sender, args) =>
-                {
-                    if (grid.CommitEdit(DataGridEditingUnit.Cell, true) && grid.CommitEdit(DataGridEditingUnit.Row, true))
-                        DialogResult = true;
-                };
-            }
         }
 
         sealed class CategoryDraft : Window

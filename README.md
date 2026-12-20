@@ -45,7 +45,7 @@ Trong **Modify Sheet**, bạn sẽ thấy tổng số sheet. Bấm **+ Parameter
 
 ![So sánh và sửa nhiều sheet](docs/ui/rename-sheets.png)
 
-Để đổi khung tên hàng loạt, bấm **+ Title Block**. Tick **Include**, tìm loại khung tên ở phía trên rồi bấm **Set for Included**. Bạn có thể chỉnh lại từng dòng ở **New Title Block**. Đối chiếu với **Current Title Block** rồi bấm **Apply**. bimTD giữ nguyên các sheet thiếu khung tên, có nhiều khung tên hoặc có khung tên bị ghim hay thuộc group. Di chuột lên ô xám để xem lý do.
+Bấm **Show Title Block** để xem tên family và type khung tên trên từng sheet. Bấm vào ô **Title Block** rồi chọn loại mới. Dòng đó tự tích **Include**. Để đổi nhiều sheet, tích **Include** cho các dòng cần sửa, chọn loại ở trên và bấm **Set for Included**. Các ô đã sửa hiện chữ cam. Bấm **Apply** để xác nhận. Di chuột lên ô xám để xem lý do khóa, ví dụ sheet thiếu khung tên, có nhiều khung tên hoặc khung tên đang ghim hay nằm trong group.
 
 ![Đổi loại khung tên trên các sheet đã chọn](docs/ui/modify-title-block.png)
 
@@ -81,21 +81,22 @@ Trong **Modify Sheet**, bạn sẽ thấy tổng số sheet. Bấm **+ Parameter
 
 ![Giao diện Create Families](docs/ui/create-families.png)
 
-**Modify Families** · Chọn nhóm và phạm vi **All Families**, **Active View** hoặc **Selection**. Phạm vi dựa trên view hoặc các đối tượng đang chọn lúc bấm **Continue**. Bấm **Change...** để chọn lại.
-
-- **Loadable Families** cho phép chọn **Family Name** hoặc **Type Name**. Phạm vi toàn dự án bao gồm cả family chưa đặt. Chọn **Family Name** để đổi Category nếu Revit cho phép.
-- **System Families** chỉ sửa **Type Name**. Tên family hệ thống do Revit quản lý.
-- **Model In-Place** hỗ trợ đổi tên và **Convert In-Place**.
-
-![Chọn nhóm family và phạm vi](docs/ui/modify-family-group.png)
-
-Lọc theo **Categories** hoặc nhập từ khóa. Chọn các hàng cần sửa rồi bấm **Rename**. Khi chưa chọn hàng, **Rename All** áp dụng cho các hàng đang hiển thị được phép sửa. **Preview** bên phải vẫn giữ các thay đổi đã soạn khi đổi bộ lọc. Kiểm tra toàn bộ danh sách trước khi bấm **Apply** vì đổi tên sẽ ảnh hưởng mọi instance dùng family hoặc type đó trong dự án.
+**Modify Families** mở ở tab **Edit**. Dùng **All Families**, **Active View** hoặc **Selected Families** để chọn phạm vi. Bấm ↻ để lấy lại dữ liệu sau khi đổi view hoặc thay đổi vùng chọn trong Revit.
 
 ![Giao diện Modify Families](docs/ui/modify-families.png)
 
-Trong **Rename**, dùng **Find Next** hoặc **Find All** để tìm. **Match case** phân biệt chữ hoa và chữ thường. **Replace Next** thay từng tên, còn **Preview All** áp dụng quy tắc cho toàn bộ danh sách trong hộp thoại. Tiền tố và hậu tố đã có sẽ được giữ một lần. Bạn cũng có thể sửa trực tiếp ô **New Name**, hoàn tác quy tắc vừa thử bằng **Undo** rồi bấm **Apply** để đưa kết quả về bảng xem trước.
+- **Loadable Families** hiển thị từng type, kể cả type chưa đặt trong dự án khi chọn **All Families**. Đổi tên family sẽ cập nhật tất cả type của family đó. **Change Category** chỉ áp dụng khi Revit cho phép.
+- **System Families**, **Model Groups** và **Assemblies** cho sửa tên type hợp lệ. Ô xám là ô bị khóa. **Model In-Place** có thêm **Convert In-Place**.
 
-![Đổi tên type hàng loạt](docs/ui/modify-family-rename.png)
+![Đổi tên type hệ thống](docs/ui/modify-family-group.png)
+
+Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find All**, **Replace** hoặc **Replace All**. Nút **Aa** bật tắt phân biệt hoa thường. Dùng **Selected** hoặc **All** dưới ô Prefix hay Suffix để thêm một lần vào các hàng được chọn hoặc đang hiển thị. Có thể nhấp đúp vào ô để sửa trực tiếp. **Undo** hoàn tác lần sửa gần nhất. **Apply** ghi tất cả thay đổi, kể cả những hàng đang bị lọc. Menu **Export** trong tab này hỗ trợ Excel và CSV. Khi nhập lại Excel, giữ nguyên các cột ID, Category và dùng cùng tên family cho mọi type của nó.
+
+![Đổi tên hàng loạt](docs/ui/modify-family-rename.png)
+
+- **Export** và **Import** dùng chung thư mục thư viện. Trong **Preferences**, thêm thư mục và chọn số cấp thư mục con. Chọn category hoặc family để lưu file RFA. Mỗi file chứa cả family. Khi xuất đè, mặc định giữ tối đa 10 bản trong **zBackup**. Chỉ bật **Delete backup families** nếu muốn xóa bản sao lưu của file được thay thế. Khi có bản Revit mới hơn, giữ file **.bimtd-name** bên cạnh bản sao theo năm. Qua **Import**, chọn thư mục, tick file cần nạp và xác nhận.
+- **Worksets** dành cho dự án đã bật Worksharing. Chọn phạm vi, lọc theo category hoặc quy tắc, chọn workset rồi kiểm tra số đối tượng trước khi **Apply**. **Manage Workset** mở công cụ gốc của Revit. Bấm **Refresh** sau khi thay đổi workset. Có thể lưu và mở quy tắc dạng JSON của bimTD.
+- **Health** kiểm tra từng family loadable có thể chỉnh sửa. Bấm **Run Health Check** rồi chọn trạng thái để đọc cảnh báo. **Cancel** giữ kết quả đã kiểm tra. Dùng **Export to Excel** để lưu báo cáo. Hãy lưu dự án trước khi chạy trên Revit 2027.
 
 </details>
 

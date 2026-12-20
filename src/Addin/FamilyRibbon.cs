@@ -25,9 +25,9 @@ namespace BimTd.Revit
                     "2. Type or choose values, paste cells, or add a prefix or suffix.\n" +
                     "3. Click + Create to save the new RFA files.");
                 AddButton("BimTd.ModifyFamilies", "Modify\nFamilies", typeof(ModifyFamiliesCommand), typeof(FamilyProjectAvailability),
-                    Icon(ModifyIcon, 16), Icon(ModifyIcon, 32), "Manage loadable families, system types and in-place families.",
+                    Icon(ModifyIcon, 16), Icon(ModifyIcon, 32), "Manage Revit families, library files, worksets and family health.",
                     "1. Choose a group, a scope and the name to edit. Filter by category or keyword.\n" +
-                    "2. Edit Name directly, or select rows and use Rename or Change Category. Review the preview and confirm Apply.\n" +
+                    "2. Use Find and Replace, Prefix/Suffix or direct editing. Review changes, then confirm Apply.\n" +
                     "3. Use Go to View to focus a placed instance, or Convert In-Place for a selected Model In-Place instance.");
                 ShowPanel();
             }

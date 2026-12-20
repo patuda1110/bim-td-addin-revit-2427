@@ -58,10 +58,7 @@ namespace BimTd.Revit
                 return;
             }
             Stop();
-            var picker = new ModifyFamilyPicker(app.ActiveUIDocument.Selection.GetElementIds().Count);
-            new WindowInteropHelper(picker).Owner = app.MainWindowHandle;
-            if (picker.ShowDialog() != true) return;
-            var scope = ModifyFamilyScope.Read(app.ActiveUIDocument, picker.Target, picker.Scope);
+            var scope = new ModifyFamilyScope(FamilyTarget.LoadableType, FamilyScope.Project);
             var session = new ModifyFamiliesSession(app, document, scope);
             active = session;
             try { session.window.Show(); }
@@ -79,7 +76,7 @@ namespace BimTd.Revit
                 selected => Queue(ui => window.EditCategories(selected, service.Categories(selected))),
                 changes => Queue(ui => Apply(changes)),
                 row => Queue(ui => GoToView(ui, row)),
-                row => Queue(ui => Convert(ui, row)), scope, () => Queue(ChangeScope));
+                row => Queue(ui => Convert(ui, row)), scope, (target, area) => Queue(ui => ChangeScope(ui, target, area)), Queue);
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             familyByType = ReadFamilyTypes();
             RebuildPlacements();
@@ -96,11 +93,9 @@ namespace BimTd.Revit
 #endif
         }
 
-        void ChangeScope(UIDocument ui)
+        void ChangeScope(UIDocument ui, FamilyTarget target, FamilyScope area)
         {
-            var picker = new ModifyFamilyPicker(ui.Selection.GetElementIds().Count, service.Scope) { Owner = window };
-            if (picker.ShowDialog() != true) return;
-            var scope = ModifyFamilyScope.Read(ui, picker.Target, picker.Scope);
+            var scope = ModifyFamilyScope.Read(ui, target, area);
             var next = new ModifyFamiliesService(document, scope);
             var rows = next.List();
             service = next;
@@ -166,7 +161,8 @@ namespace BimTd.Revit
         {
             service.Validate(changes);
             var confirm = ButtonDialog.Create(ModifyFamiliesWindow.ButtonName);
-            string noun = service.Scope.Types ? (changes.Count == 1 ? " type" : " types") :
+            string noun = changes.All(c => c.FamilyName != null) ? (changes.Count == 1 ? " type" : " types") :
+                changes.Any(c => c.FamilyName != null) ? " families and types" :
                 (changes.Count == 1 ? " family" : " families");
             confirm.MainInstruction = "Apply changes to " + changes.Count + noun + "?";
             confirm.MainContent = "The changes also affect the placed instances of these families.";
@@ -408,6 +404,17 @@ namespace BimTd.Revit
                 return;
             }
             if (converting) return;
+            if (window.Running)
+            {
+                if (pending == null)
+                {
+                    executing = true;
+                    try { window.Advance(CurrentDocument()); }
+                    finally { executing = false; SyncBusy(); }
+                    if (window.Running) args.SetRaiseWithoutDelay();
+                }
+                return;
+            }
 #if !REVIT2022
             if (waitingFor3D == null && changedElements.Count == 0) return;
 #endif

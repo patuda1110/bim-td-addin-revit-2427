@@ -455,7 +455,7 @@ class ModifySheetRenameTests
         var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(grid), Environment.TickCount, Key.Space)
             { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         grid.RaiseEvent(key);
-        Check(key.Handled, "Space was not handled by the checkbox column.");
+        Check(key.Handled, "Space was not handled by the checkbox column. Modifiers " + Keyboard.Modifiers + " selected " + grid.SelectedItems.Count);
     }
 
     static void RenumberDialog(Window window, string first, bool confirm, bool all = false)
@@ -515,11 +515,18 @@ class ModifySheetRenameTests
         {
             window.Show();
             Layout(window);
-            var add = Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Add Title Block");
+            var add = Descendants<Button>(window).Single(b => Equals(b.Content, "Show Title Block"));
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout(window);
             var grid = Descendants<DataGrid>(window).Single();
-            Check(grid.Columns.Count == 6 && grid.Columns[4].Header.ToString() == "Current Title Block", "Missing title block pair");
+            Check(grid.Columns.Count == 5 && grid.Columns[4].Header.ToString() == "Title Block", "Missing title block dropdown");
+            var cell = Descendants<ComboBox>(grid.Columns[4].GetCellContent(rows[3])).Single();
+            Check(cell.SelectedItem == old && !rows[3].Included, "Wrong initial title block.");
+            cell.SelectedIndex = 1;
+            Layout(window);
+            Check(rows[3].Included && rows[3].NewBlock == target && rows.Count(r => r.Changed) == 1, "Direct edit on unchecked row.");
+            cell.SelectedIndex = 0;
+            rows[3].Included = false;
             var picker = Descendants<SheetViewSearchCombo<CreateSheetTitleBlock>>(window).Single();
             picker.SelectedIndex = 1;
             Layout(window);
@@ -534,103 +541,150 @@ class ModifySheetRenameTests
             if (folder != null) Capture(window, Path.Combine(folder, "modify-title-block.png"));
             ResizeHeader(window, grid, grid.Columns[4]);
             AddRules(window);
-            Check(grid.Columns.Count == 9, "Duplicate sheet label.");
+            Check(grid.Columns.Count == 8, "Duplicate sheet label.");
+            foreach (var row in rows) row.DiscardBlock();
             Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Remove Title Block")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout(window);
-            Check(!rows.Any(r => r.Changed) && grid.Columns.Count == 8 && add.IsEnabled, "Failed to discard block drafts.");
+            Check(!rows.Any(r => r.Changed) && grid.Columns.Count == 7 && add.IsEnabled, "Failed to discard block drafts.");
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout(window);
-            Check(!rows.Any(r => r.Changed) && grid.Columns.Count == 9, "Re-adding restored old changes.");
+            Check(!rows.Any(r => r.Changed) && grid.Columns.Count == 8, "Re-adding restored old changes.");
         }
         finally { window.Close(); }
     }
 
     static void Families(string folder)
     {
-        var picker = new ModifyFamilyPicker(3) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000 };
-        try
-        {
-            picker.Show();
-            Layout(picker);
-            var radio = Descendants<RadioButton>(picker).ToDictionary(b => b.Content.ToString());
-            Check(picker.Target == FamilyTarget.Loadable && picker.Scope == FamilyScope.Project, "Default mode.");
-            radio["Type Name"].IsChecked = true;
-            Check(picker.Target == FamilyTarget.LoadableType, "Loadable types.");
-            radio["System Families"].IsChecked = true;
-            Layout(picker);
-            Check(picker.Target == FamilyTarget.SystemType && !radio["Family Name"].IsEnabled, "System family names must be locked.");
-            if (folder != null) Capture(picker, Path.Combine(folder, "modify-family-group.png"));
-            radio["Model In-Place"].IsChecked = true;
-            radio["Selection (3)"].IsChecked = true;
-            Check(picker.Target == FamilyTarget.InPlace && !radio["Type Name"].IsEnabled && picker.Scope == FamilyScope.Selection, "In-place mode.");
-        }
-        finally { picker.Close(); }
-        var scope = new ModifyFamilyScope(FamilyTarget.SystemType, FamilyScope.Project);
-        var wall = new ModifyFamilyCategory(null, "Walls");
-        var rows = Enumerable.Range(1, 80).Select(i => new ModifyFamilyRow(new Autodesk.Revit.DB.ElementId(i),
-            i == 80 ? new string('W', 60) : "Partition " + (i * 10 + 60) + " mm", wall, true, false, null, familyName: "Basic Wall")).ToArray();
-        var window = new ModifyFamiliesWindow(rows, r => {}, c => {}, r => {}, r => {}, scope, () => {})
-            { WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000 };
+        var category = new ModifyFamilyCategory(null, "Doors");
+        var owners = Enumerable.Range(0, 12).Select(i => new ModifyFamilyRow(new Autodesk.Revit.DB.ElementId(i+500),
+            "Door - " + new[] { "Single", "Double", "Sliding", "Folding" }[i%4] + " " + (i/4+1), category, true, true, null)).ToArray();
+        var rows = Enumerable.Range(0, 36).Select(i => new ModifyFamilyRow(new Autodesk.Revit.DB.ElementId(i+1),
+            (800 + (i%3)*100) + " x 2100", category, true, false, null, familyName: owners[i/3].Name) {
+            Owner = owners[i/3], UniqueId = "QA-" + i }).ToArray();
+        IList<ModifyFamilyChange> applied = null;
+        FamilyTarget chosen = FamilyTarget.LoadableType;
+        FamilyScope area = FamilyScope.Project;
+        var window = new ModifyFamiliesWindow(rows, r => {}, c => applied = c, r => {}, r => {},
+            new ModifyFamilyScope(chosen, area), (t, a) => { chosen = t; area = a; });
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -10000;
         try
         {
             window.Show();
             Layout(window);
-            var grid = Descendants<DataGrid>(window).Single(g => !g.IsReadOnly);
-            Check(grid.Items.Count == 80 && grid.Columns.Last().MinWidth > 500, "Type list or minimum width.");
-            ResizeHeader(window, grid, grid.Columns[2]);
-            window.Width = 1100;
-            window.ChangeScope(scope, rows.Take(10).ToArray());
-            rows[0].Name = "AR - Partition 70 mm";
-            rows[1].Name = "AR - Partition 80 mm";
-            Layout(window);
-            var preview = Descendants<DataGrid>(window).Single(g => g.IsReadOnly);
-            Check(preview.Items.Count == 2 && grid.Columns[3].Header.ToString() == "Type Name", "Missing type preview.");
-            window.Width = 1210;
-            Layout(window);
+            var grid = Descendants<DataGrid>(window).Single();
+            var inputs = Descendants<TextBox>(window).Where(b => System.Windows.Automation.AutomationProperties.GetName(b) != "")
+                .ToDictionary(b => System.Windows.Automation.AutomationProperties.GetName(b));
+            Action<string,int> click = (name, index) => {
+                var button = Descendants<Button>(window).Where(b => Equals(b.Content, name)).ElementAt(index);
+                Check(button.IsEnabled, "Disabled: " + name);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Layout(window);
+            };
+            Check(grid.Items.Count == 36 && grid.Columns.Count == 3, "Missing families");
             if (folder != null) Capture(window, Path.Combine(folder, "modify-families.png"));
-            var rename = new ModifyFamiliesWindow.RenameDraft(rows.Take(3))
-                { WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000 };
+            inputs["Find"].Text = "Single";
+            click("Find All",0);
+            Check(grid.SelectedItems.Count == 9, "Find All");
+            inputs["Prefix"].Text = "A-";
+            click("Selected",0);
+            click("Selected",0);
+            Check(rows[1].FamilyText == "A-Door - Single 1" && owners.Count(o => o.Changed) == 3, "Duplicate affix or wrong scope");
+            click("Undo",0);
+            Check(!owners.Any(o => o.Changed), "Undo did not restore names");
+            inputs["Replace"].Text = "Flush";
+            click("Replace All",0);
+            var combos = Descendants<ComboBox>(window).ToArray();
+            var target = combos.Single(c => c.Items.Contains("Type Name"));
+            target.SelectedIndex = 1;
+            inputs["Suffix"].Text = " mm";
+            click("All",1);
+            click("Apply",0);
+            Check(applied.Count == 39 && applied.Count(c => c.FamilyName == null) == 3, "Mixed apply");
+            if (folder != null) Capture(window, Path.Combine(folder, "modify-family-rename.png"));
+            string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
             try
             {
-                rename.Show();
-                Layout(rename);
-                var fields = Descendants<TextBox>(rename).ToDictionary(t => (string)t.Tag);
-                fields["Find"].Text = "partition";
-                fields["Replace"].Text = "Wall";
-                fields["Add Prefix"].Text = "AR - ";
-                Action<string> press = caption =>
-                {
-                    Descendants<Button>(rename).Single(b => Equals(b.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Layout(rename);
-                };
-                press("Find All");
-                var list = Descendants<DataGrid>(rename).Single();
-                Check(list.SelectedItems.Count == 0, "Case-sensitive search failed.");
-                Descendants<CheckBox>(rename).Single().IsChecked = false;
-                press("Find All");
-                Check(list.SelectedItems.Count == 3, "Find All omitted a type.");
-                press("Replace Next");
-                Check(rename.Proposals.Count(p => p.Name.Contains("Wall")) == 1, "Replace Next changed other rows.");
-                press("Undo");
-                press("Preview All");
-                Check(rename.Proposals.All(p => p.Name.StartsWith("AR - Wall")), "Repeated prefix or missing replacement.");
-                if (folder != null) Capture(rename, Path.Combine(folder, "modify-family-rename.png"));
-                press("Undo");
-                Check(rename.Proposals.All(p => p.Name == p.CurrentName), "Undo did not restore name drafts.");
+                FamilyWorkbook.Write(file, rows, false);
+                var names = FamilyWorkbook.Read(file, rows);
+                Check(names.Count == 48 && names[owners[0]] == "Door - Flush 1" && names[rows[0]] == "800 x 2100 mm", "Excel roundtrip");
+                rows[0].UniqueId = "Other model";
+                try { FamilyWorkbook.Read(file, rows); throw new Exception("Must reject wrong document"); }
+                catch (InvalidDataException) {}
+                rows[0].UniqueId = "QA-0";
             }
-            finally { rename.Close(); }
-            var search = Descendants<TextBox>(window).First();
-            search.Text = "basic wall";
+            finally { if (File.Exists(file)) File.Delete(file); }
+            click("Undo",0);
+            click("Undo",0);
+            grid.CurrentCell = new DataGridCellInfo(rows[0],grid.Columns[0]);
+            Check(grid.BeginEdit(), "Family name edit");
+            ((TextBox)grid.Columns[0].GetCellContent(rows[0])).Text = "Entry";
+            grid.CommitEdit(DataGridEditingUnit.Cell, true);
+            grid.CommitEdit(DataGridEditingUnit.Row, true);
             Layout(window);
-            Check(grid.Items.Count == 10, "Family name search failed.");
-            search.Text = "missing family";
+            Check(rows[2].FamilyText == "Entry", "Family edit not shared");
+            click("Undo",0);
+            inputs["Search"].Text = "Single 900";
             Layout(window);
-            Check(grid.Items.Count == 0 && preview.Items.Count == 2, "Hidden drafts lost.");
-            window.ChangeScope(new ModifyFamilyScope(FamilyTarget.Loadable, FamilyScope.Project), new[] {
-                new ModifyFamilyRow(rows[0].Id, "Door", new ModifyFamilyCategory(null, "Doors"), true, true, null) });
+            Check(grid.Items.Count == 3, "Keyword search");
+            inputs["Search"].Clear();
+            ResizeHeader(window,grid,grid.Columns[0]);
+            combos.Single(c => c.Items.Contains("System Families")).SelectedIndex = 1;
+            Check(chosen == FamilyTarget.SystemType, "System choice");
+            var wall = new ModifyFamilyCategory(null, "Walls");
+            var system = Enumerable.Range(1, 20).Select(i => new ModifyFamilyRow(new Autodesk.Revit.DB.ElementId(i),
+                "Partition " + (i*10+60) + " mm", wall, true, false, null, familyName: "Basic Wall")).ToArray();
+            window.ChangeScope(new ModifyFamilyScope(chosen, area), system);
             Layout(window);
-            Check(grid.Items.Count == 1 && preview.Items.Count == 0 && grid.Columns[1].Visibility == Visibility.Collapsed, "Switch mode.");
+            Check(!target.IsEnabled && target.SelectedIndex == 1 && !system[0].CanEditFamily, "System family locked");
+            if (folder != null) Capture(window, Path.Combine(folder, "modify-family-group.png"));
+            Descendants<RadioButton>(window).Single(b => Equals(b.Content, "Active View")).IsChecked = true;
+            Check(area == FamilyScope.ActiveView, "Area choice");
+            var tabs = Descendants<TabControl>(window).Single();
+            Check(tabs.Items.Cast<TabItem>().Select(p => p.Header.ToString()).SequenceEqual(
+                new[] { "Export", "Import", "Edit", "Worksets", "Health" }), "Missing tabs");
+            foreach (int i in new[] { 0, 1, 3, 4, 2 })
+            {
+                tabs.SelectedIndex = i;
+                Layout(window);
+                var page = (TabItem)tabs.SelectedItem;
+                var data = Descendants<DataGrid>(window).Single(g => g.IsVisible);
+                Check(data.Columns.Count >= 3 && page.Content != null, "Empty page " + page.Header);
+                if (i == 2) Check(data.Items.Count == system.Length, "Lost data on tab switch.");
+            }
+            Check(((TextBlock)grid.Columns[0].GetCellContent(system[0])).Text == "Basic Wall", "Wrong system name");
+            var rule = new ModifyFamiliesWindow.WorkRule { Name = "Walls", Categories = new[] { "Walls" },
+                Fields = new[] { "Family Name", "Type Name" }, Tests = new[] { "Contains", "Not Equals To" }, Values = new[] { "wall", "200" } };
+            var copy = BimTd.Core.JsonCodec.Read<ModifyFamiliesWindow.WorkRule>(BimTd.Core.JsonCodec.Write(rule));
+            var test = new ModifyFamiliesWindow.WorkRow { Category = "Walls", Family = "Basic Wall", Type = "300" };
+            Check(copy.Matches(test), "Workset rule should match");
+            test.Type = "200";
+            Check(!copy.Matches(test), "Workset second condition");
+            var tree = new TreeView();
+            var fileRow = new ModifyFamiliesWindow.LibraryRow { Name = "Entry", Types = new[] { "800", "900" }, Category = "Doors" };
+            ModifyFamiliesWindow.BuildTree(tree, new[] { fileRow }, false, 0, () => {});
+            var parent = (TreeViewItem)tree.Items[0];
+            Check(((TreeViewItem)parent.Items[0]).Items.Count == 2, "Family tree missing types");
+            var toggle = (CheckBox)parent.Header;
+            toggle.IsChecked = true;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(fileRow.Listed, "Category did not select the family.");
+            var prefs = new ModifyFamiliesWindow.LibrarySettings();
+            string dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "btd-backup-" + Guid.NewGuid().ToString("N"))).FullName;
+            string original = Path.Combine(dir, "Entry.rfa"), stage = Path.Combine(dir, "temp.rfa");
+            string other = Path.Combine(dir, "Other.0001.rfa");
+            File.WriteAllText(original, "before");
+            File.WriteAllText(stage, "after");
+            File.WriteAllText(other, "unrelated");
+            ModifyFamiliesWindow.ReplaceLibraryFile(stage, original, prefs);
+            var backup = Directory.GetFiles(Path.Combine(dir, "zBackup")).Single();
+            Check(File.ReadAllText(backup) == "before" && File.ReadAllText(original) == "after" && File.Exists(other), "Backup isolation");
+            File.Delete(other);
+            File.Delete(original);
+            File.Delete(backup);
+            Directory.Delete(Path.Combine(dir, "zBackup"));
+            Directory.Delete(dir);
         }
         finally { window.Close(); }
     }
@@ -699,7 +753,7 @@ class ModifySheetRenameTests
             string folder = args.Length > 1 ? Path.GetDirectoryName(args[1]) : null;
             Blocks(folder);
             Families(folder);
-            Console.WriteLine("PASS title block batch, read-only rows, family scopes, type names, Find/Replace and undo.");
+            Console.WriteLine("PASS 5 tabs, workset rules, backup isolation, Excel, title block dropdown, type name editing, scope and undo.");
             Drafts();
             Numbers();
             Sequence();

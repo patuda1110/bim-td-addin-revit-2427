@@ -37,7 +37,23 @@ namespace BimTd.Revit
         internal ModifyFamilyCategory OriginalCategory { get; private set; }
         internal bool IsInPlace { get; private set; }
         public string FamilyName { get; private set; }
-        internal string TypeNames { get; set; }
+        internal string UniqueId;
+        internal ModifyFamilyRow Owner;
+        internal ModifyFamilyRow FamilyRow { get { return IsInPlace ? this : Owner; } }
+        public bool CanEditFamily { get { return FamilyRow != null && FamilyRow.CanRename; } }
+        public bool CanEditType { get { return !IsInPlace && CanRename; } }
+        public bool Pending { get { return Changed || (Owner != null && Owner.Changed); } }
+        public string FamilyText
+        {
+            get { return FamilyRow == null ? FamilyName : FamilyRow.Name; }
+            set { if (CanEditFamily) FamilyRow.Name = value; }
+        }
+        public string TypeText
+        {
+            get { return IsInPlace ? "" : Name; }
+            set { if (CanEditType) Name = value; }
+        }
+        public string DisplayCategory { get { return (Owner ?? this).Category; } }
         public bool MatchesRevitSelection
         {
             get { return matchesRevitSelection; }
@@ -118,20 +134,22 @@ namespace BimTd.Revit
             foreach (var family in ProjectFamilies().Where(family => family.IsUserCreated || family.IsInPlace))
             {
                 if (family.IsInPlace != (Scope.Target == FamilyTarget.InPlace) || !Scope.Includes(family.Id)) continue;
-                bool rename = !document.IsReadOnly && CanRename(family);
-                bool category = !document.IsReadOnly && CanChangeCategory(family);
-                string hint = document.IsReadOnly ? "Rename and Change Category require a writable project."
-                    : family.IsInPlace ? "Change Category is unavailable for Model In-Place. Use Convert In-Place to choose a category."
-                    : rename ? null : "Revit marks this family as non-editable. Rename and Change Category are unavailable.";
-                rows.Add(new ModifyFamilyRow(family.Id, family.Name, CategoryInfo(family.FamilyCategory), rename, category,
-                    hint, family.IsInPlace) {
-                        TypeNames = string.Join("\n", family.GetFamilySymbolIds().Select(document.GetElement)
-                            .OfType<FamilySymbol>().Select(symbol => symbol.Name))
-                    });
+                rows.Add(OwnerRow(family));
             }
 
             return rows.OrderBy(row => row.Category, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        ModifyFamilyRow OwnerRow(Family family)
+        {
+            bool rename = !document.IsReadOnly && CanRename(family);
+            bool category = !document.IsReadOnly && CanChangeCategory(family);
+            string hint = document.IsReadOnly ? "Rename and Change Category require a writable project."
+                : family.IsInPlace ? "Change Category is unavailable for Model In-Place. Use Convert In-Place to choose a category."
+                : rename ? null : "Revit marks this family as non-editable. Rename and Change Category are unavailable.";
+            return new ModifyFamilyRow(family.Id, family.Name, CategoryInfo(family.FamilyCategory), rename, category,
+                hint, family.IsInPlace) { UniqueId = family.UniqueId };
         }
 
         IEnumerable<ElementType> ProjectTypes()
@@ -147,6 +165,15 @@ namespace BimTd.Revit
                         var family = symbol == null ? null : symbol.Family;
                         if (family == null || family.IsInPlace || !family.IsUserCreated) continue;
                     }
+                    else if (Scope.Target == FamilyTarget.Group)
+                    {
+                        if (!(type is GroupType) || type.Category == null ||
+                            RevitDispatcher.Id(type.Category.Id) != (long)BuiltInCategory.OST_IOSModelGroups) continue;
+                    }
+                    else if (Scope.Target == FamilyTarget.Assembly)
+                    {
+                        if (!(type is AssemblyType)) continue;
+                    }
                     else if (symbol != null || type is GroupType || type is AssemblyType || type is RevitLinkType ||
                         type is CADLinkType || (type.Category == null && !(type is ViewFamilyType))) continue;
                     if (!string.IsNullOrWhiteSpace(type.FamilyName) && !string.IsNullOrWhiteSpace(type.Name)) yield return type;
@@ -157,13 +184,18 @@ namespace BimTd.Revit
         IList<ModifyFamilyRow> ListTypes()
         {
             var rows = new List<ModifyFamilyRow>();
+            var owners = new Dictionary<ElementId, ModifyFamilyRow>();
             foreach (var type in ProjectTypes().Where(t => Scope.Includes(t.Id)))
             {
                 bool editable = !document.IsReadOnly && type.CanBeRenamed;
                 string hint = document.IsReadOnly ? "This project is read-only." :
                     editable ? null : "Revit does not allow renaming this type.";
+                ModifyFamilyRow owner = null;
+                var symbol = type as FamilySymbol;
+                if (symbol != null && !owners.TryGetValue(symbol.Family.Id, out owner))
+                    owners.Add(symbol.Family.Id, owner = OwnerRow(symbol.Family));
                 rows.Add(new ModifyFamilyRow(type.Id, type.Name, CategoryInfo(type.Category), editable, false, hint,
-                    familyName: type.FamilyName));
+                    familyName: type.FamilyName) { Owner = owner, UniqueId = type.UniqueId });
             }
             return rows.OrderBy(row => row.Category, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(row => row.FamilyName, StringComparer.CurrentCultureIgnoreCase)
@@ -230,8 +262,8 @@ namespace BimTd.Revit
 
         internal void Validate(IList<ModifyFamilyChange> changes)
         {
-            if (Scope.Types) CheckTypes(changes);
-            else CheckChanges(changes);
+            if (changes.Any(c => c.FamilyName != null)) CheckTypes(changes.Where(c => c.FamilyName != null).ToArray());
+            if (changes.Any(c => c.FamilyName == null)) CheckChanges(changes.Where(c => c.FamilyName == null).ToArray());
         }
 
         Dictionary<ElementId, Family> CheckChanges(IList<ModifyFamilyChange> changes)
@@ -263,7 +295,29 @@ namespace BimTd.Revit
         internal int Apply(IList<ModifyFamilyChange> changes)
         {
             if (changes.Count == 0) return 0;
-            if (Scope.Types) return ApplyTypes(changes);
+            var types = changes.Where(c => c.FamilyName != null).ToArray();
+            if (types.Length == changes.Count) return ApplyTypes(types);
+            if (types.Length == 0) return ApplyFamilies(changes);
+            using (var batch = new TransactionGroup(document, "Modify Families and Types"))
+            {
+                if (batch.Start() != TransactionStatus.Started)
+                    throw new InvalidOperationException("Cannot start the family and type changes.");
+                ApplyTypes(types);
+                ApplyFamilies(changes.Where(c => c.FamilyName == null).ToArray());
+                foreach (var change in types)
+                {
+                    var type = document.GetElement(change.Id) as ElementType;
+                    if (type == null || type.Name != change.NewName)
+                        throw new InvalidOperationException("Reloading changed a renamed type. Changes rolled back.");
+                }
+                if (batch.Assimilate() != TransactionStatus.Committed)
+                    throw new InvalidOperationException("Revit could not commit these changes.");
+                return changes.Count;
+            }
+        }
+
+        int ApplyFamilies(IList<ModifyFamilyChange> changes)
+        {
             var families = CheckChanges(changes);
             var categoryChanges = changes.Where(change => change.ChangesCategory).ToArray();
             var typeIds = new HashSet<ElementId>(categoryChanges
@@ -386,7 +440,7 @@ namespace BimTd.Revit
             return category == null ? new ModifyFamilyCategory(ElementId.InvalidElementId, "Uncategorized")
                 : new ModifyFamilyCategory(category.Id, category.Name);
         }
-        static void Modify(Document target, string label, Action action)
+        internal static void Modify(Document target, string label, Action action)
         {
             using (var transaction = new Transaction(target, label))
             {
@@ -414,7 +468,7 @@ namespace BimTd.Revit
             }
         }
 
-        sealed class PreserveTypeValues : IFamilyLoadOptions
+        internal sealed class PreserveTypeValues : IFamilyLoadOptions
         {
             readonly string familyName;
             internal PreserveTypeValues(string familyName) { this.familyName = familyName; }

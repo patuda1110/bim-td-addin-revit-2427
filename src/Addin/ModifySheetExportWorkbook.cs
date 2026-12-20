@@ -29,7 +29,7 @@ namespace BimTd.Revit
         }
 
         internal static void Write(string path, IList<ModifySheetExportRow> selected, IList<ModifySheetExportField> columns,
-            IList<ModifySheetExportField> groups)
+            IList<ModifySheetExportField> groups, string sheetName = "Sheets")
         {
             if (selected.Count == 0) throw new InvalidOperationException("Select at least one sheet.");
             var ordered = ModifySheetExportOrder.Arrange(selected, groups).ToList();
@@ -49,7 +49,7 @@ namespace BimTd.Revit
                         xml.WriteStartElement("workbook", Main);
                         xml.WriteStartElement("sheets", Main);
                         xml.WriteStartElement("sheet", Main);
-                        xml.WriteAttributeString("name", "Sheets");
+                        xml.WriteAttributeString("name", sheetName);
                         xml.WriteAttributeString("sheetId", "1");
                         xml.WriteAttributeString("r", "id", Relations, "rId1");
                         xml.WriteEndDocument();
