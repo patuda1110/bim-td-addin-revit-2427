@@ -63,6 +63,23 @@ namespace BimTd.Revit
             return new NameColumn(this, property) { Width = width };
         }
 
+        internal bool Matches(string name, bool matchCase)
+        {
+            return find.Text.Length > 0 && (name ?? "").IndexOf(find.Text,
+                matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        internal string FamilyPreview(string name, bool matchCase, bool affixes)
+        {
+            name = name ?? "";
+            if (find.Text.Length > 0)
+                name = matchCase ? name.Replace(find.Text, replace.Text) : PatternBulkRename.Preview(name, find.Text, replace.Text, "", "");
+            if (!affixes) return name;
+            if (!name.StartsWith(prefix.Text, StringComparison.Ordinal)) name = prefix.Text + name;
+            if (!name.EndsWith(suffix.Text, StringComparison.Ordinal)) name += suffix.Text;
+            return name;
+        }
+
         internal string PreviewName(string originalName)
         {
             return PatternBulkRename.Preview(originalName, find.Text, replace.Text, previewPrefix, previewSuffix);

@@ -123,6 +123,40 @@ namespace BimTd.Revit
         public string Number { get; private set; }
         public string OriginalName { get; private set; }
         public IList<SheetViewportEntry> Viewports { get; private set; }
+        internal ElementId BlockId { get; private set; }
+        internal CreateSheetTitleBlock OriginalBlock { get; private set; }
+        public string SheetLabel { get { return Number + "  ·  " + OriginalName; } }
+        public string TitleBlock { get; private set; }
+        public string BlockHint { get; private set; }
+        public bool CanReplaceBlock { get { return OriginalBlock != null && BlockHint == null; } }
+        public bool BlockEditable { get { return Included && CanReplaceBlock; } }
+        CreateSheetTitleBlock proposedBlock;
+        public CreateSheetTitleBlock NewBlock
+        {
+            get { return BlockEditable ? proposedBlock ?? OriginalBlock : OriginalBlock; }
+            set
+            {
+                if (!BlockEditable || value == null || value == NewBlock) return;
+                proposedBlock = value;
+                Notify("NewBlock");
+            }
+        }
+        internal bool BlockChanged { get { return BlockEditable && NewBlock.Id != OriginalBlock.Id; } }
+
+        internal void SetBlock(ElementId id, CreateSheetTitleBlock block, string label, string hint)
+        {
+            BlockId = id;
+            OriginalBlock = block;
+            TitleBlock = label;
+            BlockHint = hint;
+        }
+
+        internal void DiscardBlock()
+        {
+            proposedBlock = null;
+            Notify("NewBlock");
+        }
+
         public bool HasViewports { get { return Viewports.Count > 0; } }
 
         internal ModifySheetRenameRow(SheetViewTargetOption sheet, bool selected, IEnumerable<SheetViewportEntry> viewports)
@@ -158,6 +192,8 @@ namespace BimTd.Revit
                 included = value;
                 foreach (var draft in Fields.Values) draft.Refresh();
                 Notify("Included");
+                Notify("BlockEditable");
+                Notify("NewBlock");
                 Notify("NewName");
                 Notify("NewNumber");
             }
@@ -217,7 +253,7 @@ namespace BimTd.Revit
 
         internal bool NumberChanged { get { return Included && Number != NewNumber; } }
         internal bool NameChanged { get { return Included && OriginalName != NewName; } }
-        internal bool Changed { get { return NameChanged || NumberChanged || Fields.Values.Any(draft => draft.Changed); } }
+        internal bool Changed { get { return BlockChanged || NameChanged || NumberChanged || Fields.Values.Any(draft => draft.Changed); } }
 
         internal void UpdateRules(ModifySheetRule names, ModifySheetRule numbers)
         {
@@ -294,6 +330,8 @@ namespace BimTd.Revit
             var selected = new HashSet<ElementId>(ui.Selection.GetElementIds());
             var rows = SheetViewBatchService.SheetOptions(doc).Select(sheet =>
                 new ModifySheetRenameRow(sheet, selected.Contains(sheet.Id), ReadViewports(doc, (ViewSheet)doc.GetElement(sheet.Id)))).ToArray();
+            var blocks = CreateSheetsService.CollectTitleBlocks(doc).Where(b => b.Id != ElementId.InvalidElementId).ToArray();
+            ReadBlocks(doc, rows, blocks);
             var sheets = rows.ToDictionary(row => row, row => (ViewSheet)doc.GetElement(row.Id));
             var options = new Lazy<IList<SheetViewParameterOption>>(() => SheetViewParameters.Collect(sheets.Values,
                 BuiltInParameter.SHEET_NAME, BuiltInParameter.SHEET_NUMBER, BuiltInParameter.VIEW_NAME));
@@ -302,7 +340,7 @@ namespace BimTd.Revit
                 var parameter = sheets[row].Parameters.Cast<Parameter>().FirstOrDefault(p => SheetViewParameters.Key(p) == option.Key);
                 if (parameter == null || parameter.IsReadOnly) return null;
                 return parameter.HasValue ? ModifySheetExport.DisplayValue(doc, parameter) : "";
-            });
+            }, blocks);
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             if (window.ShowDialog() == true)
             {
@@ -310,6 +348,48 @@ namespace BimTd.Revit
                 ButtonDialog.Show(ButtonName, "Updated " + SheetCount(window.Changes.Count) + ".");
             }
             return window.Back;
+        }
+
+        static void ReadBlocks(Document doc, IEnumerable<ModifySheetRenameRow> rows, IList<CreateSheetTitleBlock> blocks)
+        {
+            var byType = blocks.ToDictionary(b => b.Id);
+            using (var collector = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .OfClass(typeof(FamilyInstance)).WhereElementIsNotElementType())
+            {
+                var bySheet = collector.Cast<FamilyInstance>().ToLookup(b => b.OwnerViewId);
+                foreach (var row in rows)
+                {
+                    var placed = bySheet[row.Id].ToArray();
+                    if (placed.Length != 1)
+                    {
+                        var labels = placed.Select(b => b.Symbol.FamilyName + " : " + b.Name);
+                        row.SetBlock(null, null, placed.Length == 0 ? "None" : string.Join("  |  ", labels),
+                            placed.Length == 0 ? "This sheet has no title block." : "Multiple title blocks. Edit this sheet individually in Revit.");
+                        continue;
+                    }
+                    var instance = placed[0];
+                    CreateSheetTitleBlock original;
+                    byType.TryGetValue(instance.GetTypeId(), out original);
+                    string hint = original == null ? "Title block type is unavailable." : instance.Pinned ? "Unpin this title block in Revit first." :
+                        instance.GroupId != ElementId.InvalidElementId ? "This title block belongs to a group." : null;
+                    row.SetBlock(instance.Id, original, original == null ? instance.Name : original.Name, hint);
+                }
+            }
+        }
+
+        static void ReplaceBlock(Document doc, ModifySheetRenameRow row)
+        {
+            if (!row.BlockChanged) return;
+            var block = doc.GetElement(row.BlockId) as FamilyInstance;
+            var target = doc.GetElement(row.NewBlock.Id) as FamilySymbol;
+            if (block == null || block.OwnerViewId != row.Id || block.Pinned || block.GroupId != ElementId.InvalidElementId ||
+                block.GetTypeId() != row.OriginalBlock.Id || target == null || target.Category == null ||
+                target.Category.Id != block.Category.Id || !block.IsValidType(target.Id))
+                throw new InvalidOperationException("The title block has changed or the requested type is incompatible.");
+            if (!target.IsActive) target.Activate();
+            block.Symbol = target;
+            if (block.GetTypeId() != target.Id || block.OwnerViewId != row.Id)
+                throw new InvalidOperationException("Revit did not apply the requested title block.");
         }
 
         static IList<SheetViewportEntry> ReadViewports(Document doc, ViewSheet sheet)
@@ -465,6 +545,7 @@ namespace BimTd.Revit
                     {
                         active = row;
                         var sheet = sheets[row];
+                        ReplaceBlock(doc, row);
                         foreach (var draft in row.Fields.Values) draft.Apply(sheet);
                         if (row.NameChanged) sheet.Name = row.NewName;
                         if (sheet.Name != row.NewName || sheet.SheetNumber != row.NewNumber)

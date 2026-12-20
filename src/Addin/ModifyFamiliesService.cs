@@ -20,7 +20,7 @@ namespace BimTd.Revit
         bool matchesRevitSelection;
 
         internal ModifyFamilyRow(ElementId id, string name, ModifyFamilyCategory category, bool canRename,
-            bool canChangeCategory, string editHint, bool isInPlace = false)
+            bool canChangeCategory, string editHint, bool isInPlace = false, string familyName = null)
         {
             Id = id;
             OriginalName = this.name = name;
@@ -29,13 +29,15 @@ namespace BimTd.Revit
             CanChangeCategory = canChangeCategory;
             EditHint = editHint;
             IsInPlace = isInPlace;
+            FamilyName = familyName;
         }
 
         internal ElementId Id { get; private set; }
         internal string OriginalName { get; private set; }
         internal ModifyFamilyCategory OriginalCategory { get; private set; }
         internal bool IsInPlace { get; private set; }
-        public string Kind { get { return IsInPlace ? "Model In-Place" : "Loadable Family"; } }
+        public string FamilyName { get; private set; }
+        internal string TypeNames { get; set; }
         public bool MatchesRevitSelection
         {
             get { return matchesRevitSelection; }
@@ -82,12 +84,14 @@ namespace BimTd.Revit
     {
         internal ModifyFamilyChange(ModifyFamilyRow row, ModifyFamilyCategory target)
         {
+            FamilyName = row.FamilyName;
             Id = row.Id;
             OriginalName = row.OriginalName;
             OriginalCategory = row.OriginalCategory;
             NewName = row.ProposedName;
             NewCategory = target;
         }
+        public string FamilyName { get; private set; }
         internal readonly ElementId Id;
         internal readonly string OriginalName, NewName;
         internal readonly ModifyFamilyCategory OriginalCategory, NewCategory;
@@ -100,24 +104,117 @@ namespace BimTd.Revit
     {
         readonly Document document;
 
-        internal ModifyFamiliesService(Document document) { this.document = document; }
+        internal readonly ModifyFamilyScope Scope;
+        internal ModifyFamiliesService(Document document, ModifyFamilyScope scope)
+        {
+            this.document = document;
+            Scope = scope;
+        }
 
         internal IList<ModifyFamilyRow> List()
         {
+            if (Scope.Types) return ListTypes();
             var rows = new List<ModifyFamilyRow>();
             foreach (var family in ProjectFamilies().Where(family => family.IsUserCreated || family.IsInPlace))
             {
+                if (family.IsInPlace != (Scope.Target == FamilyTarget.InPlace) || !Scope.Includes(family.Id)) continue;
                 bool rename = !document.IsReadOnly && CanRename(family);
                 bool category = !document.IsReadOnly && CanChangeCategory(family);
                 string hint = document.IsReadOnly ? "Rename and Change Category require a writable project."
                     : family.IsInPlace ? "Change Category is unavailable for Model In-Place. Use Convert In-Place to choose a category."
                     : rename ? null : "Revit marks this family as non-editable. Rename and Change Category are unavailable.";
                 rows.Add(new ModifyFamilyRow(family.Id, family.Name, CategoryInfo(family.FamilyCategory), rename, category,
-                    hint, family.IsInPlace));
+                    hint, family.IsInPlace) {
+                        TypeNames = string.Join("\n", family.GetFamilySymbolIds().Select(document.GetElement)
+                            .OfType<FamilySymbol>().Select(symbol => symbol.Name))
+                    });
             }
 
             return rows.OrderBy(row => row.Category, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        IEnumerable<ElementType> ProjectTypes()
+        {
+            using (var collector = new FilteredElementCollector(document).WhereElementIsElementType())
+            {
+                if (Scope.Target == FamilyTarget.LoadableType) collector.OfClass(typeof(FamilySymbol));
+                foreach (var type in collector.OfType<ElementType>())
+                {
+                    var symbol = type as FamilySymbol;
+                    if (Scope.Target == FamilyTarget.LoadableType)
+                    {
+                        var family = symbol == null ? null : symbol.Family;
+                        if (family == null || family.IsInPlace || !family.IsUserCreated) continue;
+                    }
+                    else if (symbol != null || type is GroupType || type is AssemblyType || type is RevitLinkType ||
+                        type is CADLinkType || (type.Category == null && !(type is ViewFamilyType))) continue;
+                    if (!string.IsNullOrWhiteSpace(type.FamilyName) && !string.IsNullOrWhiteSpace(type.Name)) yield return type;
+                }
+            }
+        }
+
+        IList<ModifyFamilyRow> ListTypes()
+        {
+            var rows = new List<ModifyFamilyRow>();
+            foreach (var type in ProjectTypes().Where(t => Scope.Includes(t.Id)))
+            {
+                bool editable = !document.IsReadOnly && type.CanBeRenamed;
+                string hint = document.IsReadOnly ? "This project is read-only." :
+                    editable ? null : "Revit does not allow renaming this type.";
+                rows.Add(new ModifyFamilyRow(type.Id, type.Name, CategoryInfo(type.Category), editable, false, hint,
+                    familyName: type.FamilyName));
+            }
+            return rows.OrderBy(row => row.Category, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(row => row.FamilyName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        Dictionary<ElementId, ElementType> CheckTypes(IList<ModifyFamilyChange> changes)
+        {
+            if (!document.IsValidObject || document.IsReadOnly || document.IsModifiable || document.IsFamilyDocument)
+                throw new InvalidOperationException("Open a writable project and finish any active operation.");
+            var targets = changes.ToDictionary(c => c.Id);
+            var result = new Dictionary<ElementId, ElementType>();
+            // Reserve names even for types outside the selected scope, but only within their family.
+            foreach (var group in ProjectTypes().GroupBy(t => new {
+                Category = t.Category == null ? ElementId.InvalidElementId : t.Category.Id,
+                Family = t is FamilySymbol ? ((FamilySymbol)t).Family.Id : ElementId.InvalidElementId,
+                t.FamilyName }))
+            {
+                var names = new HashSet<string>(group.Where(t => !targets.ContainsKey(t.Id)).Select(t => t.Name),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var type in group.Where(t => targets.ContainsKey(t.Id)))
+                {
+                    var change = targets[type.Id];
+                    if (!Scope.Includes(type.Id) || change.ChangesCategory || type.Name != change.OriginalName ||
+                        group.Key.Category != change.OriginalCategory.Id || group.Key.FamilyName != change.FamilyName || !type.CanBeRenamed)
+                        throw new InvalidOperationException("Type changed or is read-only. Refresh " + change.OriginalName + ".");
+                    if (string.IsNullOrWhiteSpace(change.NewName) || !NamingUtils.IsValidName(change.NewName))
+                        throw new InvalidOperationException("Enter a valid type name for " + change.OriginalName + ".");
+                    if (!names.Add(change.NewName))
+                        throw new InvalidOperationException(type.FamilyName + " already has a type named " + change.NewName + ".");
+                    result.Add(type.Id, type);
+                }
+            }
+            if (result.Count != changes.Count) throw new InvalidOperationException("A selected type is no longer available.");
+            return result;
+        }
+
+        int ApplyTypes(IList<ModifyFamilyChange> changes)
+        {
+            var types = CheckTypes(changes);
+            Modify(document, "Rename family types", () =>
+            {
+                foreach (var type in types.Values) type.Name = "bimTD temporary " + Guid.NewGuid().ToString("N");
+                foreach (var change in changes)
+                {
+                    types[change.Id].Name = change.NewName;
+                    if (types[change.Id].Name != change.NewName)
+                        throw new InvalidOperationException("Revit could not rename " + change.OriginalName + ".");
+                }
+            });
+            return changes.Count;
         }
 
         internal IList<ModifyFamilyCategory> Categories(IEnumerable<ModifyFamilyRow> selection)
@@ -133,7 +230,8 @@ namespace BimTd.Revit
 
         internal void Validate(IList<ModifyFamilyChange> changes)
         {
-            CheckChanges(changes);
+            if (Scope.Types) CheckTypes(changes);
+            else CheckChanges(changes);
         }
 
         Dictionary<ElementId, Family> CheckChanges(IList<ModifyFamilyChange> changes)
@@ -165,6 +263,7 @@ namespace BimTd.Revit
         internal int Apply(IList<ModifyFamilyChange> changes)
         {
             if (changes.Count == 0) return 0;
+            if (Scope.Types) return ApplyTypes(changes);
             var families = CheckChanges(changes);
             var categoryChanges = changes.Where(change => change.ChangesCategory).ToArray();
             var typeIds = new HashSet<ElementId>(categoryChanges

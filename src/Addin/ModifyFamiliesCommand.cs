@@ -36,7 +36,7 @@ namespace BimTd.Revit
         static ModifyFamiliesSession active;
         readonly UIApplication app;
         readonly Document document;
-        readonly ModifyFamiliesService service;
+        ModifyFamiliesService service;
         readonly ModifyFamiliesWindow window;
         readonly ExternalEvent external;
         readonly Dictionary<ElementId, HashSet<ElementId>> placements = new Dictionary<ElementId, HashSet<ElementId>>();
@@ -58,24 +58,28 @@ namespace BimTd.Revit
                 return;
             }
             Stop();
-            var session = new ModifyFamiliesSession(app, document);
+            var picker = new ModifyFamilyPicker(app.ActiveUIDocument.Selection.GetElementIds().Count);
+            new WindowInteropHelper(picker).Owner = app.MainWindowHandle;
+            if (picker.ShowDialog() != true) return;
+            var scope = ModifyFamilyScope.Read(app.ActiveUIDocument, picker.Target, picker.Scope);
+            var session = new ModifyFamiliesSession(app, document, scope);
             active = session;
             try { session.window.Show(); }
             catch { session.CloseInApiContext(); throw; }
         }
 
-        ModifyFamiliesSession(UIApplication app, Document document)
+        ModifyFamiliesSession(UIApplication app, Document document, ModifyFamilyScope scope)
         {
             this.app = app;
             this.document = document;
-            service = new ModifyFamiliesService(document);
+            service = new ModifyFamiliesService(document, scope);
             var rows = service.List();
             familyIds = new HashSet<ElementId>(rows.Select(row => row.Id));
             window = new ModifyFamiliesWindow(rows,
                 selected => Queue(ui => window.EditCategories(selected, service.Categories(selected))),
                 changes => Queue(ui => Apply(changes)),
                 row => Queue(ui => GoToView(ui, row)),
-                row => Queue(ui => Convert(ui, row)));
+                row => Queue(ui => Convert(ui, row)), scope, () => Queue(ChangeScope));
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             familyByType = ReadFamilyTypes();
             RebuildPlacements();
@@ -90,6 +94,22 @@ namespace BimTd.Revit
 #if !REVIT2022
             app.SelectionChanged += OnSelectionChanged;
 #endif
+        }
+
+        void ChangeScope(UIDocument ui)
+        {
+            var picker = new ModifyFamilyPicker(ui.Selection.GetElementIds().Count, service.Scope) { Owner = window };
+            if (picker.ShowDialog() != true) return;
+            var scope = ModifyFamilyScope.Read(ui, picker.Target, picker.Scope);
+            var next = new ModifyFamiliesService(document, scope);
+            var rows = next.List();
+            service = next;
+            familyIds = new HashSet<ElementId>(rows.Select(row => row.Id));
+            familyByType = ReadFamilyTypes();
+            RebuildPlacements();
+            window.ChangeScope(scope, rows);
+            window.SetPlacements(placements.Keys, !document.IsReadOnly);
+            TrackSelection();
         }
 
         UIDocument CurrentDocument()
@@ -146,13 +166,15 @@ namespace BimTd.Revit
         {
             service.Validate(changes);
             var confirm = ButtonDialog.Create(ModifyFamiliesWindow.ButtonName);
-            confirm.MainInstruction = "Apply changes to " + changes.Count + (changes.Count == 1 ? " family?" : " families?");
+            string noun = service.Scope.Types ? (changes.Count == 1 ? " type" : " types") :
+                (changes.Count == 1 ? " family" : " families");
+            confirm.MainInstruction = "Apply changes to " + changes.Count + noun + "?";
             confirm.MainContent = "The changes also affect the placed instances of these families.";
             confirm.CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No;
             confirm.DefaultButton = TaskDialogResult.No;
             if (confirm.Show() != TaskDialogResult.Yes) return;
             int changed = service.Apply(changes);
-            ButtonDialog.Show(ModifyFamiliesWindow.ButtonName, "Changed " + changed + (changed == 1 ? " family." : " families."));
+            ButtonDialog.Show(ModifyFamiliesWindow.ButtonName, "Changed " + changed + noun + ".");
             RefreshChanges(forceFamilyRefresh: true, keepDraft: false);
             window.ShowNotice(null, false);
         }
@@ -192,6 +214,13 @@ namespace BimTd.Revit
         {
             var instance = FindInstance(ui, row.Id);
             if (instance == null) throw new InvalidOperationException("This family has no placed instance to show.");
+            var ownView = instance as View;
+            if (ownView != null)
+            {
+                if (ownView.IsTemplate) throw new InvalidOperationException("A view template cannot be opened.");
+                if (ui.ActiveView.Id != ownView.Id) ui.ActiveView = ownView;
+                return;
+            }
             var owner = document.GetElement(instance.OwnerViewId) as View;
             if (owner != null && !owner.IsTemplate)
             {
@@ -262,7 +291,7 @@ namespace BimTd.Revit
             var typeId = element.GetTypeId();
             ElementId familyId;
             if (familyByType.TryGetValue(typeId, out familyId)) return familyId;
-            if (typeId == ElementId.InvalidElementId) return ElementId.InvalidElementId;
+            if (service.Scope.Types || typeId == ElementId.InvalidElementId) return ElementId.InvalidElementId;
             var symbol = document.GetElement(typeId) as FamilySymbol;
             var family = symbol == null ? null : symbol.Family;
             return family == null ? ElementId.InvalidElementId : family.Id;
@@ -275,7 +304,8 @@ namespace BimTd.Revit
             changedElements.Clear();
 
             bool refreshFamilies = forceFamilyRefresh ||
-                changes.Any(change => change.Value is Family || familyIds.Contains(change.Key));
+                changes.Any(change => change.Value is Family || change.Value is FamilySymbol ||
+                    (service.Scope.Types && change.Value is ElementType) || familyIds.Contains(change.Key) || familyByType.ContainsKey(change.Key));
             if (refreshFamilies)
             {
                 var rows = service.List();
@@ -284,7 +314,7 @@ namespace BimTd.Revit
             }
 
             bool typesChanged = false;
-            if (refreshFamilies || changes.Any(change => change.Value is FamilySymbol || familyByType.ContainsKey(change.Key)))
+            if (refreshFamilies)
             {
                 var types = ReadFamilyTypes();
                 typesChanged = types.Count != familyByType.Count || types.Any(type =>
@@ -310,6 +340,7 @@ namespace BimTd.Revit
 
         Dictionary<ElementId, ElementId> ReadFamilyTypes()
         {
+            if (service.Scope.Types) return familyIds.ToDictionary(id => id);
             var types = new Dictionary<ElementId, ElementId>();
             using (var symbols = new FilteredElementCollector(document).OfClass(typeof(FamilySymbol)))
                 foreach (FamilySymbol symbol in symbols)

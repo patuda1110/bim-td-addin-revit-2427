@@ -15,6 +15,17 @@ namespace BimTd.Revit
     {
         readonly IList<ModifySheetRenameRow> rows;
         readonly IList<string> existingNumbers;
+        const string BlockKey = "TitleBlock";
+        readonly IList<CreateSheetTitleBlock> blocks;
+        readonly Button addBlock = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "Title Block",
+            "Add Title Block", "Review title blocks and change their types for included sheets.");
+        readonly DataGridTextColumn sheetLabel = new DataGridTextColumn { Header = "Sheet", Width = 185,
+            IsReadOnly = true, Binding = new Binding("SheetLabel") { Mode = BindingMode.OneWay } };
+        readonly DataGridTextColumn currentBlock = new DataGridTextColumn { Header = "Current Title Block", Width = 190,
+            IsReadOnly = true, Binding = new Binding("TitleBlock") { Mode = BindingMode.OneWay } };
+        readonly DataGridTemplateColumn newBlock = new DataGridTemplateColumn { Header = "New Title Block", Width = 200, IsReadOnly = true };
+        static readonly SheetViewParameterOption BlockOption = new SheetViewParameterOption {
+            Key = BlockKey, Name = "Title Block", Hint = "Replace the title block type on included sheets" };
         const string NameKey = "SheetName", NumberKey = "SheetNumber";
         readonly ScrollViewer ruleScroll;
         readonly Grid ruleBar = new Grid { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
@@ -51,8 +62,10 @@ namespace BimTd.Revit
         internal IList<ModifySheetRenameRow> Changes { get; private set; }
 
         internal ModifySheetRenameWindow(IList<ModifySheetRenameRow> sheets, IList<string> existingNumbers,
-            Func<IList<SheetViewParameterOption>> options = null, Func<ModifySheetRenameRow, SheetViewParameterOption, string> readValue = null)
+            Func<IList<SheetViewParameterOption>> options = null, Func<ModifySheetRenameRow, SheetViewParameterOption, string> readValue = null,
+            IList<CreateSheetTitleBlock> titleBlocks = null)
         {
+            blocks = titleBlocks;
             this.options = options;
             this.readValue = readValue;
             rows = sheets;
@@ -122,6 +135,16 @@ namespace BimTd.Revit
             scopes.Children.Add(specified);
             DockPanel.SetDock(add, Dock.Left);
             bottom.Children.Add(add);
+            addBlock.Height = 28;
+            addBlock.Visibility = blocks == null ? Visibility.Collapsed : Visibility.Visible;
+            addBlock.IsEnabled = rows.Count > 0;
+            addBlock.Click += (s, e) =>
+            {
+                if (grid.CommitEdit(DataGridEditingUnit.Cell, true) && grid.CommitEdit(DataGridEditingUnit.Row, true))
+                    AddAndReveal(BlockOption);
+            };
+            DockPanel.SetDock(addBlock, Dock.Left);
+            bottom.Children.Add(addBlock);
             bottom.Children.Add(error);
 
             var include = CheckColumn("Include", "Included", 70);
@@ -144,6 +167,29 @@ namespace BimTd.Revit
             previewHeader = new Style(typeof(DataGridColumnHeader), grid.ColumnHeaderStyle);
             previewHeader.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(198, 90, 17))));
             viewports.CellStyle = LockedCells("HasViewports");
+            if (blocks != null)
+            {
+                currentBlock.CellStyle = LockedCells("CanReplaceBlock");
+                currentBlock.CellStyle.Setters.Add(new Setter(ToolTipProperty, new Binding("BlockHint")));
+                newBlock.CellStyle = LockedCells("BlockEditable", true);
+                newBlock.HeaderStyle = previewHeader;
+                var picker = new FrameworkElementFactory(typeof(ComboBox));
+                picker.SetValue(ItemsControl.ItemsSourceProperty, blocks);
+                picker.SetValue(ItemsControl.DisplayMemberPathProperty, "Name");
+                picker.SetValue(AutomationProperties.NameProperty, "New Title Block");
+                picker.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 1, 3, 1));
+                picker.SetBinding(Selector.SelectedItemProperty, new Binding("NewBlock")
+                    { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+                newBlock.CellTemplate = new DataTemplate { VisualTree = picker };
+                foreach (var label in blocks.Select(b => b.Name))
+                {
+                    var sample = new TextBlock { FontSize = FontSize, FontFamily = FontFamily, Text = label };
+                    sample.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    newBlock.MinWidth = Math.Max(newBlock.MinWidth, Math.Ceiling(sample.DesiredSize.Width) + 42);
+                }
+                newBlock.Width = Math.Max(newBlock.MinWidth, 200);
+                grid.Columns.Add(currentBlock);
+            }
             grid.BeginningEdit += (s, e) =>
             {
                 var column = e.Column as SheetColumn;
@@ -286,7 +332,8 @@ namespace BimTd.Revit
             if (key == NumberKey) firstNumber = "001";
             foreach (var row in rows)
             {
-                if (key == NameKey) row.DiscardName();
+                if (key == BlockKey) row.DiscardBlock();
+                else if (key == NameKey) row.DiscardName();
                 else if (key == NumberKey) row.DiscardNumber();
                 else row.Fields.Remove(key);
                 if (rules.Count == 0)
@@ -295,6 +342,8 @@ namespace BimTd.Revit
                     row.ShowViewports = false;
                 }
             }
+            if (key == BlockKey) grid.Columns.Remove(newBlock);
+            SyncBlockColumns();
             if (rules.Count == 0) SetTableVisible(false);
             Refresh();
         }
@@ -305,13 +354,19 @@ namespace BimTd.Revit
             var choices = new[] {
                 new SheetViewParameterOption { Key = NumberKey, Name = "Sheet Number", Hint = "Renumber or edit sheet numbers" },
                 new SheetViewParameterOption { Key = NameKey, Name = "Sheet Name", Hint = "Edit sheet names" }
-            }.Concat(options == null ? Enumerable.Empty<SheetViewParameterOption>() : options())
+            }.Concat(blocks == null ? new SheetViewParameterOption[0] : new[] { BlockOption })
+                .Concat(options == null ? Enumerable.Empty<SheetViewParameterOption>() : options())
                 .Where(option => !rules.ContainsKey(option.Key)).ToList();
             if (choices.Count == 0) { error.Text = "All editable sheet parameters have been added."; error.Visibility = Visibility.Visible; return; }
             var optionToAdd = SheetViewParameterGrid.Choose(this, Title, choices, primaryAdd: true);
             if (optionToAdd == null) return;
-            AddField(optionToAdd);
-            var last = grid.Columns.Last();
+            AddAndReveal(optionToAdd);
+        }
+
+        void AddAndReveal(SheetViewParameterOption option)
+        {
+            AddField(option);
+            var last = option.Key == BlockKey ? newBlock : grid.Columns.Last();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
                 if (!grid.Columns.Contains(last)) return;
@@ -320,36 +375,62 @@ namespace BimTd.Revit
             }));
         }
 
+        void SyncBlockColumns()
+        {
+            if (blocks == null) return;
+            addBlock.IsEnabled = !rules.ContainsKey(BlockKey) && rows.Count > 0;
+            bool showLabel = rules.ContainsKey(BlockKey) && !rules.ContainsKey(NumberKey);
+            if (showLabel && !grid.Columns.Contains(sheetLabel)) grid.Columns.Insert(3, sheetLabel);
+            if (!showLabel && grid.Columns.Contains(sheetLabel)) grid.Columns.Remove(sheetLabel);
+            foreach (UIElement child in ruleBar.Children)
+                if (Grid.GetRow(child) == 0) child.Visibility = rules.Keys.Any(k => k != BlockKey) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void BlockRule(int line)
+        {
+            var picker = new SheetViewSearchCombo<CreateSheetTitleBlock>(blocks
+                .Select(b => new SheetViewSearchChoice<CreateSheetTitleBlock>(b, b.Name)).ToArray()) {
+                Height = 27, Margin = new Thickness(0, 2, 7, 1), ToolTip = "Type to find a title block by family or type name." };
+            AutomationProperties.SetName(picker, "Title Block");
+            var set = Button("Set for Included");
+            set.Margin = new Thickness(0);
+            set.IsEnabled = false;
+            picker.IsEnabled = blocks.Count > 0;
+            picker.SelectionChanged += (s, e) => set.IsEnabled = picker.Choice != null;
+            set.Click += (s, e) =>
+            {
+                var choice = picker.ExactChoice();
+                if (choice == null) return;
+                var eligible = rows.Where(r => r.BlockEditable).ToArray();
+                foreach (var row in eligible) row.NewBlock = choice.Value;
+                if (eligible.Length == 0)
+                {
+                    ruleHint.Text = "Include a sheet with one editable title block.";
+                    ruleHint.Visibility = Visibility.Visible;
+                }
+            };
+            var linePanel = new DockPanel();
+            DockPanel.SetDock(set, Dock.Right);
+            linePanel.Children.Add(set);
+            linePanel.Children.Add(picker);
+            Grid.SetRow(linePanel, line);
+            Grid.SetColumn(linePanel, 1);
+            Grid.SetColumnSpan(linePanel, 4);
+            ruleBar.Children.Add(linePanel);
+        }
+
         internal void AddField(SheetViewParameterOption option)
         {
             var key = option.Key;
             if (rows.Count == 0 || rules.ContainsKey(key)) return;
             bool number = key == NumberKey;
-            bool builtIn = number || key == NameKey;
-            string path = "Fields[" + key + "].";
-            string source = builtIn ? (number ? "CurrentNumber" : "CurrentName") : path + "Current";
-            string preview = builtIn ? (number ? "NewNumber" : "NewName") : path + "Result";
-            var current = Column(option, source, false);
-            var result = Column(option, preview, true);
-            result.HeaderStyle = previewHeader;
-            if (builtIn)
+            if (key == BlockKey)
             {
-                var hint = new Style(typeof(DataGridCell), grid.CellStyle);
-                hint.Setters.Add(new Setter(ToolTipProperty, new Binding(number ? "Number" : "OriginalName")
-                    { StringFormat = number ? "Original number: {0}" : "Original name: {0}" }));
-                current.CellStyle = hint;
-                result.CellStyle = ResultCells(number);
+                if (blocks == null) return;
+                grid.Columns.Insert(grid.Columns.IndexOf(currentBlock) + 1, newBlock);
             }
-            else
-            {
-                var drafts = rows.Select(row => new SheetParameterDraft(row, option, readValue(row, option))).ToArray();
-                for (int i = 0; i < rows.Count; i++) rows[i].Fields.Add(key, drafts[i]);
-                current.CellStyle = LockedCells(path + "Editable", true);
-                result.CellStyle = LockedCells(path + "ResultEditable", true);
-            }
+            else AddTextColumns(option, number);
             rules.Add(key, new ModifySheetRule());
-            grid.Columns.Add(current);
-            grid.Columns.Add(result);
             if (rules.Count == 1) SetTableVisible(true);
 
             var labels = new[] { "Find", "Replace with", "Prefix", "Suffix" };
@@ -367,6 +448,13 @@ namespace BimTd.Revit
                 ruleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             }
             int line = ruleBar.RowDefinitions.Count;
+            if (key != BlockKey && rules.ContainsKey(BlockKey))
+            {
+                // Keep the title block picker below the text rules and their headings.
+                line--;
+                foreach (UIElement child in ruleBar.Children)
+                    if (Grid.GetRow(child) == line) Grid.SetRow(child, line + (number ? 2 : 1));
+            }
             ruleBar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { Text = option.Name, ToolTip = option.Name, MaxWidth = 190,
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
@@ -383,6 +471,13 @@ namespace BimTd.Revit
             Grid.SetColumn(remove, labels.Length + 1);
             remove.Click += (sender, args) => RemoveField(key, Grid.GetRow(remove));
             ruleBar.Children.Add(remove);
+            SyncBlockColumns();
+            if (key == BlockKey)
+            {
+                BlockRule(line);
+                Refresh();
+                return;
+            }
             var boxes = new TextBox[labels.Length];
             for (int i = 0; i < labels.Length; i++)
             {
@@ -415,6 +510,35 @@ namespace BimTd.Revit
                 QueueRefresh();
             };
             Refresh();
+        }
+
+        void AddTextColumns(SheetViewParameterOption option, bool number)
+        {
+            var key = option.Key;
+            bool builtIn = number || key == NameKey;
+            string path = "Fields[" + key + "].";
+            string source = builtIn ? (number ? "CurrentNumber" : "CurrentName") : path + "Current";
+            string preview = builtIn ? (number ? "NewNumber" : "NewName") : path + "Result";
+            var current = Column(option, source, false);
+            var result = Column(option, preview, true);
+            result.HeaderStyle = previewHeader;
+            if (builtIn)
+            {
+                var hint = new Style(typeof(DataGridCell), grid.CellStyle);
+                hint.Setters.Add(new Setter(ToolTipProperty, new Binding(number ? "Number" : "OriginalName")
+                    { StringFormat = number ? "Original number: {0}" : "Original name: {0}" }));
+                current.CellStyle = hint;
+                result.CellStyle = ResultCells(number);
+            }
+            else
+            {
+                var drafts = rows.Select(row => new SheetParameterDraft(row, option, readValue(row, option))).ToArray();
+                for (int i = 0; i < rows.Count; i++) rows[i].Fields.Add(key, drafts[i]);
+                current.CellStyle = LockedCells(path + "Editable", true);
+                result.CellStyle = LockedCells(path + "ResultEditable", true);
+            }
+            grid.Columns.Add(current);
+            grid.Columns.Add(result);
         }
 
         ModifySheetRule GetRule(string key)
@@ -507,6 +631,7 @@ namespace BimTd.Revit
 
         static bool Matches(ModifySheetRenameRow row, string key, ModifySheetRule rule)
         {
+            if (key == BlockKey) return false;
             if (key == NameKey) return rule.Matches(row.CurrentName);
             if (key == NumberKey) return rule.Matches(row.CurrentNumber);
             var draft = row.Fields[key];
@@ -523,6 +648,12 @@ namespace BimTd.Revit
                 if (selected == 0) hint = "Please select at least one sheet.";
                 else if (!rows.Any(row => row.Included && rules.Any(pair => Matches(row, pair.Key, pair.Value))))
                     hint = "No selected sheets match the entered rules.";
+            }
+            if (rules.ContainsKey(BlockKey))
+            {
+                int locked = rows.Count(r => r.Included && !r.CanReplaceBlock);
+                if (!rows.Any(r => r.CanReplaceBlock)) hint += "  No editable title blocks.";
+                else if (locked > 0) hint += "  Title block locked on " + ModifySheetRename.SheetCount(locked) + ".";
             }
             ruleHint.Text = hint;
             ruleHint.Visibility = hint.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

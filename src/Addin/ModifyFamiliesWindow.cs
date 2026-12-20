@@ -20,7 +20,13 @@ namespace BimTd.Revit
         const string Caption = "bimTD - " + ButtonName;
         readonly DataGrid table = Table(false);
         readonly DataGrid preview = Table(true);
-        readonly TextBox keyword = Input(246, "Search families");
+        readonly TextBlock scopeLabel = Label("");
+        readonly Button categories = Button("Categories");
+        readonly Button choose = Button("Change...");
+        readonly Button reset = Button("Clear Changes");
+        readonly TextBlock noRows = Label("No matching families.");
+        readonly HashSet<string> categoryFilter = new HashSet<string>();
+        readonly TextBox keyword = Input(185, "Search families");
         readonly Button rename = Button("Rename");
         readonly Button changeCategory = Button("Change Category");
         readonly Button goToView = Button("Go to View");
@@ -50,19 +56,36 @@ namespace BimTd.Revit
         bool canConvert;
 
         internal ModifyFamiliesWindow(IList<ModifyFamilyRow> families, Action<IList<ModifyFamilyRow>> category,
-            Action<IList<ModifyFamilyChange>> applyChanges, Action<ModifyFamilyRow> navigate, Action<ModifyFamilyRow> convert)
+            Action<IList<ModifyFamilyChange>> applyChanges, Action<ModifyFamilyRow> navigate, Action<ModifyFamilyRow> convert,
+            ModifyFamilyScope scope, Action changeScope)
         {
             Setup(this, 1210, 615, 860, 440);
             var layout = new DockPanel { Margin = new Thickness(18) };
             Content = layout;
             var heading = Heading(ButtonName);
-            heading.Margin = new Thickness(0, 0, 0, 10);
-            DockPanel.SetDock(heading, Dock.Top);
-            layout.Children.Add(heading);
+            var header = new WrapPanel();
+            heading.Margin = new Thickness(0, 0, 16, 0);
+            heading.VerticalAlignment = VerticalAlignment.Center;
+            header.Children.Add(heading);
+            header.Children.Add(scopeLabel);
+            header.Children.Add(choose);
+            header.Children.Add(categories);
+            header.Margin = new Thickness(0, 0, 0, 9);
+            DockPanel.SetDock(header, Dock.Top);
+            layout.Children.Add(header);
+            choose.ToolTip = "Choose a family group, scope and name to edit. Reopen the same options to refresh.";
+            choose.Click += (sender, args) =>
+            {
+                if (!CommitEdit()) return;
+                if (changes.Count > 0 && MessageBox.Show(this, "Discard pending changes and choose families again?",
+                    Caption, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                changeScope();
+            };
+            categories.Click += (sender, args) => ChooseCategories();
 
             var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             toolbar.Children.Add(Label("Keyword"));
-            keyword.ToolTip = "Filter by family name or category.";
+            keyword.ToolTip = "Filter by family name, type name or category.";
             toolbar.Children.Add(keyword);
             rename.ToolTip = "Rename selected families using Find, Replace, Prefix and Suffix.";
             changeCategory.ToolTip = "Choose a compatible category for the selected families.";
@@ -82,6 +105,15 @@ namespace BimTd.Revit
             var navigation = new StackPanel { Orientation = Orientation.Horizontal };
             navigation.Children.Add(goToView);
             navigation.Children.Add(convertInPlace);
+            navigation.Children.Add(reset);
+            reset.Click += (sender, args) =>
+            {
+                if (!CommitEdit()) return;
+                UpdateDraft(() =>
+                {
+                    foreach (var row in rows) { row.Name = row.OriginalName; row.SetCategory(row.OriginalCategory); }
+                });
+            };
             footer.Children.Add(navigation);
             DockPanel.SetDock(footer, Dock.Bottom);
             layout.Children.Add(footer);
@@ -92,7 +124,7 @@ namespace BimTd.Revit
             DockPanel.SetDock(feedback, Dock.Bottom);
             layout.Children.Add(feedback);
 
-            var typeColumn = Column("Type", "Kind", 126, true);
+            var typeColumn = Column("Family Name", "FamilyName", 150, true);
             var categoryColumn = Column("Category", "Category", 150, true);
             var name = Column("Name", "Name", 390, false);
             table.Columns.Add(NumberColumn());
@@ -102,7 +134,6 @@ namespace BimTd.Revit
             RevitTableLayout.Apply(table, extraHeaderWidth: column => column.CanUserSort ? 24 : 0);
             var headerStyle = SortableHeader(table.ColumnHeaderStyle);
             typeColumn.HeaderStyle = categoryColumn.HeaderStyle = name.HeaderStyle = headerStyle;
-            categoryColumn.CellStyle = LockedCells(table, "CanChangeCategory");
             name.CellStyle = LockedCells(table, "CanRename");
             var trackedCell = new MultiDataTrigger();
             trackedCell.Conditions.Add(new System.Windows.Condition(new Binding("MatchesRevitSelection"), true));
@@ -114,6 +145,7 @@ namespace BimTd.Revit
 
             preview.Columns.Add(NumberColumn());
             preview.Columns.Add(Column("Category", "Category", 152, true, false));
+            preview.Columns.Add(Column("Family Name", "FamilyName", 115, true, false));
             preview.Columns.Add(Column("Name", "Name", 250, true, false));
             RevitTableLayout.Apply(preview);
             RevitTableLayout.EnableClickAwaySelection(this, preview);
@@ -126,6 +158,11 @@ namespace BimTd.Revit
             panes.Children.Add(toolbar);
             Grid.SetRow(table, 1);
             panes.Children.Add(table);
+            noRows.Foreground = Brushes.DimGray;
+            noRows.HorizontalAlignment = HorizontalAlignment.Center;
+            noRows.IsHitTestVisible = false;
+            Grid.SetRow(noRows, 1);
+            panes.Children.Add(noRows);
             var splitter = new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Stretch, Background = Brushes.Transparent, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
             Grid.SetColumn(splitter, 1);
@@ -189,7 +226,67 @@ namespace BimTd.Revit
             goToView.Click += (sender, args) => { var row = NavigationRow(); if (row != null) navigate(row); };
             convertInPlace.Click += (sender, args) => { var row = NavigationRow(); if (row != null) convert(row); };
             close.Click += (sender, args) => Close();
+            ChangeScope(scope, families);
+        }
+
+        internal void ChangeScope(ModifyFamilyScope scope, IList<ModifyFamilyRow> families)
+        {
+            keyword.Clear();
+            categoryFilter.Clear();
+            categories.Content = "Categories";
+            scopeLabel.Text = scope.Label;
+            changeCategory.Visibility = scope.Target == FamilyTarget.Loadable ? Visibility.Visible : Visibility.Collapsed;
+            convertInPlace.Visibility = scope.Target == FamilyTarget.InPlace ? Visibility.Visible : Visibility.Collapsed;
+            preview.Columns[1].Visibility = scope.Types ? Visibility.Collapsed : Visibility.Visible;
+            table.Columns[1].Visibility = preview.Columns[2].Visibility = scope.Types ? Visibility.Visible : Visibility.Collapsed;
+            table.Columns[3].Header = preview.Columns[3].Header = scope.Types ? "Type Name" : "Family Name";
+            table.Columns[2].CellStyle = scope.Target == FamilyTarget.Loadable ? LockedCells(table, "CanChangeCategory") : table.CellStyle;
+            view = null;
+            ShowNotice(null, false);
             SetRows(families, keepDraft: false);
+        }
+
+        void ChooseCategories()
+        {
+            if (!CommitEdit()) return;
+            var dialog = new Window { Owner = this };
+            Setup(dialog, 400, 455, 330, 270);
+            var panel = new DockPanel { Margin = new Thickness(16) };
+            dialog.Content = panel;
+            var header = Heading("Categories");
+            DockPanel.SetDock(header, Dock.Top);
+            panel.Children.Add(header);
+            var all = Button("All");
+            var none = Button("None");
+            var ok = Button("Apply");
+            SetPrimary(ok);
+            var cancel = Button("Cancel");
+            cancel.IsCancel = true;
+            var buttons = Actions(all, none, ok, cancel);
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            panel.Children.Add(buttons);
+            var list = new StackPanel();
+            panel.Children.Add(new ScrollViewer { Content = list, Margin = new Thickness(0, 10, 0, 0),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var options = rows.Select(r => r.OriginalCategory.Name).Distinct().OrderBy(c => c).Select(c =>
+                new CheckBox { Content = c, IsChecked = categoryFilter.Count == 0 || categoryFilter.Contains(c),
+                    Padding = new Thickness(5, 0, 0, 0), Margin = new Thickness(2, 4, 2, 4) }).ToList();
+            foreach (var option in options)
+            {
+                list.Children.Add(option);
+                option.Click += (s, e) => ok.IsEnabled = options.Any(o => o.IsChecked == true);
+            }
+            all.Click += (s, e) => { foreach (var o in options) o.IsChecked = true; ok.IsEnabled = true; };
+            none.Click += (s, e) => { foreach (var o in options) o.IsChecked = false; ok.IsEnabled = false; };
+            ok.Click += (s, e) => dialog.DialogResult = true;
+            if (dialog.ShowDialog() != true) return;
+            categoryFilter.Clear();
+            if (options.Any(o => o.IsChecked != true))
+                categoryFilter.UnionWith(options.Where(o => o.IsChecked == true).Select(o => (string)o.Content));
+            categories.Content = categoryFilter.Count == 0 ? "Categories" : "Categories (" + categoryFilter.Count + ")";
+            view.Refresh();
+            RevitTableLayout.RefreshWidths(table);
+            UpdateActions();
         }
 
         internal void SetRows(IList<ModifyFamilyRow> latest, bool keepDraft)
@@ -232,8 +329,9 @@ namespace BimTd.Revit
 
         bool Matches(ModifyFamilyRow row)
         {
-            return searchWords.All(word => HasWord(row.Name, word) || HasWord(row.OriginalName, word)
-                || HasWord(row.Category, word) || HasWord(row.OriginalCategory.Name, word) || HasWord(row.Kind, word));
+            if (categoryFilter.Count != 0 && !categoryFilter.Contains(row.OriginalCategory.Name)) return false;
+            return searchWords.All(word => HasWord(row.FamilyName, word) || HasWord(row.Name, word) || HasWord(row.OriginalName, word)
+                || HasWord(row.Category, word) || HasWord(row.OriginalCategory.Name, word) || HasWord(row.TypeNames, word));
         }
 
         static bool HasWord(string value, string word)
@@ -303,7 +401,13 @@ namespace BimTd.Revit
         void UpdateActions()
         {
             var selected = table.SelectedItems.Cast<ModifyFamilyRow>().ToArray();
-            rename.IsEnabled = !busy && selected.Any(row => row.CanRename);
+            choose.IsEnabled = !busy;
+            categories.IsEnabled = !busy && rows != null && rows.Count > 0;
+            reset.IsEnabled = !busy && changes.Count > 0;
+            noRows.Visibility = table.HasItems ? Visibility.Collapsed : Visibility.Visible;
+            rename.IsEnabled = !busy && (selected.Length == 0 ? table.Items.Cast<ModifyFamilyRow>() : selected).Any(row => row.CanRename);
+            rename.Content = selected.Length == 0 ? "Rename All" : "Rename";
+            rename.ToolTip = selected.Length == 0 ? "Rename all visible editable rows." : "Rename the selected editable rows.";
             changeCategory.IsEnabled = !busy && selected.Any(row => row.CanChangeCategory);
             apply.IsEnabled = !busy && changes.Count > 0;
             var target = NavigationRow();
@@ -325,7 +429,9 @@ namespace BimTd.Revit
         void RenameSelected()
         {
             if (!CommitEdit()) return;
-            var selected = table.SelectedItems.Cast<ModifyFamilyRow>().Where(row => row.CanRename).ToArray();
+            var targets = table.SelectedItems.Count == 0 ? table.Items.Cast<ModifyFamilyRow>() :
+                table.SelectedItems.Cast<ModifyFamilyRow>();
+            var selected = targets.Where(row => row.CanRename).ToArray();
             if (selected.Length == 0) return;
             var dialog = new RenameDraft(selected) { Owner = this };
             if (dialog.ShowDialog() != true) return;
@@ -540,13 +646,14 @@ namespace BimTd.Revit
             return layout;
         }
 
-        sealed class RenameDraft : Window
+        internal sealed class RenameDraft : Window
         {
             internal sealed class Proposal
             {
                 internal readonly ModifyFamilyRow Row;
                 internal Proposal(ModifyFamilyRow row) { Row = row; Name = row.Name; }
-                public string CurrentName { get { return Row.OriginalName; } }
+                public string FamilyName { get { return Row.FamilyName; } }
+                public string CurrentName { get { return Row.Name; } }
                 public string Name { get; set; }
             }
 
@@ -556,22 +663,85 @@ namespace BimTd.Revit
                 Setup(this, 825, 485, 680, 355);
                 Proposals = selected.Select(row => new Proposal(row)).ToArray();
                 var grid = Table(false);
-                var bulk = new BulkRenameControls(Button("Preview Names"), 95) { Margin = new Thickness(0, 0, 0, 10) };
+                var bulk = new BulkRenameControls(Button("Preview All"), 95) { Margin = new Thickness(0, 0, 0, 10) };
                 var newName = bulk.NewNameColumn("Name", new DataGridLength(310));
                 grid.Columns.Add(NumberColumn());
+                if (Proposals[0].FamilyName != null) grid.Columns.Add(Column("Family Name", "FamilyName", 150, true));
                 grid.Columns.Add(Column("Current Name", "CurrentName", 270, true));
                 grid.Columns.Add(newName);
                 grid.ItemsSource = Proposals;
                 var accept = Button("Apply");
                 SetPrimary(accept);
-                var layout = ReviewLayout(this, "Rename " + Proposals.Count + (Proposals.Count == 1 ? " family" : " families"),
+                var noun = Proposals[0].FamilyName == null ? (Proposals.Count == 1 ? " family" : " families")
+                    : (Proposals.Count == 1 ? " type" : " types");
+                var layout = ReviewLayout(this, "Rename " + Proposals.Count + noun,
                     grid, accept, Button("Cancel"));
                 DockPanel.SetDock(bulk, Dock.Top);
                 layout.Children.Insert(1, bulk);
+                var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+                var matchCase = new CheckBox { Content = "Match case", IsChecked = true, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 14, 0) };
+                var next = Button("Find Next");
+                var findAll = Button("Find All");
+                var replace = Button("Replace Next");
+                var undo = Button("Undo");
+                var status = Label("");
+                var history = new Stack<string[]>();
+                undo.IsEnabled = false;
+                foreach (var control in new FrameworkElement[] { matchCase, next, findAll, replace, undo, status })
+                    tools.Children.Add(control);
+                DockPanel.SetDock(tools, Dock.Top);
+                layout.Children.Insert(2, tools);
+                int cursor = -1;
+                Func<Proposal, bool> matches = p => bulk.Matches(p.CurrentName, matchCase.IsChecked == true);
+                Action snapshot = () => { history.Push(Proposals.Select(p => p.Name).ToArray()); undo.IsEnabled = true; };
+                Action refresh = () => { grid.Items.Refresh(); RevitTableLayout.RefreshWidths(grid); };
+                Func<bool> commit = () => grid.CommitEdit(DataGridEditingUnit.Cell, true) && grid.CommitEdit(DataGridEditingUnit.Row, true);
+                Action<bool> find = all =>
+                {
+                    if (!commit()) return;
+                    var order = grid.Items.Cast<Proposal>().ToList();
+                    grid.SelectedItems.Clear();
+                    var hits = Enumerable.Range(1, order.Count).Select(i => (cursor + i) % order.Count)
+                        .Where(i => matches(order[i])).ToList();
+                    if (hits.Count == 0) { status.Text = "No match."; cursor = -1; return; }
+                    cursor = hits[0];
+                    if (all) foreach (int i in hits) grid.SelectedItems.Add(order[i]);
+                    else grid.SelectedItem = order[cursor];
+                    grid.ScrollIntoView(order[cursor]);
+                    status.Text = hits.Count + (hits.Count == 1 ? " match" : " matches");
+                };
+                // Apply search selection after the window's click-away handler.
+                next.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => find(false)));
+                findAll.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => find(true)));
+                bulk.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((s, e) => { cursor = -1; status.Text = ""; }));
+                matchCase.Click += (s, e) => { cursor = -1; status.Text = ""; };
+                replace.Click += (s, e) =>
+                {
+                    if (!commit()) return;
+                    if (cursor < 0 || !matches((Proposal)grid.Items[cursor])) find(false);
+                    if (cursor < 0) return;
+                    var item = (Proposal)grid.Items[cursor];
+                    snapshot();
+                    item.Name = bulk.FamilyPreview(item.CurrentName, matchCase.IsChecked == true, false);
+                    refresh();
+                    Dispatcher.BeginInvoke(new Action(() => find(false)));
+                };
                 bulk.Connect(grid, newName, () =>
                 {
-                    foreach (var item in Proposals) item.Name = bulk.PreviewName(item.CurrentName);
+                    snapshot();
+                    foreach (var item in Proposals) item.Name = bulk.FamilyPreview(item.CurrentName, matchCase.IsChecked == true, true);
+                    status.Text = Proposals.Count(p => p.CurrentName != p.Name) + " changed";
                 });
+                undo.Click += (s, e) =>
+                {
+                    if (!commit() || history.Count == 0) return;
+                    var prior = history.Pop();
+                    for (int i = 0; i < prior.Length; i++) Proposals[i].Name = prior[i];
+                    undo.IsEnabled = history.Count > 0;
+                    status.Text = "";
+                    refresh();
+                };
                 accept.Click += (sender, args) =>
                 {
                     if (grid.CommitEdit(DataGridEditingUnit.Cell, true) && grid.CommitEdit(DataGridEditingUnit.Row, true))

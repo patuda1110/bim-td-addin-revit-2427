@@ -45,6 +45,10 @@ Trong **Modify Sheet**, bạn sẽ thấy tổng số sheet. Bấm **+ Parameter
 
 ![So sánh và sửa nhiều sheet](docs/ui/rename-sheets.png)
 
+Để đổi khung tên hàng loạt, bấm **+ Title Block**. Tick **Include**, tìm loại khung tên ở phía trên rồi bấm **Set for Included**. Bạn có thể chỉnh lại từng dòng ở **New Title Block**. Đối chiếu với **Current Title Block** rồi bấm **Apply**. bimTD giữ nguyên các sheet thiếu khung tên, có nhiều khung tên hoặc có khung tên bị ghim hay thuộc group. Di chuột lên ô xám để xem lý do.
+
+![Đổi loại khung tên trên các sheet đã chọn](docs/ui/modify-title-block.png)
+
 </details>
 
 <details>
@@ -77,9 +81,21 @@ Trong **Modify Sheet**, bạn sẽ thấy tổng số sheet. Bấm **+ Parameter
 
 ![Giao diện Create Families](docs/ui/create-families.png)
 
-**Modify Families** · Tìm family theo tên, đổi tên hoặc Category rồi xem các thay đổi trong **Preview** trước khi áp dụng.
+**Modify Families** · Chọn nhóm và phạm vi **All Families**, **Active View** hoặc **Selection**. Phạm vi dựa trên view hoặc các đối tượng đang chọn lúc bấm **Continue**. Bấm **Change...** để chọn lại.
+
+- **Loadable Families** cho phép chọn **Family Name** hoặc **Type Name**. Phạm vi toàn dự án bao gồm cả family chưa đặt. Chọn **Family Name** để đổi Category nếu Revit cho phép.
+- **System Families** chỉ sửa **Type Name**. Tên family hệ thống do Revit quản lý.
+- **Model In-Place** hỗ trợ đổi tên và **Convert In-Place**.
+
+![Chọn nhóm family và phạm vi](docs/ui/modify-family-group.png)
+
+Lọc theo **Categories** hoặc nhập từ khóa. Chọn các hàng cần sửa rồi bấm **Rename**. Khi chưa chọn hàng, **Rename All** áp dụng cho các hàng đang hiển thị được phép sửa. **Preview** bên phải vẫn giữ các thay đổi đã soạn khi đổi bộ lọc. Kiểm tra toàn bộ danh sách trước khi bấm **Apply** vì đổi tên sẽ ảnh hưởng mọi instance dùng family hoặc type đó trong dự án.
 
 ![Giao diện Modify Families](docs/ui/modify-families.png)
+
+Trong **Rename**, dùng **Find Next** hoặc **Find All** để tìm. **Match case** phân biệt chữ hoa và chữ thường. **Replace Next** thay từng tên, còn **Preview All** áp dụng quy tắc cho toàn bộ danh sách trong hộp thoại. Tiền tố và hậu tố đã có sẽ được giữ một lần. Bạn cũng có thể sửa trực tiếp ô **New Name**, hoàn tác quy tắc vừa thử bằng **Undo** rồi bấm **Apply** để đưa kết quả về bảng xem trước.
+
+![Đổi tên type hàng loạt](docs/ui/modify-family-rename.png)
 
 </details>
 
