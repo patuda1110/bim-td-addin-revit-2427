@@ -45,7 +45,7 @@ Trong **Modify Sheet**, bạn sẽ thấy tổng số sheet. Bấm **+ Parameter
 
 ![So sánh và sửa nhiều sheet](docs/ui/rename-sheets.png)
 
-Bấm **Show Title Block** để xem tên family và type khung tên trên từng sheet. Bấm vào ô **Title Block** rồi chọn loại mới. Dòng đó tự tích **Include**. Để đổi nhiều sheet, tích **Include** cho các dòng cần sửa, chọn loại ở trên và bấm **Set for Included**. Các ô đã sửa hiện chữ cam. Bấm **Apply** để xác nhận. Di chuột lên ô xám để xem lý do khóa, ví dụ sheet thiếu khung tên, có nhiều khung tên hoặc khung tên đang ghim hay nằm trong group.
+Bấm **Show Title Block** để xem tên family và type khung tên trên từng sheet. Giữ **Ctrl** để chọn từng hàng hoặc **Shift** để chọn một dải. Mở danh sách **Title Block** ở một hàng đang tô xanh và chọn loại mới. Các sheet trong vùng chọn có thay đổi sẽ tự tích **Include**. Để đổi theo những hàng đã tích **Include**, chọn loại ở phía trên và bấm **Set for Included**. Các ô đã sửa hiện chữ cam. Bấm **Apply** để xác nhận. Di chuột lên ô xám để xem lý do khóa, ví dụ sheet thiếu khung tên, có nhiều khung tên hoặc khung tên đang ghim hay nằm trong group.
 
 ![Đổi loại khung tên trên các sheet đã chọn](docs/ui/modify-title-block.png)
 

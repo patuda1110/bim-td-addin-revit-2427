@@ -53,7 +53,7 @@ namespace BimTd.Revit
             }
         }
 
-        static T Ancestor<T>(DependencyObject source) where T : DependencyObject
+        internal static T Ancestor<T>(DependencyObject source) where T : DependencyObject
         {
             for (var item = source; item != null; item = item is Visual
                 ? VisualTreeHelper.GetParent(item) : LogicalTreeHelper.GetParent(item))

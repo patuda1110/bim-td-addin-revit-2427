@@ -381,7 +381,7 @@ namespace BimTd.Revit
             };
         }
 
-        static Action BindDropdownPick(ComboBox combo, Action picked)
+        internal static Action BindDropdownPick(ComboBox combo, Action picked)
         {
             bool acceptedChoice = false;
             MouseButtonEventHandler chooseItem = (sender, args) =>

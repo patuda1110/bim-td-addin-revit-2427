@@ -434,6 +434,25 @@ class ModifySheetRenameTests
     {
         var visualRow = (DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(item);
         var cell = Descendants<DataGridCell>(visualRow).Single(c => c.Column == grid.Columns[3]);
+        ClickGridItem(cell, modifiers);
+    }
+
+    static void ClickGridItem(UIElement cell, ModifierKeys modifiers)
+    {
+        WithModifiers(modifiers, () =>
+        {
+            var down = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = Mouse.PreviewMouseDownEvent };
+            cell.RaiseEvent(down);
+            down.RoutedEvent = Mouse.MouseDownEvent;
+            cell.RaiseEvent(down);
+            cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = Mouse.MouseUpEvent });
+        });
+    }
+
+    static void WithModifiers(ModifierKeys modifiers, Action action)
+    {
         var previous = new byte[256];
         Check(GetKeyboardState(previous), "Could not inspect keyboard modifiers.");
         var keys = (byte[])previous.Clone();
@@ -442,10 +461,7 @@ class ModifySheetRenameTests
         try
         {
             Check(SetKeyboardState(keys), "Could not set modifiers on the test thread.");
-            cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseDownEvent });
-            cell.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
-                { RoutedEvent = Mouse.MouseUpEvent });
+            action();
         }
         finally { SetKeyboardState(previous); }
     }
@@ -454,7 +470,7 @@ class ModifySheetRenameTests
     {
         var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(grid), Environment.TickCount, Key.Space)
             { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-        grid.RaiseEvent(key);
+        WithModifiers(ModifierKeys.None, () => grid.RaiseEvent(key));
         Check(key.Handled, "Space was not handled by the checkbox column. Modifiers " + Keyboard.Modifiers + " selected " + grid.SelectedItems.Count);
     }
 
@@ -497,6 +513,79 @@ class ModifySheetRenameTests
             var last = Descendants<DataGridColumnHeader>(grid).Single(h => h.Column == grid.Columns.Last(c => c.Visibility == Visibility.Visible));
             Check(last.TranslatePoint(new Point(), grid).X + last.ActualWidth >= viewer.ViewportWidth - 1, "Trailing space.");
         }
+    }
+
+    static void BlockSelection()
+    {
+        var old = new CreateSheetTitleBlock(new Autodesk.Revit.DB.ElementId(71), "A1 : Standard");
+        var target = new CreateSheetTitleBlock(new Autodesk.Revit.DB.ElementId(72), "A1 : Construction");
+        var rows = Enumerable.Range(1, 80).Select(i => Row(i, "Plan " + i)).ToArray();
+        foreach (var r in rows) r.SetBlock(null, old, old.Name, null);
+        rows[2].SetBlock(null, null, "None", "No title block");
+        rows[4].SetBlock(null, old, old.Name, "Pinned");
+        rows[6].Included = true;
+        var window = new ModifySheetRenameWindow(rows, rows.Select(r => r.Number).ToArray(), titleBlocks: new[] { old, target });
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -10000;
+        try
+        {
+            window.Show();
+            Layout(window);
+            Descendants<Button>(window).Single(b => Equals(b.Content, "Show Title Block")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Layout(window);
+            var grid = Descendants<DataGrid>(window).Single();
+            Func<int, ModifierKeys, ComboBox> hit = (index, keys) =>
+            {
+                var panel = Descendants<Grid>(grid.Columns[4].GetCellContent(rows[index])).First();
+                var box = panel.Children.OfType<ComboBox>().Single();
+                ClickGridItem(panel.Children.OfType<Border>().Single(), keys);
+                Layout(window);
+                Check(box.IsDropDownOpen == (keys == ModifierKeys.None), "Wrong dropdown state at " + index);
+                return box;
+            };
+            var picker = hit(0, ModifierKeys.None);
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            hit(3, ModifierKeys.Shift);
+            hit(5, ModifierKeys.Control);
+            Check(grid.SelectedItems.Count == 5, "Shift/Ctrl selection in Title Block");
+            picker = hit(1, ModifierKeys.None);
+            Check(grid.SelectedItems.Count == 5, "Lost multi-selection while opening the dropdown.");
+            picker.SelectedItem = target;
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            Check(grid.SelectedItems.Count == 5 && rows.Where(r => r.Changed).SequenceEqual(new[] { rows[0], rows[1], rows[3], rows[5] }),
+                "Dropdown did not update exactly the highlighted eligible sheets.");
+            rows[3].NewBlock = old;
+            picker = hit(0, ModifierKeys.None);
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            Check(rows[3].NewBlock == old, "Opening a dropdown silently replaced a different value.");
+            picker = hit(0, ModifierKeys.None);
+            var selected = (ComboBoxItem)picker.ItemContainerGenerator.ContainerFromItem(target);
+            selected.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = Mouse.PreviewMouseUpEvent });
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            Check(rows[3].NewBlock == target, "Re-selecting an unchanged value did not fill mixed rows.");
+            picker = hit(7, ModifierKeys.None);
+            picker.SelectedItem = target;
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            Check(rows[7].NewBlock == target && !rows[6].Changed && grid.SelectedItems.Count == 1, "Outside click changed the group.");
+            grid.SelectAll();
+            picker = hit(1, ModifierKeys.None);
+            picker.SelectedItem = old;
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            Check(!rows.Any(r => r.Changed), "Restoring the original block failed.");
+            picker = hit(0, ModifierKeys.None);
+            picker.SelectedItem = target;
+            picker.IsDropDownOpen = false;
+            Layout(window);
+            Check(rows[79].Changed && rows.Count(r => r.Changed) == 78 && !rows[4].Included, "Virtualized or locked rows mishandled.");
+        }
+        finally { window.Close(); }
     }
 
     static void Blocks(string folder)
@@ -751,6 +840,8 @@ class ModifySheetRenameTests
                     return File.Exists(path) ? Assembly.LoadFrom(path) : null;
                 };
             string folder = args.Length > 1 ? Path.GetDirectoryName(args[1]) : null;
+            BlockSelection();
+            Console.WriteLine("PASS Modify Sheet Ctrl/Shift, dropdown re-selection, cancel, locked and off-screen title blocks.");
             Blocks(folder);
             Families(folder);
             Console.WriteLine("PASS 5 tabs, workset rules, backup isolation, Excel, title block dropdown, type name editing, scope and undo.");

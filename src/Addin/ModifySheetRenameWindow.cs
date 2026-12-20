@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -132,7 +133,7 @@ namespace BimTd.Revit
             scopes.Children.Add(specified);
             DockPanel.SetDock(add, Dock.Left);
             bottom.Children.Add(add);
-            showBlock.ToolTip = "Show the title block on each sheet. Choose a type directly or set it for all included sheets.";
+            showBlock.ToolTip = "Choose a title block on a highlighted row to update all highlighted sheets, or use Set for Included.";
             showBlock.Visibility = blocks == null ? Visibility.Collapsed : Visibility.Visible;
             showBlock.IsEnabled = rows.Count > 0;
             showBlock.Click += (s, e) =>
@@ -180,20 +181,26 @@ namespace BimTd.Revit
                 label.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
                 label.SetBinding(TextBlock.TextProperty, new Binding("TitleBlock"));
                 panel.AppendChild(label);
-                var picker = new FrameworkElementFactory(typeof(ComboBox), "BlockPicker");
+                var picker = new FrameworkElementFactory(typeof(BlockPicker), "BlockPicker");
                 picker.SetValue(ItemsControl.ItemsSourceProperty, blocks);
                 picker.SetValue(ItemsControl.DisplayMemberPathProperty, "Name");
                 picker.SetValue(Selector.IsSynchronizedWithCurrentItemProperty, false);
                 picker.SetValue(AutomationProperties.NameProperty, "Title Block");
                 picker.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 1, 3, 1));
                 picker.SetValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
-                picker.SetBinding(ToolTipProperty, new Binding("TitleBlock") { StringFormat = "Original: {0}" });
                 picker.SetBinding(Selector.SelectedItemProperty, new Binding("NewBlock")
                     { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
                 panel.AppendChild(picker);
+                // Let the DataGrid handle Ctrl/Shift clicks even over the dropdown arrow.
+                var hit = new FrameworkElementFactory(typeof(Border), "BlockHit");
+                hit.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+                hit.SetBinding(ToolTipProperty, new Binding("TitleBlock"));
+                hit.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(OpenBlockPicker));
+                panel.AppendChild(hit);
                 var template = new DataTemplate { VisualTree = panel };
                 var locked = new DataTrigger { Binding = new Binding("CanReplaceBlock"), Value = false };
                 locked.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed, "BlockPicker"));
+                locked.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed, "BlockHit"));
                 template.Triggers.Add(locked);
                 var editable = new DataTrigger { Binding = new Binding("CanReplaceBlock"), Value = true };
                 editable.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed, "BlockLabel"));
@@ -231,6 +238,64 @@ namespace BimTd.Revit
             SetTableVisible(false);
             foreach (var row in rows) row.PropertyChanged += (s, e) => { if (e.PropertyName != "ShowViewports") QueueRefresh(); };
             Refresh();
+        }
+
+        void OpenBlockPicker(object sender, MouseButtonEventArgs args)
+        {
+            if (args.ChangedButton != MouseButton.Left || Keyboard.Modifiers != ModifierKeys.None) return;
+            var cell = RevitTableLayout.FindCell((Border)sender);
+            var row = cell == null ? null : cell.DataContext as ModifySheetRenameRow;
+            if (row == null || !row.CanReplaceBlock) return;
+            if (cell.IsSelected && grid.SelectedItems.Count > 1)
+            {
+                cell.Focus();
+                args.Handled = true;
+            }
+            // A normal click outside the selection must first establish a new Shift anchor.
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (!cell.IsVisible || cell.DataContext != row || !cell.IsSelected) return;
+                var panel = VisualTreeHelper.GetParent((Border)sender) as Grid;
+                if (panel == null) return;
+                var picker = panel.Children.OfType<BlockPicker>().Single();
+                picker.Focus();
+                picker.IsDropDownOpen = true;
+            }));
+        }
+
+        public sealed class BlockPicker : ComboBox
+        {
+            ModifySheetRenameRow[] targets;
+            ModifySheetRenameRow source;
+            object original;
+
+            public BlockPicker()
+            {
+                DropDownOpened += (sender, args) =>
+                {
+                    source = DataContext as ModifySheetRenameRow;
+                    original = SelectedItem;
+                    var table = SheetSelectionUi.Ancestor<DataGrid>(this);
+                    if (source != null && table != null && table.SelectedItems.Contains(source))
+                        targets = table.SelectedItems.Cast<ModifySheetRenameRow>().Where(r => r.CanReplaceBlock).ToArray();
+                };
+                // Picking the existing value is still an explicit choice for mixed selections.
+                SheetViewParameterGrid.BindDropdownPick(this, ApplyChoice);
+                DropDownClosed += (sender, args) =>
+                {
+                    if (SelectedItem != original) ApplyChoice();
+                    targets = null;
+                    original = source = null;
+                };
+            }
+
+            void ApplyChoice()
+            {
+                var choice = SelectedItem as CreateSheetTitleBlock;
+                if (choice == null || targets == null || DataContext != source) return;
+                foreach (var row in targets) row.NewBlock = choice;
+                targets = null;
+            }
         }
 
         void Renumber(bool allSheets)
