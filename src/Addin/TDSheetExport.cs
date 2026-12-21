@@ -42,18 +42,20 @@ namespace BimTd.Revit
         readonly Dictionary<TDItem, View> views = new Dictionary<TDItem, View>();
         readonly DateTime now = DateTime.Now;
         internal TDSheetExport(UIDocument ui)
+            : this(ui.Document,new HashSet<ElementId>(ui.GetOpenUIViews().Select(v=>v.ViewId)),ui.ActiveView.Id) { }
+
+        internal TDSheetExport(Document doc, HashSet<ElementId> open, ElementId current)
         {
-            var doc = ui.Document;
-            var open = new HashSet<ElementId>(ui.GetOpenUIViews().Select(v=>v.ViewId));
-            Read(doc, false, open, ui.ActiveView.Id);
+            Read(doc, false, open, current);
             var links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>()
                 .Select(l=>l.GetLinkDocument()).Where(d=>d!=null).Distinct();
-            foreach (var link in links) Read(link,true,open,ui.ActiveView.Id);
+            foreach (var link in links) Read(link,true,open,current);
             Data.Dwg.AddRange(BaseExportOptions.GetPredefinedSetupNames(doc));
             Data.Dgn.AddRange(DGNExportOptions.GetPredefinedSetupNames(doc));
             Data.Papers.AddRange(Enum.GetNames(typeof(ExportPaperFormat)));
             Data.Quality.AddRange(Enum.GetNames(typeof(PDFExportQualityType)).Select(n=>n.Replace("DPI","")));
             TDSheetPdf.Discover(doc,Data);
+            TDSheetIfc.Discover(doc,Data);
             Data.Run = Run;
             Data.SaveSet = delegate(string name)
             {
@@ -111,6 +113,11 @@ namespace BimTd.Revit
                         if (p.Definition != null) Data.Keys.Add(p.Definition.Name);
                 var row = new TDItem { Id = (linked ? doc.Title + "|" : "") + v.UniqueId, Sheet = sheet != null, Linked = linked, ThreeD = v is View3D,
                     Active = !linked && current == v.Id, Open = !linked && open.Contains(v.Id) };
+                if (sheet==null)
+                {
+                    try { var style=v.DisplayStyle; row.Shaded=style!=DisplayStyle.HLR && style!=DisplayStyle.Wireframe && style!=DisplayStyle.Undefined; }
+                    catch(Autodesk.Revit.Exceptions.InvalidOperationException) { }
+                }
                 row.Fields["Project"] = source;
                 row.Fields["Name"] = v.Name;
                 row.Fields["Number"] = sheet == null ? "" : sheet.SheetNumber;
@@ -126,7 +133,7 @@ namespace BimTd.Revit
                 {
                     row.Fields["Revision"] = Value(sheet.get_Parameter(BuiltInParameter.SHEET_CURRENT_REVISION));
                     var box = sheet.Outline;
-                    row.Fields["Size"] = Math.Round((box.Max.U-box.Min.U)*304.8) + " x " + Math.Round((box.Max.V-box.Min.V)*304.8) + " mm";
+                    row.Fields["Size"] = TDPlan.SheetSize((box.Max.U-box.Min.U)*304.8,(box.Max.V-box.Min.V)*304.8);
                 }
                 if (sets.ContainsKey(v.Id)) row.Sets.AddRange(sets[v.Id]);
                 row.Fields["Set"] = String.Join(", ",row.Sets);
@@ -139,6 +146,7 @@ namespace BimTd.Revit
 
         internal void Run(TDJob job, TDProfile p)
         {
+            p=p.ForJob(job);
             var target = Path.GetFullPath(Path.Combine(p.Folder,job.Target));
             if (job.Format=="PDF" && TDSheetPdf.Interactive(p))
             {
@@ -156,7 +164,7 @@ namespace BimTd.Revit
                 if (!Write(batch,job,temp,stem,p)) throw new IOException("Revit declined this export.");
                 var outputs = Directory.GetFiles(temp,"*",SearchOption.AllDirectories);
                 var extensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetExtension(target) };
-                if (job.Format=="TIFF") extensions.Add(".tif");
+                if (extensions.Contains(".tiff")) extensions.Add(".tif");
                 var main=outputs.Where(f=>Path.GetDirectoryName(f)==temp && extensions.Contains(Path.GetExtension(f))).ToList();
                 var file = main.Count == 1 ? main[0] : main.FirstOrDefault(f=>String.Equals(Path.GetFileName(f),Path.GetFileName(target),StringComparison.OrdinalIgnoreCase));
                 if (file == null || new FileInfo(file).Length == 0) throw new IOException("Missing or empty output. "+String.Join(", ",outputs.Select(Path.GetFileName)));
@@ -179,6 +187,22 @@ namespace BimTd.Revit
             }
         }
 
+        static void Cad(ACADExportOptions o,TDProfile p)
+        {
+            if(!p.CadOverride) return;
+            o.FileVersion=(ACADVersion)Enum.Parse(typeof(ACADVersion),p.CadVersion);
+            o.TargetUnit=(ExportUnit)Enum.Parse(typeof(ExportUnit),p.CadUnit);
+            o.ExportOfSolids=(SolidGeometry)Enum.Parse(typeof(SolidGeometry),p.CadSolid);
+            o.LineScaling=(LineScaling)Enum.Parse(typeof(LineScaling),p.CadLine);
+            o.Colors=(ExportColorMode)Enum.Parse(typeof(ExportColorMode),p.CadColors);
+            o.SharedCoords=p.CadShared;
+            o.ExportingAreas=p.CadAreas;
+            o.PreserveCoincidentLines=p.CadCoincident;
+            o.HideReferencePlane=p.CadPlanes;
+            o.HideScopeBox=p.CadScope;
+            o.HideUnreferenceViewTags=p.CadTags;
+        }
+
         static bool Write(List<View> batch, TDJob job, string folder, string name, TDProfile p)
         {
             var first = batch.First();
@@ -190,6 +214,7 @@ namespace BimTd.Revit
             {
                 using (var o = p.Dwg=="Default" ? new DWGExportOptions() : DWGExportOptions.GetPredefinedOptions(doc,p.Dwg))
                 {
+                    Cad(o,p);
                     o.MergedViews = !p.Xrefs;
                     return doc.Export(folder,name,ids,o);
                 }
@@ -197,7 +222,10 @@ namespace BimTd.Revit
             if (format == "DXF")
             {
                 using (var o = p.Dwg=="Default" ? new DXFExportOptions() : DXFExportOptions.GetPredefinedOptions(doc,p.Dwg))
+                {
+                    Cad(o,p);
                     return doc.Export(folder,name,ids,o);
+                }
             }
             if (format == "DGN")
             {
@@ -208,7 +236,14 @@ namespace BimTd.Revit
                         string version = first is View3D ? "3D" : "2D";
                         var seed=Path.Combine(Path.GetDirectoryName(typeof(Document).Assembly.Location),"ACADInterop","V8-Metric-Seed"+version+".dgn");
                         if (File.Exists(seed)) { o.FileVersion=DGNFileFormat.DGNVersion8; o.SeedName=seed; }
-                        o.MergedViews=true;
+                        o.MergedViews=!p.DgnRefs;
+                    }
+                    if (!String.IsNullOrWhiteSpace(p.Seed))
+                    {
+                        var seed=Environment.ExpandEnvironmentVariables(p.Seed);
+                        if (!File.Exists(seed) || !String.Equals(Path.GetExtension(seed),".dgn",StringComparison.OrdinalIgnoreCase))
+                            throw new ArgumentException("Choose an existing DGN seed file.");
+                        o.FileVersion=DGNFileFormat.DGNVersion8; o.SeedName=seed;
                     }
                     return doc.Export(folder,name,ids,o);
                 }
@@ -219,7 +254,11 @@ namespace BimTd.Revit
                 foreach (var view in batch) set.Insert(view);
                 DWFExportOptions o = format=="DWF" ? new DWFExportOptions() : new DWFXExportOptions();
                 o.MergedViews = true;
-                o.ExportObjectData = p.Properties;
+                o.ExportObjectData=p.DwfProperties;
+                o.ImageQuality=(DWFImageQuality)Enum.Parse(typeof(DWFImageQuality),p.DwfQuality);
+                o.ImageFormat=(DWFImageFormat)Enum.Parse(typeof(DWFImageFormat),p.DwfImage);
+                if(p.DwfPaper!="Default") o.PaperFormat=(ExportPaperFormat)Enum.Parse(typeof(ExportPaperFormat),p.DwfPaper);
+                if(p.DwfOrientation!="Auto") o.PortraitLayout=p.DwfOrientation=="Portrait";
                 o.CropBoxVisible = !p.HideCrop;
                 o.ExportTexture=p.Textures;
                 o.ExportingAreas=p.Areas;
@@ -233,52 +272,21 @@ namespace BimTd.Revit
             if (format == "NWC")
             {
                 if (!OptionalFunctionalityUtils.IsNavisworksExporterAvailable()) throw new InvalidOperationException("Install the Revit Navisworks exporter.");
-                using (var o = new NavisworksExportOptions { ExportScope = NavisworksExportScope.View, ViewId = first.Id,
+                using (var o = new NavisworksExportOptions { ExportScope=p.NwcModel ? NavisworksExportScope.Model : NavisworksExportScope.View, ViewId=first.Id,
+                    Parameters=(NavisworksParameters)Enum.Parse(typeof(NavisworksParameters),p.NwcParameters),
+                    ConvertLinkedCADFormats=p.NwcCad, ConvertLights=p.NwcLights, DivideFileIntoLevels=p.NwcLevels,
+                    FindMissingMaterials=p.NwcMaterials, ExportRoomGeometry=p.NwcRooms, ExportRoomAsAttribute=p.NwcRoomData,
+                    ExportUrls=p.NwcUrls, ExportElementIds=p.NwcIds, ExportParts=p.NwcParts,
+                    FacetingFactor=Double.Parse(p.NwcFactor,System.Globalization.CultureInfo.InvariantCulture),
                     ExportLinks = p.Links, ConvertElementProperties = p.Properties, Coordinates = p.Shared ? NavisworksCoordinates.Shared : NavisworksCoordinates.Internal })
                     doc.Export(folder,name,o);
                 return true;
             }
-            if (format == "IFC")
+            if (format=="IFC") return TDSheetIfc.Write(first,folder,name,p);
+            if (format=="XML")
             {
-                using (var t = new Transaction(doc,"TDSheet IFC export"))
-                using (var o = new IFCExportOptions { FilterViewId = first.Id, FileVersion = (IFCVersion)Enum.Parse(typeof(IFCVersion),p.Ifc) })
-                {
-                    o.SpaceBoundaryLevel=Int32.Parse(p.Boundary);
-                    o.ExportBaseQuantities=p.Quantities;
-                    o.WallAndColumnSplitting=p.SplitWalls;
-                    t.Start();
-                    try { return doc.Export(folder,name,o); }
-                    finally { t.RollBack(); }
-                }
-            }
-            if (format == "XML")
-            {
-                using (var writer = XmlWriter.Create(Path.Combine(folder,name+".xml"),new XmlWriterSettings { Indent = true }))
-                {
-                    writer.WriteStartElement("View");
-                    writer.WriteAttributeString("name",first.Name);
-                    writer.WriteAttributeString("project",doc.Title);
-                    if (p.ProjectXml && doc.ProjectInformation!=null)
-                    {
-                        writer.WriteStartElement("ProjectInformation");
-                        foreach (Parameter info in doc.ProjectInformation.Parameters)
-                        {
-                            writer.WriteStartElement("Parameter");
-                            writer.WriteAttributeString("name",info.Definition.Name);
-                            writer.WriteString(Value(info));
-                            writer.WriteEndElement();
-                        }
-                        writer.WriteEndElement();
-                    }
-                    foreach (Parameter parameter in first.Parameters)
-                    {
-                        writer.WriteStartElement("Parameter");
-                        writer.WriteAttributeString("name",parameter.Definition.Name);
-                        writer.WriteString(Value(parameter));
-                        writer.WriteEndElement();
-                    }
-                    writer.WriteEndElement();
-                }
+                var item=job.Items.First();
+                WriteXml(first,item,Path.Combine(folder,name+".xml"),p);
                 return true;
             }
             if (format=="HTML")
@@ -301,10 +309,53 @@ namespace BimTd.Revit
             }
             else
             {
+                format=Path.GetExtension(job.Target).TrimStart('.').ToUpperInvariant();
                 string imageType=format=="JPG" ? "JPEG"+p.Jpeg : format=="TGA" ? "TARGA" : format;
                 WriteImage(doc,first.Id,folder,(ImageFileType)Enum.Parse(typeof(ImageFileType),imageType),p);
             }
             return true;
+        }
+
+        static void WriteXml(View view,TDItem item,string path,TDProfile p)
+        {
+            bool fragment=p.XmlMode=="Fragment";
+            using(var w=XmlWriter.Create(path,new XmlWriterSettings { Indent=true, OmitXmlDeclaration=fragment,
+                ConformanceLevel=fragment ? ConformanceLevel.Fragment : ConformanceLevel.Document }))
+            {
+                if(!fragment)
+                {
+                    w.WriteStartElement(XmlConvert.VerifyNCName(p.XmlRoot));
+                    w.WriteAttributeString("name",view.Name);
+                    w.WriteAttributeString("project",item.Project);
+                }
+                if(p.ProjectXml && view.Document.ProjectInformation!=null)
+                {
+                    w.WriteStartElement("ProjectInformation");
+                    WriteParameters(w,view.Document.ProjectInformation);
+                    w.WriteEndElement();
+                }
+                if(!p.XmlCustom) WriteParameters(w,view);
+                else
+                {
+                    if(p.XmlFields.Length==0) throw new ArgumentException("Add an XML element first.");
+                    for(int i=0;i<p.XmlFields.Length;i+=3)
+                    {
+                        string key=p.XmlFields[i];
+                        w.WriteElementString(XmlConvert.VerifyNCName(p.XmlFields[i+1]),key=="" ? TDPlan.Expand(p.XmlFields[i+2],item) : item.Get(key));
+                    }
+                }
+                if(!fragment) w.WriteEndElement();
+            }
+        }
+        static void WriteParameters(XmlWriter writer,Element element)
+        {
+            foreach(Parameter field in element.Parameters)
+            {
+                writer.WriteStartElement("Parameter");
+                writer.WriteAttributeString("name",field.Definition.Name);
+                writer.WriteString(Value(field));
+                writer.WriteEndElement();
+            }
         }
 
         static void WriteImage(Document doc,ElementId id,string folder,ImageFileType type,TDProfile p)
@@ -312,9 +363,14 @@ namespace BimTd.Revit
             using (var o=new ImageExportOptions { ExportRange=ExportRange.SetOfViews, FilePath=Path.Combine(folder,"preview"),
                 ImageResolution=(ImageResolution)Enum.Parse(typeof(ImageResolution),"DPI_"+p.ImageDpi),
                 FitDirection=(FitDirectionType)Enum.Parse(typeof(FitDirectionType),p.ImageAxis),
-                ZoomType=ZoomFitType.FitToPage, PixelSize=Int32.Parse(p.Pixels), HLRandWFViewsFileType=type, ShadowViewsFileType=type })
+                ZoomType=ZoomFitType.FitToPage, PixelSize=p.ImageScale=="Zoom"?1024:Int32.Parse(p.Pixels), HLRandWFViewsFileType=type, ShadowViewsFileType=type })
             {
                 o.SetViewsAndSheets(new List<ElementId> { id });
+                if(p.ImageScale=="Zoom")
+                {
+                    o.ZoomType=ZoomFitType.Zoom;
+                    o.Zoom=Int32.Parse(p.ImageZoom);
+                }
                 doc.ExportImage(o);
             }
         }

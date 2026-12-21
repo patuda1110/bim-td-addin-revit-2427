@@ -10,6 +10,7 @@ namespace BimTd.Revit
 {
     public sealed class TDProfile
     {
+        public string Prefix="", Suffix="";
         public string Pattern = "{Number} - {Name}", Folder = "", Subfolder = "", Bundle = "{Project} - {Date}";
         public string[] Formats = { "PDF" }, Columns = new string[0], Selection = new string[0];
         public string Paper = "Default", Orientation = "Landscape", Color = "Color", Scale = "100", Quality = "300";
@@ -23,6 +24,26 @@ namespace BimTd.Revit
         public bool Quantities, SplitWalls, Textures, Areas, ProjectXml;
         public string[] Overrides = new string[0];
 
+        public string CadVersion="Default", CadUnit="Default", CadSolid="Polymesh", CadLine="ModelSpace", CadColors="IndexColors", Seed="";
+        public bool CadOverride, CadShared, CadPlanes=true, CadScope=true, CadTags=true, CadCoincident, CadAreas, DgnRefs;
+        public string DwfQuality="Default", DwfImage="Lossless", DwfPaper="Default", DwfOrientation="Auto";
+        public bool DwfProperties=true, NwcIds=true, NwcLevels=true, NwcRooms, NwcRoomData=true, NwcLights, NwcCad=true,
+            NwcMaterials=true, NwcUrls=true, NwcParts, NwcModel;
+        public string NwcParameters="All", NwcFactor="1", ImageScale="Fit", ImageZoom="100", ImageShaded="Same", ImageLine="Same";
+        public string XmlMode="Document", XmlRoot="View", AutoReport="No report";
+        public string[] XmlFields=new string[0], PaperRules=new string[0], Weekdays=new string[0];
+        public TDIfcConfig IfcOptions=new TDIfcConfig();
+        public bool XmlCustom;
+
+        internal TDProfile ForJob(TDJob job)
+        {
+            if (!job.Printable) return this;
+            var copy=(TDProfile)MemberwiseClone();
+            if (job.Format=="PDF") { copy.Paper=job.Paper; copy.Orientation=job.Direction; }
+            else { copy.DwfPaper=job.Paper; copy.DwfOrientation=job.Direction; }
+            return copy;
+        }
+
         internal static TDProfile Read(string path)
         {
             using (var input = File.OpenRead(path))
@@ -33,6 +54,12 @@ namespace BimTd.Revit
                     throw new InvalidDataException("Choose a TDSheet profile.");
                 // Older profiles shared a single combine rule across PDF, DWF and HTML.
                 if (String.IsNullOrEmpty(p.PdfPrinter)) p.PdfPrinter="Revit Native";
+                p.IfcOptions=p.IfcOptions??new TDIfcConfig();
+                p.XmlFields=p.XmlFields??new string[0];
+                p.Weekdays=p.Weekdays??new string[0];
+                p.PaperRules=p.PaperRules??new string[0];
+                if (p.PaperRules.Length%3!=0 || p.XmlFields.Length%3!=0) throw new InvalidDataException("Invalid TDSheet field list.");
+                if (p.NwcFactor==null) { p.NwcFactor="1"; p.NwcCad=p.NwcIds=p.NwcLevels=p.NwcRoomData=p.NwcMaterials=p.NwcUrls=true; p.DwfProperties=p.Properties; }
                 return p;
             }
         }
@@ -53,7 +80,7 @@ namespace BimTd.Revit
         internal Func<string,string> Lookup;
         internal Action Changed;
         internal string Id, Override;
-        internal bool Sheet, ThreeD, Open, Active, Linked;
+        internal bool Shaded, Sheet, ThreeD, Open, Active, Linked;
         public string Project { get { return Get("Project"); } }
         public string Name { get { return Get("Name"); } }
         public string Number { get { return Get("Number"); } }
@@ -90,6 +117,13 @@ namespace BimTd.Revit
         public string Format { get; set; }
         public string Source { get { return Items[0].Project; } }
         public int Count { get { return Items.Count; } }
+        public string Number { get { return Items[0].Number; } }
+        public string Name { get { return Count==1 ? Items[0].Name : Items[0].Name+" + "+(Count-1); } }
+        public string Paper, Direction;
+        public bool Printable { get { return Format=="PDF" || Format=="DWF" || Format=="DWFx"; } }
+        public string Key { get { return Format+"|"+String.Join("|",Items.Select(i=>i.Id)); } }
+        public string Size { get { return !Printable ? "-" : Paper=="Default" ? (Count>1 ? "By sheet" : String.IsNullOrEmpty(Items[0].Size) ? "Auto" : Items[0].Size) : Paper.Replace("ISO_",""); } }
+        public string Orientation { get { return Printable ? (Paper=="Default" ? "Auto" : Direction) : "-"; } }
         public string Description
         {
             get
@@ -112,6 +146,28 @@ namespace BimTd.Revit
     internal static class TDPlan
     {
         internal static readonly string[] Formats = { "PDF","DWG","DXF","DGN","DWF","DWFx","NWC","IFC","PNG","JPG","TIFF","BMP","TGA","HTML","XML" };
+        internal static bool IsImage(string format) { return format=="PNG" || format=="JPG" || format=="TIFF" || format=="BMP" || format=="TGA"; }
+        internal static string SheetSize(double width,double height)
+        {
+            var sizes=new[]{1189,841,594,420,297,210};
+            for(int i=0;i<5;i++)
+                if (Math.Abs(Math.Max(width,height)-sizes[i])<=2 && Math.Abs(Math.Min(width,height)-sizes[i+1])<=2) return "A"+i;
+            return Math.Min(width,height)<=0 ? "-" : Math.Round(width)+" x "+Math.Round(height)+" mm";
+        }
+
+        internal static DateTime NextRun(DateTime previous,DateTime now,int interval,string[] days)
+        {
+            var next=previous;
+            if(interval<=0) return DateTime.MaxValue;
+            if(interval==10080 && days!=null && days.Length>0)
+            {
+                next=now.Date.Add(previous.TimeOfDay);
+                if (next<=now) next=next.AddDays(1);
+                for(int n=0;n<7;n++,next=next.AddDays(1)) if(days.Contains(next.DayOfWeek.ToString()))return next;
+                throw new ArgumentException("Choose at least one weekday.");
+            }
+            return next.AddMinutes(interval*Math.Max(1,Math.Floor((now-next).TotalMinutes/interval)+1));
+        }
         static readonly char[] invalid=Path.GetInvalidFileNameChars();
         static readonly Regex token = new Regex(@"\{([^{}]+)\}");
         static readonly Regex device = new Regex(@"^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)", RegexOptions.IgnoreCase);
@@ -121,6 +177,10 @@ namespace BimTd.Revit
             if (device.IsMatch(s)) s = "_" + s;
             if (s.Length > 135) s = s.Substring(0,135).TrimEnd(' ','.');
             return s;
+        }
+        internal static string FileName(string prefix,string pattern,string suffix,TDItem item)
+        {
+            return Clean((prefix??"")+Expand(pattern,item)+(suffix??""));
         }
         internal static string Expand(string pattern, TDItem item)
         {
@@ -141,6 +201,8 @@ namespace BimTd.Revit
             var result = new List<TDJob>();
             var suffixes=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var rules=new Dictionary<string,string[]>();
+            for (int i=0;i+2<p.PaperRules.Length;i+=3) rules[p.PaperRules[i]]=new[]{p.PaperRules[i+1],p.PaperRules[i+2]};
             var rows = selection.Where(r=>r.Included).ToList();
             foreach (var format in p.Formats.Distinct())
             {
@@ -159,12 +221,18 @@ namespace BimTd.Revit
                 {
                     var item = g.First();
                     var name = Clean(merge ? Expand(pdf ? p.PdfBundle??p.Bundle : p.Bundle,item) + (g.Key.Key == "" ? "" : " - " + g.Key.Key) :
-                        String.IsNullOrWhiteSpace(item.Override) ? Expand(p.Pattern,item) : item.Override);
+                        String.IsNullOrWhiteSpace(item.Override) ? FileName(p.Prefix,p.Pattern,p.Suffix,item) : item.Override);
                     var dir = p.Split ? format : "";
                     if (p.Subfolder.Length != 0)
                         dir = Path.Combine(dir,Clean(g.Key.Folder));
                     if (name.Length == 0) throw new InvalidDataException("Empty file name for " + item.Name + ". Edit Custom file name or the naming rule.");
                     var ext = "." + format.ToLowerInvariant();
+                    if (format=="IFC" && p.IfcOptions!=null) ext=p.IfcOptions.Extension;
+                    if (IsImage(format))
+                    {
+                        var image=item.Shaded?p.ImageShaded:p.ImageLine;
+                        if(IsImage(image)) ext="."+image.ToLowerInvariant();
+                    }
                     string target = Path.Combine(dir,name + ext);
                     bool exists = File.Exists(Path.Combine(p.Folder,target));
                     string key=target;
@@ -181,7 +249,12 @@ namespace BimTd.Revit
                     if ((format == "IFC" || format == "NWC") && !item.ThreeD) state = "Requires a 3D view";
                     if ((format == "IFC" || format.StartsWith("DWF")) && item.Linked) state = "Open the linked project to export " + format;
                     if (pdf && p.PdfPrinter=="PDF24" && p.PdfAssistant && item.Linked) state="Open the linked project to print.";
-                    result.Add(new TDJob { Items = g.ToList(), Format = format, Target = target, Status = state });
+                    var job=new TDJob { Items=g.ToList(), Format=format, Target=target, Status=state,
+                        Paper=pdf?p.Paper:p.DwfPaper??"Default", Direction=pdf?p.Orientation:p.DwfOrientation??"Auto" };
+                    string[] values;
+                    if (job.Printable && (!pdf || String.IsNullOrEmpty(p.PdfSetup)) && rules.TryGetValue(job.Key,out values))
+                    { job.Paper=values[0]; job.Direction=values[1]; }
+                    result.Add(job);
                 }
             }
             return result;

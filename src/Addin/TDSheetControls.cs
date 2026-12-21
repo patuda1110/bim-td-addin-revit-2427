@@ -168,13 +168,22 @@ namespace BimTd.Revit
                 var menu=new ContextMenu();
                 AddAction(menu,"Import profile...",ImportProfile);
                 AddAction(menu,"Export profile...",ExportProfile);
-                menu.Items.Add(new Separator());
-                AddAction(menu,"Delete profile",DeleteProfile,"M1,4 H13 M4,4 V2 H10 V4 M2,4 L3,13 H11 L12,4 M5,6 V10 M9,6 V10");
-                ((MenuItem)menu.Items[3]).IsEnabled=profiles.Items.Contains(profiles.Text.Trim());
                 ShowMenu(more,menu);
             };
+            var addProfile=IconButton("New profile","M1,7 H13 M7,1 V13",delegate
+            {
+                profiles.SelectedIndex=-1;
+                profiles.Text="";
+                profiles.Focus();
+                note.Text="Name this profile, then click Save to keep the current settings.";
+            });
+            var remove=IconButton("Delete profile","M1,4 H13 M4,4 V2 H10 V4 M2,4 L3,13 H11 L12,4 M5,6 V10 M9,6 V10",DeleteProfile);
+            remove.IsEnabled=false;
+            profiles.AddHandler(TextBox.TextChangedEvent,new TextChangedEventHandler(delegate { remove.IsEnabled=profiles.Items.Contains(profiles.Text.Trim()); }));
+            actions.Children.Add(addProfile);
             actions.Children.Add(load);
             actions.Children.Add(save);
+            actions.Children.Add(remove);
             actions.Children.Add(more);
             top.Children.Add(actions);
             top.Margin=new Thickness(0,0,0,10);

@@ -128,8 +128,10 @@ namespace BimTd.Revit
             formatsSummary.Text=selected.Count==0 ? "No formats selected" : "Export   "+String.Join("  /  ",selected);
             bool included=selected.Any(s=>FormatGroup(s)==activeFormat);
             formatTitle.Text=activeFormat==null ? "Select a format to see its settings" : (activeFormat=="Images" ? "Image" : activeFormat)+" settings"+(included ? "" : "   (not selected)");
+            if (options.ContainsKey("ImageLine"))
+                options["ImageLine"].IsEnabled=options["ImageShaded"].IsEnabled=images.Length<=1;
             if (options.ContainsKey("Jpeg"))
-                ((FrameworkElement)options["Jpeg"].Parent).Visibility=formats["JPG"].IsChecked==true ? Visibility.Visible : Visibility.Collapsed;
+                ((FrameworkElement)options["Jpeg"].Parent).Visibility=formats["JPG"].IsChecked==true || ValueOf(options["ImageShaded"])=="JPG" || ValueOf(options["ImageLine"])=="JPG" ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void SettingsSection(string forNames,string title,params FrameworkElement[] children)
@@ -162,6 +164,85 @@ namespace BimTd.Revit
             text.Margin=new Thickness(0,0,0,7);
             return text;
         }
+        FrameworkElement Setting(string label,string name,string items,int width=160)
+        {
+            var list=items.Split('|');
+            return SettingField(label,Choice(name,list,list[0],width));
+        }
+
+        FrameworkElement Numeric(string name,string value,string label)
+        {
+            var field=Input(value,106);
+            options[name]=field;
+            return SettingField(label,field);
+        }
+
+        void OtherFormats()
+        {
+            var cad=Flag("CadOverride","Override setup values");
+            var setup=Choice("Dwg",new[]{"Default"}.Concat(data.Dwg),"Default",198);
+            var basic=PdfBox("Revit export setup",Line(Field("DWG / DXF setup",setup)),cad,
+                Hint("Turn on overrides to adjust the selected setup for this batch."));
+            var geo=PdfBox("Geometry and coordinates",Setting("Units","CadUnit","Default|Millimeter|Centimeter|Meter|Foot|Inch"),
+                Setting("Solids","CadSolid","Polymesh|ACIS"),Flag("CadShared","Use shared coordinates"),Flag("CadAreas","Export areas as polylines"));
+            var layers=PdfBox("File and graphics",Setting("Version","CadVersion","Default|R2018|R2013|R2010|R2007"),
+                Setting("Colors","CadColors","IndexColors|TrueColor|TrueColorPerView"),Setting("Line scaling","CadLine","ModelSpace|PaperSpace|ViewScale"));
+            var visibility=PdfBox("Visibility",Flag("CadPlanes","Hide reference planes",true),Flag("CadScope","Hide scope boxes",true),
+                Flag("CadTags","Hide unreferenced view tags",true),Flag("CadCoincident","Preserve coincident lines"));
+            foreach(var box in new[]{geo,layers,visibility}) box.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=cad});
+            StackPanel a,b,c;
+            FormatColumns("DWG DXF",out a,out b,out c);
+            a.Children.Add(basic);
+            var xref=PdfBox("DWG references",Flag("Xrefs","Export views and links as external references"));
+            a.Children.Add(xref);
+            formatSections.Add(xref,new[]{"DWG"});
+            b.Children.Add(layers); b.Children.Add(geo); c.Children.Add(visibility);
+
+            var seed=Input("",140);
+            options["Seed"]=seed;
+            var dgn=Choice("Dgn",new[]{"Default"}.Concat(data.Dgn),"Default",176);
+            var refs=Flag("DgnRefs","Keep external references");
+            dgn.SelectionChanged+=delegate {refs.IsEnabled=dgn.SelectedIndex==0;};
+            SettingsSection("DGN","MicroStation",SettingField("DGN setup",dgn),refs,
+                Hint("Saved setups control references. Revit may prompt for unsupported elements."));
+            SettingsSection("DGN","V8 seed file",PathField(seed,"DGN seed file|*.dgn"),Hint("Leave blank for the setup seed or the installed 2D / 3D metric seed."));
+            var crop=Check("Hide crop boundaries");
+            crop.SetBinding(CheckBox.IsCheckedProperty,new System.Windows.Data.Binding("IsChecked"){Source=options["HideCrop"],Mode=System.Windows.Data.BindingMode.TwoWay});
+            SettingsSection("DWF DWFx","Sheet",SettingField("Page size",Choice("DwfPaper",data.Papers,"Default")),
+                Setting("Layout","DwfOrientation","Auto|Landscape|Portrait"),Line(crop));
+            SettingsSection("DWF DWFx","Geometry and properties",Line(Flag("DwfProperties","Export element properties",true),
+                Flag("Textures","Export textures"),Flag("Areas","Room, space and area geometry")));
+            SettingsSection("DWF DWFx","Images",Setting("Format","DwfImage","Lossless|Lossy"),Setting("Quality","DwfQuality","Default|Low|Medium|High"));
+            SettingsSection("NWC","Model",Line(Flag("NwcModel","Entire model per selected 3D view"),Flag("Shared","Use shared coordinates",true),
+                Flag("Links","Include linked models"),Flag("NwcCad","Convert linked CAD files",true)),Hint("Select 3D views. Revit needs the Navisworks exporter."));
+            SettingsSection("NWC","Conversion",Setting("Faceting","NwcFactor","1|0.25|0.5|2|4"),
+                Line(Flag("NwcLevels","Divide into levels",true),Flag("NwcLights","Convert lights"),Flag("NwcMaterials","Find missing materials",true),
+                Flag("NwcRooms","Export room geometry"),Flag("NwcParts","Export parts")));
+            SettingsSection("NWC","Data",Setting("Parameters","NwcParameters","All|Elements|None"),
+                Line(Flag("Properties","Convert element properties",true),Flag("NwcIds","Export element IDs",true),
+                Flag("NwcRoomData","Room as attribute",true),Flag("NwcUrls","Export URLs",true)));
+
+            var imageChoices=Line(ImageFormats.Select(f=>formats[f]).ToArray());
+            Add(imageChoices,Field("JPEG",Choice("Jpeg",new[]{"Lossless","Medium","Smallest"},"Lossless",120)));
+            SettingsSection("Images","Image formats",imageChoices);
+            var fitSize=Numeric("Pixels","2400","Pixels");
+            var axis=Setting("Direction","ImageAxis","Horizontal|Vertical");
+            var zoomSize=Numeric("ImageZoom","100","Zoom (%)");
+            var mode=Setting("Sizing","ImageScale","Fit|Zoom");
+            Action sizing=delegate {
+                bool fitImage=ValueOf(options["ImageScale"])=="Fit";
+                fitSize.Visibility=axis.Visibility=fitImage?Visibility.Visible:Visibility.Collapsed;
+                zoomSize.Visibility=fitImage?Visibility.Collapsed:Visibility.Visible;
+            };
+            sizing();
+            ((ComboBox)options["ImageScale"]).SelectionChanged+=delegate {sizing();};
+            SettingsSection("Images HTML","Image size",mode,fitSize,axis,zoomSize,Setting("Raster DPI","ImageDpi","150|72|300|600"));
+            SettingsSection("Images","Single-format override",Setting("Shaded","ImageShaded","Same|PNG|BMP|TIFF|TGA|JPG"),
+                Setting("Non-shaded","ImageLine","Same|PNG|BMP|TIFF|TGA|JPG"),Hint("Same uses the selected type. Sheets follow the non-shaded setting."));
+            foreach (var field in new[]{"ImageLine","ImageShaded"}) ((ComboBox)options[field]).SelectionChanged+=delegate {RefreshFormats();};
+            SettingsSection("HTML","Web gallery",Hint("Each HTML file embeds PNG previews. Use Combine on the Create tab to build a gallery."));
+        }
+
         FrameworkElement FormatPage()
         {
             var panel=new DockPanel();
@@ -190,30 +271,9 @@ namespace BimTd.Revit
             DockIn(panel,Hint("Tick the formats to export. Click a file icon to view its settings."),Dock.Bottom);
 
             PdfSettings();
-            var crop=Check("Hide crop boundaries");
-            crop.SetBinding(CheckBox.IsCheckedProperty,new System.Windows.Data.Binding("IsChecked"){ Source=options["HideCrop"],Mode=System.Windows.Data.BindingMode.TwoWay });
-            SettingsSection("DWF DWFx","Visibility",Line(crop));
-            SettingsSection("DWG DXF","Revit export setup",Line(Field("DWG / DXF setup",Choice("Dwg",new[]{"Default"}.Concat(data.Dwg),"Default",256))));
-            SettingsSection("DWG","References",Line(Flag("Xrefs","Export views and links as external references")));
-            SettingsSection("DGN","Revit export setup",Line(Field("DGN setup",Choice("Dgn",new[]{"Default"}.Concat(data.Dgn),"Default",256))));
-            SettingsSection("DWF DWFx","Geometry",Line(Flag("Textures","Export textures"),Flag("Areas","Include room and area geometry")));
-            SettingsSection("IFC","Model",Line(Field("IFC version",Choice("Ifc",new[]{"Default","IFC2x3","IFC2x3CV2","IFC4","IFC4RV"},"Default"))),
-                Details("IFC options",Line(Flag("Quantities","Export base quantities"),Flag("SplitWalls","Split walls and columns by level"),
-                    Field("Space boundary level",Choice("Boundary",new[]{"0","1","2"},"0",62)))),
-                Hint("Select a 3D view in the active project for IFC export."));
-            SettingsSection("NWC","Model",Line(Flag("Links","Include linked models"),Flag("Shared","Use shared coordinates",true)),
-                Hint("NWC requires a 3D view and the Navisworks exporter."));
-            SettingsSection("DWF DWFx NWC","Object data",Line(Flag("Properties","Include object properties",true)));
-            var imageChoices=Line(ImageFormats.Select(f=>formats[f]).ToArray());
-            Add(imageChoices,Field("JPEG",Choice("Jpeg",new[]{"Lossless","Medium","Smallest"},"Lossless",120)));
-            SettingsSection("Images","Image formats",imageChoices);
-            SettingsSection("Images HTML","Resolution",
-                Line(Field("Fit (px)",Choice("Pixels",new[]{"640","1024","1600","1920","2400","3200","4096","6400","8192"},"2400",110)),
-                    Choice("ImageAxis",new[]{"Horizontal","Vertical"},"Horizontal",118),
-                    Field("DPI",Choice("ImageDpi",new[]{"72","150","300","600"},"150",78))));
-            SettingsSection("HTML","Preview",Hint("Each HTML file embeds PNG previews. Use Combine on the Create tab to build a gallery."));
-            SettingsSection("XML","Parameters",Line(Flag("ProjectXml","Include project information")),
-                Hint("Each XML file contains the parameters of one sheet or view."));
+            OtherFormats();
+            IfcSettings();
+            XmlSettings();
             settingsBody.Margin=new Thickness(0,0,-9,0);
             settingsBody.SizeChanged+=delegate { ArrangeSettings(); };
             settingsScroll.Content=settingsBody;

@@ -45,7 +45,7 @@ namespace BimTd.Revit
             Grid.SetColumn(field,column); Grid.SetRow(field,row);
             if(!grid.Children.Contains(field)) grid.Children.Add(field);
         }
-        void PdfSettings()
+        void FormatColumns(string names, out StackPanel first,out StackPanel second,out StackPanel third)
         {
             var panel=new Grid();
             for(int i=0;i<3;i++) panel.ColumnDefinitions.Add(new ColumnDefinition());
@@ -64,9 +64,16 @@ namespace BimTd.Revit
                 Place(panel,right,narrow?1:2,0);
                 Grid.SetRowSpan(right,narrow?2:1);
             };
-            formatSections.Add(panel,new[]{"PDF"});
+            first=left; second=middle; third=right;
+            formatSections.Add(panel,names.Split(' '));
             settingsBody.Children.Add(panel);
 
+        }
+
+        void PdfSettings()
+        {
+            StackPanel left,middle,right;
+            FormatColumns("PDF",out left,out middle,out right);
             centered.GroupName=offset.GroupName="Placement";
             fit.GroupName=zoom.GroupName="Scale";
             vector.GroupName=raster.GroupName="Lines";

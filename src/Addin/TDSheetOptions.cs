@@ -18,7 +18,8 @@ namespace BimTd.Revit
         readonly TextBox bundle=Input("{Project} - {Date}",224);
         readonly CheckBox split=Check("Folder per format",true),skip=Check("Skip existing files"),open=Check("Open folder after export",true);
         ComboBox combine,sub;
-        readonly ProgressBar progress=new ProgressBar { Height=6, Visibility=Visibility.Collapsed };
+        readonly ProgressBar progress=new ProgressBar { Height=8, Minimum=0,Maximum=100,Foreground=Orange,Margin=new Thickness(0,7,0,5) };
+        readonly TextBlock percent=Label("Completed 0%");
         ComboBox Choice(string name,IEnumerable<string> values,string value,double width=148)
         {
             var c=Combo(values.Distinct(),width);
@@ -49,14 +50,21 @@ namespace BimTd.Revit
                 j.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
                 j.Items.Any(i=>i.Number.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
                     i.Name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0))).ToList();
-            output.ItemsSource=filtered;
+            int excluded=all.Count(j=>Excluded(j));
+            showExcluded.Visibility=excluded>0?Visibility.Visible:Visibility.Collapsed;
+            if(showExcluded.IsChecked!=true && !running) filtered.RemoveAll(Excluded);
+            var list=new System.Windows.Data.ListCollectionView(filtered);
+            var group=new System.Windows.Data.PropertyGroupDescription("Source");
+            list.GroupDescriptions.Add(group);
+            output.ItemsSource=list;
             queueCount.Text=filtered.Count==all.Count ? "Export queue   "+all.Count : "Showing "+filtered.Count+" of "+all.Count+"   /   Filters only affect the preview.";
             queueEmpty.Visibility=filtered.Count==0 ? Visibility.Visible : Visibility.Collapsed;
-            queueEmpty.Text=all.Count>0 ? "No matching files." : "Choose sheets or views and an export format.";
+            queueEmpty.Text=all.Count>0 ? excluded==all.Count?"No compatible items. Show excluded items to review the reasons.":"No matching files." : "Choose sheets or views and an export format.";
         }
         void SetQueue()
         {
             string current=queueFormat.SelectedItem as string;
+            UpdateQueueTools();
             report.IsEnabled=jobs!=null && jobs.Count!=0;
             updatingQueue=true;
             try
@@ -74,6 +82,16 @@ namespace BimTd.Revit
             var keys=data.Keys.OrderBy(k=>k).ToArray();
             combine=Combo(new[]{"Separate files","One file"}.Concat(keys),185);
             sub=Combo(new[]{"None"}.Concat(keys),155);
+            var rules=new DockPanel { Margin=new Thickness(8,4,8,5) };
+            var status=new StackPanel { Width=192,Margin=new Thickness(14,5,0,0) };
+            percent.FontWeight=FontWeights.SemiBold;
+            status.Children.Add(percent); status.Children.Add(progress); status.Children.Add(queueCount);
+            DockIn(rules,status,Dock.Right);
+            var destination=new StackPanel();
+            rules.Children.Add(destination);
+            var heading=new GroupBox { Header="Export rules",Content=rules,BorderBrush=Rule,Margin=new Thickness(0,0,0,8) };
+            DockIn(panel,heading,Dock.Top);
+            heading.SizeChanged+=delegate {status.Width=heading.ActualWidth<900?142:202;};
             var location=new DockPanel { Margin=new Thickness(0,0,0,8) };
             var browse=ActionButton("Browse...",delegate
             {
@@ -81,31 +99,42 @@ namespace BimTd.Revit
                     if (dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { folder.Text=dialog.SelectedPath; Preview(); }
             });
             browse.Margin=new Thickness(7,0,0,0);
-            var folderLabel=Label("Output folder");
+            var folderLabel=Label("Local folder");
             folderLabel.Margin=new Thickness(0,0,10,0);
             folderLabel.FontWeight=FontWeights.SemiBold;
             DockIn(location,folderLabel,Dock.Left);
             DockIn(location,browse,Dock.Right);
             folder.Width=Double.NaN;
             location.Children.Add(folder);
-            DockIn(panel,location,Dock.Top);
-            DockIn(panel,PdfOutputBar(),Dock.Top);
+            folder.ToolTip="Use a local folder, a synced folder or an environment variable such as %USERPROFILE%.";
+            destination.Children.Add(location);
+            var same=Radio("Same folder"); var perFormat=Radio("Split by format");
+            same.GroupName=perFormat.GroupName="Target";
+            perFormat.IsChecked=true;
+            same.Checked+=delegate {split.IsChecked=false;Preview();};
+            perFormat.Checked+=delegate {split.IsChecked=true;Preview();};
+            split.Checked+=delegate {perFormat.IsChecked=true;};
+            split.Unchecked+=delegate {same.IsChecked=true;};
+            destination.Children.Add(Line(same,perFormat,Choice("AutoReport",new[]{"No report","CSV report","HTML report"},"No report",120)));
+
 
             var bundleField=Field("Combined file name",bundle);
             bundleField.Visibility=Visibility.Collapsed;
             combineStrip=OptionsStrip(Line(Field("Combine by",combine),bundleField));
-            var folderStrip=OptionsStrip(Line(Field("Subfolder by",sub),split,skip,open));
+            var folderStrip=OptionsStrip(Line(Field("Subfolder by",sub),skip,open));
             skip.ToolTip="When unchecked, files with duplicate names receive a number. Existing files are preserved.";
             var folderButton=Disclosure("Folder options",folderStrip,combineStrip);
             combineButton=Disclosure("Combine",combineStrip,folderStrip);
             combineButton.ToolTip="Combine DWF, DWFx or HTML. PDF grouping is on the Format tab.";
             pathSummary.Foreground=Muted;
+            pathSummary.MaxWidth=400;
             var settingsRow=new DockPanel();
             report=ActionButton("Save report...",SaveReport);
+            report.ToolTip="The report includes all extra parameter columns chosen on Selection.";
             report.VerticalAlignment=VerticalAlignment.Top;
             DockIn(settingsRow,report,Dock.Right);
             settingsRow.Children.Add(Line(folderButton,combineButton,pathSummary));
-            DockIn(panel,settingsRow,Dock.Top);
+            destination.Children.Add(settingsRow);
             DockIn(panel,folderStrip,Dock.Top);
             DockIn(panel,combineStrip,Dock.Top);
 
@@ -117,32 +146,62 @@ namespace BimTd.Revit
             refresh.Margin=new Thickness(0,0,7,0);
             DockIn(queueBar,refresh,Dock.Right);
             queueCount.FontWeight=FontWeights.SemiBold;
-            queueBar.Children.Add(queueCount);
+            showExcluded.Click+=delegate { UpdateOutputList(); };
+            showExcluded.Margin=new Thickness(12,5,0,0);
+            var paperPanel=PdfOutputBar();
+            var queueTools=new WrapPanel();
+            queueTools.Children.Add(PaperTools());
+            queueTools.Children.Add(showExcluded);
+            queueBar.Children.Add(queueTools);
+            DockIn(panel,paperPanel,Dock.Top);
             DockIn(panel,queueBar,Dock.Top);
             queueSearch.TextChanged+=delegate { UpdateOutputList(); };
             queueFormat.SelectionChanged+=delegate { UpdateOutputList(); };
             if (data.Schedule!=null)
             {
-                var when=Input(DateTime.Now.AddMinutes(10).ToString("HH:mm"),66);
+                var initial=DateTime.Now.AddMinutes(10);
+                var date=new DatePicker { Width=138, SelectedDate=initial.Date,DisplayDateStart=DateTime.Today,Height=28 };
+                var when=Input(initial.ToString("HH:mm"),66);
                 var repeat=Combo(new[]{"Once","Every hour","Daily","Weekly"},112);
                 var due=Label(data.Due());
-                var scheduling=Line(Label("Start (HH:mm)"),when,repeat,ActionButton("Schedule",delegate
+                var weekdays=Enum.GetValues(typeof(DayOfWeek)).Cast<DayOfWeek>().OrderBy(d=>d==DayOfWeek.Sunday?7:(int)d)
+                    .Select(day=>new CheckBox { Content=day.ToString().Substring(0,3),Tag=day.ToString(),IsChecked=day==initial.DayOfWeek }).ToArray();
+                var days=Line(weekdays);
+                days.Visibility=Visibility.Collapsed;
+                repeat.SelectionChanged+=delegate {days.Visibility=repeat.SelectedIndex==3?Visibility.Visible:Visibility.Collapsed;};
+                var scheduling=Line(Label("Start"),date,when,repeat,ActionButton("Schedule",delegate
                 {
                     Preview();
                     if (jobs==null || !jobs.Any(j=>j.Status=="Ready")) throw new ArgumentException("Select valid outputs first.");
                     DateTime first;
                     if (!DateTime.TryParseExact(when.Text,"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out first))
                         throw new ArgumentException("Enter a 24-hour time such as 18:30.");
-                    if (first<=DateTime.Now) first=first.AddDays(1);
+                    if(!date.SelectedDate.HasValue)throw new ArgumentException("Choose a start date.");
+                    first=date.SelectedDate.Value.Date.Add(first.TimeOfDay);
                     var settings=Settings();
+                    if(repeat.SelectedIndex==3)
+                    {
+                        settings.Weekdays=weekdays.Where(c=>c.IsChecked==true).Select(c=>(string)c.Tag).ToArray();
+                        if(settings.Weekdays.Length==0)throw new ArgumentException("Select at least one weekday.");
+                        first=TDPlan.NextRun(first.AddDays(-7),first.AddSeconds(-1),10080,settings.Weekdays);
+                    }
+                    if(first<=DateTime.Now)throw new ArgumentException("Choose a start time in the future.");
                     if (!Directory.Exists(settings.Folder) || !Path.IsPathRooted(settings.Folder)) throw new ArgumentException("Choose an existing output folder.");
                     settings.Selection=jobs.SelectMany(j=>j.Items).Select(r=>r.Id).Distinct().ToArray();
+                    if(settings.Formats.Contains("DGN") && jobs.Any(j=>j.Format=="DGN" && j.Items.Any(i=>i.ThreeD)))
+                        throw new ArgumentException("Export 3D DGN interactively. Revit can ask about unsupported elements.");
+                    if(settings.Formats.Contains("IFC") && settings.IfcOptions.Has("StoreIFCGUID")) throw new ArgumentException("Disable Store IFC GUIDs for scheduled jobs.");
                     if (settings.Formats.Contains("PDF") && TDSheetPdf.Interactive(settings)) throw new ArgumentException("Turn off PDF24 Assistant before scheduling unattended exports.");
                     if (MessageBox.Show(this,"Schedule export for "+first.ToString("g")+"? This replaces any schedule for this document. Keep Revit open with this project active and close the export dialog.",Caption,MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
                     data.Schedule(settings,first,new[]{0,60,1440,10080}[repeat.SelectedIndex]);
                     due.Text=data.Due();
                 }),ActionButton("Stop schedule",delegate { data.Schedule(null,DateTime.MinValue,0); due.Text=""; }),due);
-                var scheduleBox=Details("Scheduling assistant",scheduling);
+                var scheduleBox=Details("Scheduling assistant",new StackPanel { Children={scheduling,days,Hint("Keep the project active in Revit and close TDSheet. Jobs run when Revit is idle.")} });
+                scheduleBox.Expanded+=delegate
+                {
+                    ((Expander)paperTools).IsExpanded=false;
+                    folderStrip.Visibility=combineStrip.Visibility=Visibility.Collapsed;
+                };
                 scheduleBox.Margin=new Thickness(0,8,0,0);
                 scheduleBox.ToolTip="Schedules run only while this project is active in the current Revit session.";
                 Action scheduleStatus=delegate { scheduleBox.Header="Scheduling assistant"+(due.Text==""?"":"    /    "+due.Text); };
@@ -150,13 +209,7 @@ namespace BimTd.Revit
                 scheduleBox.Collapsed+=delegate { scheduleStatus(); };
                 DockIn(panel,scheduleBox,Dock.Bottom);
             }
-            DockIn(panel,progress,Dock.Bottom);
-            output.Columns.Add(Column("Format","Format",92));
-            if (data.Projects.Count>1) output.Columns.Add(Column("Source","Source",156));
-            output.Columns.Add(Column("Sheet / View","Description",224));
-            output.Columns.Add(Column("Pages","Count",75));
-            output.Columns.Add(Column("Output file","Target",322));
-            output.Columns.Add(Column("Status","Status",250));
+            QueueColumns();
             RevitTableLayout.Apply(output,320,true,false,allowLastColumnShrink:true);
             RevitTableLayout.EnableClickAwaySelection(this,output);
             var table=new Grid();
@@ -178,8 +231,9 @@ namespace BimTd.Revit
         TDProfile Settings()
         {
             var profile=new TDProfile {
-                Folder=folder.Text.Trim(), Bundle=bundle.Text, Subfolder=sub.SelectedIndex>0?(string)sub.SelectedItem:"",
-                Pattern=pattern.Text, Combine=combine.SelectedIndex>0?(string)combine.SelectedItem:"",
+                PaperRules=paperRules.SelectMany(k=>new[]{k.Key,k.Value[0],k.Value[1]}).ToArray(),
+                Folder=Environment.ExpandEnvironmentVariables(folder.Text.Trim()), Bundle=bundle.Text, Subfolder=sub.SelectedIndex>0?(string)sub.SelectedItem:"",
+                Prefix=prefix.Text,Suffix=suffix.Text,Pattern=pattern.Text, Combine=combine.SelectedIndex>0?(string)combine.SelectedItem:"",
                 Split=split.IsChecked==true, Skip=skip.IsChecked==true, Open=open.IsChecked==true,
                 Formats=formats.Where(f=>f.Value.IsChecked==true).Select(f=>f.Key).ToArray(),
                 Columns=extra.ToArray(), Selection=data.Rows.Where(r=>r.Included).Select(r=>r.Id).ToArray(),
@@ -187,9 +241,11 @@ namespace BimTd.Revit
             };
             foreach (var pair in options)
             {
-                var combo=pair.Value as ComboBox;
-                typeof(TDProfile).GetField(pair.Key).SetValue(profile,combo!=null?(object)combo.SelectedItem:((CheckBox)pair.Value).IsChecked==true);
+                var field=typeof(TDProfile).GetField(pair.Key);
+                if (field.FieldType==typeof(bool)) field.SetValue(profile,((CheckBox)pair.Value).IsChecked==true);
+                else field.SetValue(profile,ValueOf(pair.Value));
             }
+            AdvancedSettings(profile);
             ReadPdf(profile);
             return profile;
         }
@@ -199,7 +255,7 @@ namespace BimTd.Revit
             loading=true;
             try
             {
-                folder.Text=p.Folder; bundle.Text=p.Bundle; pattern.Text=p.Pattern;
+                folder.Text=p.Folder; bundle.Text=p.Bundle; pattern.Text=p.Pattern; prefix.Text=p.Prefix??""; suffix.Text=p.Suffix??"";
                 split.IsChecked=p.Split; skip.IsChecked=p.Skip; open.IsChecked=p.Open;
                 combine.SelectedIndex=sub.SelectedIndex=0;
                 if (combine.Items.Contains(p.Combine)) combine.SelectedItem=p.Combine;
@@ -208,10 +264,11 @@ namespace BimTd.Revit
                 foreach (var pair in options)
                 {
                     var value=typeof(TDProfile).GetField(pair.Key).GetValue(p);
-                    var combo=pair.Value as ComboBox;
-                    if (combo==null) ((CheckBox)pair.Value).IsChecked=(bool)value;
-                    else combo.SelectedIndex=Math.Max(0,combo.Items.IndexOf(value));
+                    ShowValue(pair.Value,Convert.ToString(value??typeof(TDProfile).GetField(pair.Key).GetValue(new TDProfile())));
                 }
+                paperRules.Clear();
+                for(int i=0;i+2<p.PaperRules.Length;i+=3) paperRules[p.PaperRules[i]]=new[]{p.PaperRules[i+1],p.PaperRules[i+2]};
+                RestoreAdvanced(p);
                 LoadPdf(p);
                 extra.Clear(); extra.AddRange(p.Columns.Where(data.Keys.Contains).Distinct());
                 var included=new HashSet<string>(p.Selection);
@@ -273,8 +330,7 @@ namespace BimTd.Revit
             if (jobs==null || jobs.Count==0) return;
             var d=new SaveFileDialog { Filter="CSV report|*.csv",FileName="TDSheet-report.csv" };
             if (d.ShowDialog(this)!=true) return;
-            Func<string,string> quote=s=>"\""+("=+-@\t\r".Contains(s.TrimStart().FirstOrDefault())?"'":"")+s.Replace("\"","\"\"")+"\"";
-            File.WriteAllLines(d.FileName,new[]{"Format,Source,Pages,Output,Status"}.Concat(jobs.Select(j=>String.Join(",",j.Format,quote(j.Source),j.Count,quote(j.Target),quote(j.Status)))),new System.Text.UTF8Encoding(true));
+            TDReport.Write(jobs,d.FileName,false,extra.ToArray());
         }
         void Preview()
         {
@@ -296,6 +352,7 @@ namespace BimTd.Revit
                 pathSummary.Text=String.Join("   /   ",summary);
                 var shown=grid.Items.Cast<TDItem>().ToList();
                 jobs=TDPlan.Create(shown.Concat(data.Rows.Except(shown)),p);
+                progress.Value=0; percent.Text="Completed 0%";
                 SetQueue();
                 note.Text=jobs.Count==0 ? "Select sheets or views and at least one format." : jobs.Count(j=>j.Status=="Ready")+" of "+jobs.Count+" files ready.";
             }
@@ -314,12 +371,15 @@ namespace BimTd.Revit
             if (jobs==null || !jobs.Any(j=>j.Status=="Ready")) return;
             var p=Settings();
             if (!Path.IsPathRooted(p.Folder) || !Directory.Exists(p.Folder)) { note.Text="Choose an existing output folder."; return; }
+            if(p.Formats.Contains("IFC") && p.IfcOptions.Has("StoreIFCGUID") &&
+                MessageBox.Show(this,"Store IFC GUIDs and any header, address or classification edits in this project? This modifies the model.",Caption,MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes) return;
             // Preview filters never change the job list. Show the full queue during export.
+            running=true;
             queueSearch.Clear();
             queueFormat.SelectedIndex=0;
-            running=true; cancel=false;
+            UpdateOutputList(); cancel=false;
             top.IsEnabled=pages.IsEnabled=back.IsEnabled=false; next.Content="Cancel";
-            progress.Visibility=Visibility.Visible; progress.Maximum=jobs.Count; progress.Value=0;
+            progress.Maximum=jobs.Count; progress.Value=0;
             try
             {
                 foreach (var j in jobs)
@@ -330,10 +390,11 @@ namespace BimTd.Revit
                         // Yield only between exports. All Revit calls stay on the command thread.
                         Dispatcher.Invoke(new Action(delegate { }),DispatcherPriority.Background);
                         if (cancel) j.Report("Cancelled");
-                        else try { data.Run(j,p); if (j.Status=="Ready") j.Report("Created"); }
+                        else try { output.ScrollIntoView(j); data.Run(j,p); if (j.Status=="Ready") j.Report("Created"); }
                         catch (Exception ex) { j.Report("Failed - "+ex.Message); }
                     }
                     progress.Value++;
+                    percent.Text="Completed "+Math.Floor(progress.Value*100/jobs.Count)+"%";
                     if (cancel) break;
                 }
             }
@@ -341,12 +402,14 @@ namespace BimTd.Revit
             {
                 if (cancel) foreach (var j in jobs.Where(j=>j.Status=="Ready")) j.Report("Cancelled");
                 running=false; next.Content="Create";
-                progress.Visibility=Visibility.Collapsed;
+                if(cancel) percent.Text="Cancelled";
                 top.IsEnabled=pages.IsEnabled=back.IsEnabled=true;
             }
             int created=jobs.Count(j=>j.Status=="Created");
             int sent=jobs.Count(j=>j.Status.StartsWith("Sent to PDF24"));
-            note.Text=created+" created, "+(sent>0 ? sent+" sent to PDF24, " : "")+(jobs.Count-created-sent)+" skipped or failed. See Status for details.";
+            note.Text=created+" created, "+(sent>0 ? sent+" sent to PDF24, " : "")+(jobs.Count-created-sent)+" skipped or failed. See Progress for details.";
+            try { TDReport.Auto(jobs,p); }
+            catch(Exception ex) { note.Text+=" Report failed - "+ex.Message; }
             if (created>0 && p.Open) Process.Start(new ProcessStartInfo("explorer.exe","\""+Path.GetFullPath(p.Folder)+"\""){ UseShellExecute=false });
         }
     }

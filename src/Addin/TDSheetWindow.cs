@@ -21,7 +21,10 @@ namespace BimTd.Revit
         internal readonly HashSet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Name","Number","Type","Revision","Size","Project","Date","Time","Year","Month","Day","Hour","Minute","Set" };
         internal readonly Dictionary<string,TDProfile> PdfSetups=new Dictionary<string,TDProfile>();
-        internal bool Pdf24Installed, Pdf24Printer;
+        internal readonly List<string> Phases=new List<string>(), IfcVersions=new List<string>();
+        internal readonly Dictionary<string,TDIfcConfig> IfcSetups=new Dictionary<string,TDIfcConfig>();
+        internal bool IfcMaterials, IfcGrids;
+        internal bool CanExportIfcLinks, Pdf24Installed, Pdf24Printer;
         internal Action<TDJob,TDProfile> Run;
         internal Action<string> SaveSet;
         internal Action<TDProfile,DateTime,int> Schedule;
@@ -40,9 +43,12 @@ namespace BimTd.Revit
         readonly TextBlock count = Label(""), note = Label(""), empty = Label("No matching views or sheets.");
         readonly DataGrid grid = Table(), output = Table();
         readonly TextBox search = Input("",160), pattern = Input("{Number} - {Name}",248);
+        readonly TextBox prefix=Input("",102), suffix=Input("",102);
         readonly CheckBox opened = Check("Open only"), picked = Check("Selected only");
         readonly RadioButton sheets = new RadioButton { Content="Sheets", IsChecked=true }, views = new RadioButton { Content="Views" };
-        readonly ComboBox projects, sets, viewType, key, profiles = Combo(new string[0],170);
+        readonly HashSet<string> selectedProjects=new HashSet<string>(),selectedSets=new HashSet<string>();
+        Button setFilter, projectFilter, fileNameHeader;
+        readonly ComboBox viewType, key, profiles = Combo(new string[0],170);
         readonly DockPanel root = new DockPanel { Margin=new Thickness(14) };
         readonly DockPanel top = new DockPanel();
         CheckBox includeAll;
@@ -128,7 +134,7 @@ namespace BimTd.Revit
             data=source;
             Title=Caption;
             Width=Math.Min(SystemParameters.WorkArea.Width,1160);
-            Height=Math.Min(SystemParameters.WorkArea.Height,810);
+            Height=Math.Min(SystemParameters.WorkArea.Height,872);
             MinWidth=750; MinHeight=475;
             WindowStartupLocation=WindowStartupLocation.CenterOwner;
             FontFamily=new FontFamily("Segoe UI");
@@ -138,8 +144,6 @@ namespace BimTd.Revit
             pages.BorderBrush=Rule;
             pages.Background=Brushes.White;
             Content=root;
-            projects=Combo(new[]{"All files"}.Concat(data.Projects),190);
-            sets=Combo(new[]{"All sets"}.Concat(data.Rows.SelectMany(i=>i.Sets).Distinct().OrderBy(s=>s)),166);
             viewType=Combo(new[]{"All view types"}.Concat(data.Rows.Where(i=>!i.Sheet).Select(i=>i.Kind).Distinct().OrderBy(k=>k)),136);
             viewType.Visibility=Visibility.Collapsed;
             key=Combo(data.Keys.OrderBy(s=>s),172);
@@ -180,7 +184,7 @@ namespace BimTd.Revit
         FrameworkElement SelectionPage()
         {
             var panel = new DockPanel();
-            var naming=OptionsStrip(Line(Field("File name",pattern),key,ActionButton("Insert",delegate
+            var naming=OptionsStrip(Line(Field("Prefix",prefix),Field("File name",pattern),Field("Suffix",suffix),key,ActionButton("Insert",delegate
             {
                 int at=pattern.SelectionStart;
                 string token="{"+key.Text+"}";
@@ -191,31 +195,38 @@ namespace BimTd.Revit
             {
                 foreach (var r in grid.Items.Cast<TDItem>().ToList()) r.FileName=null;
             })));
+            prefix.TextChanged+=delegate {Rename();};
+            suffix.TextChanged+=delegate {Rename();};
             key.ToolTip="Choose a sheet, view or project parameter to insert in the name.";
             var setName=Input("",206);
             setName.ToolTip="New Revit view/sheet set name";
             var save=ActionButton("Save",delegate
             {
                 string name=setName.Text.Trim();
-                if (name=="" || sets.Items.Contains(name)) throw new InvalidOperationException("Enter a new set name.");
+                if (name=="" || data.Rows.Any(i=>i.Sets.Contains(name))) throw new InvalidOperationException("Enter a new set name.");
                 if (MessageBox.Show(this,"Save the selected views and sheets as a new set in this Revit project?",Caption,
                     MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
                 data.SaveSet(name);
-                sets.ItemsSource=sets.Items.Cast<string>().Concat(new[]{name}).ToArray();
-                sets.SelectedItem=name;
+                selectedSets.Clear(); selectedSets.Add(name);
+                UpdateFilters(); Filter();
                 setName.Clear();
                 Rename();
             },true);
             var saveStrip=OptionsStrip(Line(Field("New view/sheet set",setName),save));
             var saveButton=Disclosure("Save set",saveStrip,naming);
             saveButton.Visibility=data.SaveSet!=null ? Visibility.Visible : Visibility.Collapsed;
-            var fileName=Disclosure("Custom file name",naming,saveStrip);
+            var fileName=fileNameHeader=Disclosure("Custom file name",naming,saveStrip);
+            fileName.Height=26;
+            fileName.HorizontalAlignment=HorizontalAlignment.Stretch;
+            setFilter=MultipleFilter(selectedSets,()=>data.Rows.SelectMany(r=>r.Sets).Distinct().OrderBy(k=>k),"Filter by view/sheet sets");
+            projectFilter=MultipleFilter(selectedProjects,()=>data.Projects,"Filter by linked files");
+            UpdateFilters();
             fileName.ToolTip="Build a naming rule or double-click a file name in the table to edit it.";
             var row=new DockPanel();
             DockIn(row,SearchField(search,"Search sheets and views"),Dock.Right);
-            var filters=Line(sheets,views,viewType,Field("View/Sheet Set",sets),saveButton);
-            if (data.Projects.Count>1) Add(filters,Field("Linked files",projects));
-            Add(filters,fileName);
+            var filters=Line(sheets,views,viewType,Field("View/Sheet Set",setFilter),saveButton);
+            if (data.Projects.Count>1) Add(filters,Field("Linked files",projectFilter));
+
             row.Children.Add(filters);
             DockIn(panel,row,Dock.Top);
             DockIn(panel,naming,Dock.Top);
@@ -224,12 +235,19 @@ namespace BimTd.Revit
             var selectionMenu=new ContextMenu();
             AddAction(selectionMenu,"Select all visible",()=>Mark(true));
             AddAction(selectionMenu,"Clear visible",()=>Mark(false));
+            AddAction(selectionMenu,"Clear all sheets and views",delegate
+            {
+                loading=true;
+                try { foreach(var r in data.Rows) r.Included=false; }
+                finally { loading=false; }
+                Filter();
+            });
             AddAction(selectionMenu,"Invert selection",()=>Mark(null));
             AddAction(selectionMenu,"Current view",delegate
             {
                 var active=data.Rows.FirstOrDefault(r=>r.Active);
                 if (active==null) { note.Text="The current view cannot be printed."; return; }
-                projects.SelectedIndex=sets.SelectedIndex=viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
+                selectedProjects.Clear(); selectedSets.Clear(); UpdateFilters(); viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
                 sheets.IsChecked=active.Sheet; views.IsChecked=!active.Sheet;
                 active.Included=true; Filter(); grid.ScrollIntoView(active);
             });
@@ -266,13 +284,49 @@ namespace BimTd.Revit
             sheets.Checked += delegate { viewType.Visibility=Visibility.Collapsed; Columns(); Filter(); };
             views.Checked += delegate { viewType.Visibility=Visibility.Visible; Columns(); Filter(); };
             viewType.SelectionChanged+=delegate { Filter(); };
-            projects.SelectionChanged += delegate { Filter(); };
-            sets.SelectionChanged += delegate { Filter(); };
             search.TextChanged += delegate { Filter(); };
             pattern.TextChanged += delegate { Rename(); };
             opened.Click += delegate { Filter(); };
             picked.Click += delegate { Filter(); };
             return panel;
+        }
+        Button MultipleFilter(HashSet<string> active,Func<IEnumerable<string>> available,string title)
+        {
+            var button=ActionButton("");
+            button.Width=164;
+            System.Windows.Automation.AutomationProperties.SetName(button,title);
+            button.Click+=delegate
+            {
+                var menu=new ContextMenu { MaxHeight=330 };
+                AddAction(menu,"Clear filter",delegate { active.Clear(); UpdateFilters(); Filter(); });
+                menu.Items.Add(new Separator());
+                foreach(var name in available())
+                {
+                    string value=name;
+                    var item=new MenuItem { Header=new TextBlock { Text=value }, IsCheckable=true, IsChecked=active.Contains(value), StaysOpenOnClick=true };
+                    item.Click+=delegate
+                    {
+                        if(item.IsChecked) active.Add(value); else active.Remove(value);
+                        UpdateFilters(); Filter();
+                    };
+                    menu.Items.Add(item);
+                }
+                if(menu.Items.Count==2) menu.Items.Add(new MenuItem{Header="No saved sets",IsEnabled=false});
+                menu.PlacementTarget=button; menu.Placement=PlacementMode.Bottom; menu.IsOpen=true;
+            };
+            return button;
+        }
+
+        void UpdateFilters()
+        {
+            Action<Button,HashSet<string>,string> update=(button,active,all)=>
+            {
+                string label=active.Count==0 ? all : active.Count==1 ? active.First() : active.Count+" selected";
+                button.ToolTip=active.Count==0 ? all : String.Join(Environment.NewLine,active);
+                button.Content=new TextBlock { Text=label+"   ▾", MaxWidth=138,TextTrimming=TextTrimming.CharacterEllipsis };
+            };
+            update(setFilter,selectedSets,"All sets");
+            update(projectFilter,selectedProjects,"All files");
         }
         void ShowColumns(FrameworkElement anchor,PlacementMode placement)
         {
@@ -303,6 +357,7 @@ namespace BimTd.Revit
         void Columns()
         {
             grid.CommitEdit();
+            foreach(var col in grid.Columns.Where(c=>c.Header==fileNameHeader)) col.Header=null;
             grid.Columns.Clear();
             var factory=new FrameworkElementFactory(typeof(SheetSelectionUi.RowCheckBox));
             factory.SetValue(TagProperty,"Included");
@@ -316,25 +371,25 @@ namespace BimTd.Revit
             if (data.Projects.Count>1) grid.Columns.Add(Column("File","Project",148));
             bool sheet=sheets.IsChecked==true;
             grid.Columns.Add(Column(sheet?"Sheet Number":"View Type",sheet?"Number":"Kind",142));
-            grid.Columns.Add(Column(sheet?"Sheet Name":"View Name","Name",255));
+            grid.Columns.Add(Column(sheet?"Sheet Name":"View Name","Name",316));
             if (sheet)
             {
                 grid.Columns.Add(Column("Revision","Revision",100));
-                grid.Columns.Add(Column("Size","Size",144));
+                grid.Columns.Add(Column("Size","Size",108));
             }
             foreach (var name in extra.Where(CanAddColumn))
             {
                 var col=Column(name,"["+name.Replace("^","^^").Replace("]","^]").Replace(",","^,")+"]",158);
                 grid.Columns.Add(col);
             }
-            grid.Columns.Add(new DataGridTextColumn { Header="Custom File Name", Binding=new Binding("FileName"){ UpdateSourceTrigger=UpdateSourceTrigger.LostFocus }, Width=300 });
+            grid.Columns.Add(new DataGridTextColumn { Header=fileNameHeader, MinWidth=170, Binding=new Binding("FileName"){ UpdateSourceTrigger=UpdateSourceTrigger.LostFocus }, Width=300 });
         }
         void Rename()
         {
             if (loading) return;
             foreach (var item in data.Rows)
             {
-                item.Suggested=TDPlan.Clean(TDPlan.Expand(pattern.Text,item));
+                item.Suggested=TDPlan.FileName(prefix.Text,pattern.Text,suffix.Text,item);
                 item.Notify("FileName");
             }
         }
@@ -344,8 +399,8 @@ namespace BimTd.Revit
             var q=search.Text.Trim();
             var rows=data.Rows.Where(r=>r.Sheet==(sheets.IsChecked==true) &&
                 (r.Sheet || viewType.SelectedIndex<=0 || r.Kind==(string)viewType.SelectedItem) &&
-                (projects.SelectedIndex<=0 || r.Project==(string)projects.SelectedItem) &&
-                (sets.SelectedIndex<=0 || r.Sets.Contains((string)sets.SelectedItem)) &&
+                (selectedProjects.Count==0 || selectedProjects.Contains(r.Project)) &&
+                (selectedSets.Count==0 || r.Sets.Any(selectedSets.Contains)) &&
                 (picked.IsChecked!=true || r.Included) && (opened.IsChecked!=true || r.Open) &&
                 (q.Length==0 || new[]{r.Project,r.Name,r.Number,r.FileName,r.Kind,r.Size,r.Revision}.Concat(extra.Select(r.Get))
                     .Any(x=>x!=null && x.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0)))
@@ -361,7 +416,7 @@ namespace BimTd.Revit
             includeAll.IsEnabled=grid.Items.Count>0;
             includeAll.IsChecked=checkedRows==0 ? (bool?)false : checkedRows==grid.Items.Count ? (bool?)true : null;
             int sheetCount=data.Rows.Count(i=>i.Sheet && i.Included), viewCount=data.Rows.Count(i=>!i.Sheet && i.Included);
-            count.Text=sheetCount+" sheet"+(sheetCount==1?"":"s")+"  /  "+viewCount+" view"+(viewCount==1?"":"s")+" selected";
+            count.Text=sheetCount+" sheet"+(sheetCount==1?"":"s")+"  /  "+viewCount+" view"+(viewCount==1?"":"s")+" selected    |    Total "+(sheetCount+viewCount);
             if (picked.IsChecked==true && grid.Items.Cast<TDItem>().Any(i=>!i.Included))
                 Dispatcher.BeginInvoke(new Action(Filter),DispatcherPriority.Background);
         }

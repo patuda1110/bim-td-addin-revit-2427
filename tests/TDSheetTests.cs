@@ -89,7 +89,15 @@ class TDSheetTests
     {
         try
         {
-            var source=new TDData { Pdf24Installed=true, Pdf24Printer=true };
+            var source=new TDData { Pdf24Installed=true, Pdf24Printer=true, CanExportIfcLinks=true };
+            var office=new TDIfcConfig();
+            office.Values["IFCFileType"]="IfcZIP";
+            office.Values["IFCVersion"]="IFC4";
+            source.IfcSetups.Add("Office IFC",office);
+            Check(TDPlan.SheetSize(594,841)=="A1" && TDPlan.SheetSize(420,297)=="A3" && TDPlan.SheetSize(620,300)=="620 x 300 mm","Paper sizes");
+            var monday=new DateTime(2026,12,21,18,30,0);
+            Check(TDPlan.NextRun(monday,monday.AddMinutes(12),10080,new[]{"Monday","Friday"})==monday.AddDays(4),"Weekly schedule");
+            Check(TDPlan.NextRun(monday,monday.AddDays(1).AddMinutes(4),1440,new string[0])==monday.AddDays(2),"No schedule drift");
             source.PdfSetups.Add("Office",new TDProfile { Paper="ISO_A1", Raster=true, PdfCombine="One file" });
             source.Papers.AddRange(new[]{"Default","ISO_A1"});
             source.Quality.Add("300");
@@ -101,7 +109,7 @@ class TDSheetTests
                 row.Fields["Number"]="A-"+(100+i);
                 row.Fields["Name"]=new[]{"Ground floor plan","First floor plan","Roof plan","North elevation","South elevation","Building section","Stair details","Wall details"}[(i-1)%8];
                 row.Fields["Revision"]=i%3==0?"B":"A";
-                row.Fields["Size"]="841 x 594 mm";
+                row.Fields["Size"]=TDPlan.SheetSize(841,594);
                 source.Rows.Add(row);
             }
             string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
@@ -113,6 +121,17 @@ class TDSheetTests
             File.WriteAllText(Path.Combine(dir,"test.pdf"),"existing");
             var jobs=TDPlan.Create(source.Rows,p);
             Check(jobs.Count==8 && jobs[0].Target=="test (2).pdf","Collision");
+            var report=Path.Combine(dir,"report.csv");
+            TDReport.Write(jobs,report,false,new[]{"Revision"});
+            Check(File.ReadAllLines(report)[0].EndsWith(",\"Revision\""),"Report parameters");
+            var prof=new TDProfile { Folder=dir, Formats=new[]{"PDF","DWF","IFC"}, IfcOptions=office,
+                PaperRules=new[]{"PDF|sheet1","ISO_A1","Portrait","DWF|sheet2","ISO_A3","Landscape"} };
+            prof.Save(config);
+            prof=TDProfile.Read(config);
+            var files=TDPlan.Create(source.Rows,prof);
+            Check(files.Where(j=>j.Format=="IFC").All(j=>j.Target.EndsWith(".ifczip") && j.Status.StartsWith("Requires")),"IFC ZIP and exclusion");
+            Check(prof.ForJob(files.First()).Paper=="ISO_A1" && files.First().Orientation=="Portrait" && prof.Paper=="Default","Local paper rule");
+            Check(files.Where(j=>j.Format=="DWF").Skip(1).First().Size=="A3" && files[1].Paper=="Default","Independent DWF rules");
             p.PdfCombine="One file"; p.PdfOrder="Number"; p.PdfDescending=true;
             var aggregate=TDPlan.Create(source.Rows,p);
             Check(aggregate.Count==5 && aggregate[0].Count==4 && aggregate[0].Items.First().Number=="A-104","Independent combined PDF with ordered pages");
@@ -150,6 +169,10 @@ class TDSheetTests
                 Click(w,"Custom file name");
                 var pattern=Named<TextBox>(w,"File name");
                 var original=pattern.Text;
+                Named<TextBox>(w,"Prefix").Text="A_";
+                Named<TextBox>(w,"Suffix").Text="_B";
+                Check(source.Rows[0].FileName=="A_A-101 - Ground floor plan_B","Name decorations");
+                Named<TextBox>(w,"Prefix").Clear(); Named<TextBox>(w,"Suffix").Clear();
                 pattern.Text="TEST-{Name}";
                 Click(w,"Save set");
                 Check(!pattern.IsVisible && Named<TextBox>(w,"New view/sheet set").IsVisible,"Single open disclosure");
@@ -185,6 +208,21 @@ class TDSheetTests
                 var tabs=Descendants<TabControl>(w).First();
                 tabs.SelectedIndex=1; Layout(w);
                 if (args.Length>1) Capture(w,Path.Combine(Path.GetDirectoryName(args[1]),"tdsheet-format.png"));
+                Toggle(w,"Export IFC");
+                var ifcVersion=Named<ComboBox>(w,"IFC version");
+                var ifcTemplate=Named<ComboBox>(w,"Current setup");
+                ifcTemplate.SelectedItem="Office IFC";
+                Layout(w);
+                Check(Equals(ifcVersion.SelectedItem,"IFC4") && Named<ComboBox>(w,"File type").SelectedItem.ToString()=="IfcZIP","IFC setup");
+                ifcTemplate.SelectedIndex=0;
+                Layout(w);
+                if (args.Length>1) Capture(w,Path.Combine(Path.GetDirectoryName(args[1]),"tdsheet-ifc.png"));
+                Toggle(w,"Export IFC");
+                Click(w,"XML settings");
+                Named<ComboBox>(w,"Output").SelectedItem="Fragment"; Layout(w);
+                Check(!Named<TextBox>(w,"Root name").IsEnabled,"Fragment suppresses XML root");
+                Named<ComboBox>(w,"Output").SelectedItem="Document";
+                Click(w,"PDF settings");
                 var printer=Named<ComboBox>(w,"Printer");
                 Check(printer.SelectedItem.ToString()=="PDF24","Available PDF24");
                 var paper=Named<ComboBox>(w,"Paper size");
@@ -228,7 +266,7 @@ class TDSheetTests
                     var group=Descendants<GroupBox>(w).First(box=>box.IsVisible);
                     Check(group.TranslatePoint(new Point(),w).Y<w.ActualHeight-100,format+" settings off screen");
                 }
-                w.Width=1160; w.Height=810; Layout(w);
+                w.Width=1160; w.Height=840; Layout(w);
                 tabs.SelectedIndex=2; Layout(w);
                 var filter=Descendants<ComboBox>(w).Single(c=>c.Items.Contains("All formats"));
                 filter.SelectedItem="DWG"; Layout(w);
@@ -257,6 +295,18 @@ class TDSheetTests
                 }
                 grid=Descendants<DataGrid>(w).First();
                 Check(grid.Items.Count==2,"Create preview");
+                grid.SelectAll(); Layout(w);
+                var paperTools=Descendants<Expander>(w).Single(x=>Equals(x.Header,"Set paper size and orientation"));
+                paperTools.IsExpanded=true; Layout(w);
+                Named<ComboBox>(w,"Set paper size").SelectedItem="ISO_A1";
+                Named<ComboBox>(w,"Set orientation").SelectedItem="Portrait";
+                Descendants<Button>(w).Single(b=>Equals(b.Content,"Apply to selection")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Layout(w);
+                Check(grid.Items.Cast<TDJob>().All(j=>j.Size=="A1" && j.Orientation=="Portrait"),"Queue selection paper overrides");
+                Descendants<Button>(w).Single(b=>Equals(b.Content,"Reset selection")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Layout(w);
+                Check(grid.Items.Cast<TDJob>().All(j=>j.Paper=="Default"),"Remove paper overrides");
+                paperTools.IsExpanded=false;
                 ResizeHeader(w,grid,grid.Columns[1]);
                 var find=Named<TextBox>(w,"Filter the preview by file, project, sheet or view");
                 find.Text="A-103"; Layout(w);
@@ -293,7 +343,7 @@ class TDSheetTests
                 Check(choice.Items.Count==1 && choice.Text=="Revit Native","Native fallback");
             }
             finally { nativeWindow.Close(); }
-            Console.WriteLine("PASS TDSheet PDF setups, PDF24, native fallback, grouping, duplicates, profile, 512 outputs, header resizing, toggle, disclosures, filters, responsive settings and Create.");
+            Console.WriteLine("PASS TDSheet IFC, reports, paper overrides, weekday recurrence, PDF setups, PDF24, native fallback, grouping, duplicates, profile, 512 outputs, header resizing, toggle, disclosures, filters, responsive settings and Create.");
             return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }

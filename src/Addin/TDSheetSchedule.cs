@@ -72,12 +72,14 @@ namespace BimTd.Revit
                 for (int i=0;i<settings.Overrides.Length;i+=2)
                     if (rows.ContainsKey(settings.Overrides[i])) rows[settings.Overrides[i]].Override=settings.Overrides[i+1];
                 foreach (var missing in selected.Except(rows.Keys)) lines.Add("Unavailable - "+missing);
-                foreach (var job in TDPlan.Create(settings.Selection.Where(rows.ContainsKey).Select(k=>rows[k]),settings))
+                var jobs=TDPlan.Create(settings.Selection.Where(rows.ContainsKey).Select(k=>rows[k]),settings);
+                foreach (var job in jobs)
                 {
                     try { if (job.Status=="Ready") { service.Run(job,settings); if (job.Status=="Ready") job.Report("Created"); } }
                     catch (Exception e) { job.Report("Failed - "+e.Message); }
                     lines.Add(job.Target+"   "+job.Status);
                 }
+                TDReport.Auto(jobs,settings);
             }
             catch (Exception e) { lines.Add("Failed - "+e.Message); }
             finally
@@ -85,7 +87,7 @@ namespace BimTd.Revit
                 try { File.AppendAllLines(Path.Combine(settings.Folder,"TDSheet-schedule.log"),lines); }
                 catch (Exception e) { System.Diagnostics.Trace.WriteLine(e); }
                 if (interval==0) Remove();
-                else next=DateTime.Now.AddMinutes(interval);
+                else next=TDPlan.NextRun(next,DateTime.Now,interval,settings.Weekdays);
                 busy=false;
             }
         }

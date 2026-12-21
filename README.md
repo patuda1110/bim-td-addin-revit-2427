@@ -25,7 +25,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TDSheet</summary>
 
-**TDSheet** · Chọn sheet hoặc view trong **Selection**. Mở **Custom file name** để đặt tên theo tham số hoặc bấm đúp vào tên file trong bảng để sửa riêng.
+**TDSheet** · Chọn sheet hoặc view trong **Selection**. Lọc theo nhiều **View/Sheet Set** hoặc file liên kết. Bấm **Custom file name** ngay trên tiêu đề cột để đặt tên theo tham số, thêm tiền tố và hậu tố. Bấm đúp vào một ô để sửa riêng.
 
 ![Chọn bản vẽ trong TDSheet](docs/ui/tdsheet.png)
 
@@ -43,7 +43,26 @@ Trong **Format**, tích các định dạng cần xuất. Bấm biểu tượng 
 
 ![Các tùy chọn PDF trong TDSheet](docs/ui/tdsheet-format.png)
 
-Trong **Create**, chọn thư mục và kiểm tra hàng đợi. Mở **Folder options** để chia thư mục hoặc bỏ qua file đã có, **Combine** để gộp DWF, DWFx hoặc HTML và **Scheduling assistant** để đặt lịch. Ô tìm kiếm chỉ lọc phần xem trước. Lệnh **Create** vẫn chạy tất cả các file sẵn sàng xuất.
+**Các định dạng khác**
+
+| Định dạng | Cách chọn |
+| --- | --- |
+| DWG, DXF | Chọn thiết lập có sẵn của Revit. Bật **Override setup values** để chỉnh phiên bản CAD, đơn vị, màu và hình học cho lần xuất này. |
+| DGN | Chọn thiết lập hoặc file seed V8. Với view 3D, Revit có thể hỏi trước khi bỏ qua phần tử không hỗ trợ. |
+| DWF, DWFx | Đặt khổ, hướng giấy, thuộc tính đối tượng, hình học phòng và chất lượng ảnh. |
+| NWC | Chọn view 3D. Máy cần có bộ xuất Navisworks tương ứng với năm Revit. |
+| IFC | Chọn view 3D ở file chính. Chọn **Linked files → Separate files** để xuất riêng từng link khi bộ xuất Autodesk hỗ trợ. Tuỳ chọn lưu GUID có thể ghi thay đổi vào dự án và cần xác nhận. |
+| IMG, HTML | Chọn loại ảnh, kích thước hoặc mức zoom, hướng và độ phân giải. File HTML nhúng ảnh PNG. |
+| XML | Chọn tài liệu hoặc đoạn XML. Bật **Choose elements** để chọn tham số, đổi tên thẻ, thêm nội dung và sắp xếp thứ tự. |
+
+![Thiết lập IFC trong TDSheet](docs/ui/tdsheet-ifc.png)
+
+Trong **Create**, chọn thư mục và kiểm tra hàng đợi theo dự án. Chọn nhiều dòng rồi mở **Set paper size and orientation** để đặt khổ và hướng riêng cho PDF, DWF và DWFx. Bật **Show excluded items** để xem lý do bỏ qua. Ô tìm kiếm chỉ lọc phần xem trước. Lệnh **Create** chạy tất cả các file có trạng thái **Ready**.
+
+- **Same folder** lưu chung. **Split by format** tách thư mục theo định dạng. **Folder options** cho phép chia tiếp theo tham số hoặc bỏ qua file đã có.
+- **Combine** gộp DWF, DWFx và HTML. Tuỳ chọn gộp PDF ở tab **Format**.
+- Chọn báo cáo CSV hoặc HTML để lưu kết quả kèm các cột tham số đã thêm trong **Selection**.
+- **Scheduling assistant** chạy khi dự án đang được kích hoạt và Revit rảnh trong cùng phiên. Chọn ngày, giờ và các thứ khi lặp hàng tuần. Đóng TDSheet trước giờ hẹn và giữ máy thức. Dùng chế độ tự lưu.
 
 ![Xem trước hàng đợi TDSheet](docs/ui/tdsheet-create.png)
 
