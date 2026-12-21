@@ -35,13 +35,13 @@ namespace BimTd.Revit
             var doc=ui.ActiveUIDocument.Document;
             data.Schedule=delegate(TDProfile profile, DateTime first,int minutes)
             {
-                var existing=active.FirstOrDefault(s=>s.document==doc);
+                var existing=active.FirstOrDefault(s=>s.document.Equals(doc));
                 if (existing!=null) existing.Remove();
                 if (profile!=null) new TDSheetSchedule(ui,profile,first,minutes);
             };
             data.Due=delegate
             {
-                var entry=active.FirstOrDefault(s=>s.document==doc);
+                var entry=active.FirstOrDefault(s=>s.document.Equals(doc));
                 return entry==null ? "" : "Next export " + entry.next.ToString("g");
             };
         }
@@ -54,11 +54,12 @@ namespace BimTd.Revit
         {
             foreach (var task in active.ToArray()) task.Remove();
         }
+        // Idling can return a different managed wrapper for the same Revit document.
         void Tick(object sender, IdlingEventArgs args)
         {
             if (busy) return;
             if (!document.IsValidObject) { Remove(); return; }
-            if (DateTime.Now<next || app.ActiveUIDocument==null || app.ActiveUIDocument.Document!=document ||
+            if (DateTime.Now<next || app.ActiveUIDocument==null || !document.Equals(app.ActiveUIDocument.Document) ||
                 document.IsModifiable || document.IsReadOnly) return;
             busy=true;
             var lines=new List<string> { DateTime.Now.ToString("s") };
