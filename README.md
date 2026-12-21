@@ -34,9 +34,16 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 Trong **Format**, tích các định dạng cần xuất. Bấm biểu tượng file để xem thiết lập của từng định dạng. Bạn có thể mở thiết lập DWG trong khi vẫn giữ PDF đã chọn.
 
+**PDF** · Trong **Printer**, chọn **Revit Native** để xuất trực tiếp hoặc **PDF24** để xử lý file bằng PDF24 Creator trên máy. Khi có cả hai, PDF24 là lựa chọn mặc định cho phiên mới. TDSheet không cài thêm máy in.
+
+- Để tự lưu, bỏ tích **Open PDF24 Assistant**. TDSheet tạo các trang bằng Revit, sau đó dùng PDF24 Creator để tạo PDF cuối.
+- Để in qua máy in PDF24 của Windows, tích **Open PDF24 Assistant** và bấm **Print**. Hoàn tất lưu trong ứng dụng PDF24. Cách này cần dự án cho phép chỉnh sửa, cùng khổ và hướng giấy trong mỗi lệnh in. Không dùng khi đặt lịch.
+- Trong **File**, chọn xuất riêng, gộp một file hoặc gộp theo tham số. Chọn **Custom file name** và **Page order** để đặt tên và sắp xếp trang. Đặt khổ giấy và chiều giấy trong **Format** hoặc **Create**.
+- Với **Revit Native**, có thể chọn **Export setup** nếu dự án đã lưu thiết lập PDF. Chọn **In-session** để tự chỉnh lại.
+
 ![Các tùy chọn PDF trong TDSheet](docs/ui/tdsheet-format.png)
 
-Trong **Create**, chọn thư mục và kiểm tra hàng đợi. Mở **Folder options** để chia thư mục hoặc bỏ qua file đã có, **Combine** để gộp file và **Scheduling assistant** để đặt lịch. Ô tìm kiếm chỉ lọc phần xem trước. Lệnh **Create** vẫn chạy tất cả các file sẵn sàng xuất.
+Trong **Create**, chọn thư mục và kiểm tra hàng đợi. Mở **Folder options** để chia thư mục hoặc bỏ qua file đã có, **Combine** để gộp DWF, DWFx hoặc HTML và **Scheduling assistant** để đặt lịch. Ô tìm kiếm chỉ lọc phần xem trước. Lệnh **Create** vẫn chạy tất cả các file sẵn sàng xuất.
 
 ![Xem trước hàng đợi TDSheet](docs/ui/tdsheet-create.png)
 

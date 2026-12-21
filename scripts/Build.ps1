@@ -96,7 +96,7 @@ function Invoke-TargetBuild {
         $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         if (-not (Test-Path -LiteralPath $refs)) { throw '.NET Framework 4.8 Developer Pack can duoc cai truoc khi build.' }
         $argsList = @('/nologo','/noconfig','/nostdlib+','/target:library','/platform:x64','/optimize+','/utf8output',"/define:NETFRAMEWORK;REVIT$Year",("/out:" + (Join-Path $staging $engineFile)))
-        foreach ($name in @('mscorlib.dll','System.dll','System.Core.dll','System.Xml.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Runtime.Serialization.dll','System.Windows.Forms.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll')) {
+        foreach ($name in @('mscorlib.dll','System.dll','System.Core.dll','System.Xml.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Runtime.Serialization.dll','System.Drawing.dll','System.Windows.Forms.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll')) {
             $refFile = Join-Path $refs $name
             if (-not (Test-Path -LiteralPath $refFile)) { $refFile = Join-Path $refs "WPF\$name" }
             $argsList += "/reference:$refFile"

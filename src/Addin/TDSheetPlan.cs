@@ -13,6 +13,9 @@ namespace BimTd.Revit
         public string Pattern = "{Number} - {Name}", Folder = "", Subfolder = "", Bundle = "{Project} - {Date}";
         public string[] Formats = { "PDF" }, Columns = new string[0], Selection = new string[0];
         public string Paper = "Default", Orientation = "Landscape", Color = "Color", Scale = "100", Quality = "300";
+        public string PdfPrinter="Revit Native", PdfSetup="", PdfCombine, PdfBundle, PdfOrder="";
+        public bool PdfAssistant, PdfOffset, PdfDescending, Mask;
+        public double PdfX, PdfY;
         public string Dwg = "Default", Dgn = "Default", Ifc = "Default", Combine = "", Pixels = "2400";
         public bool Split = true, Skip, Raster, HideCrop = true, HideScope = true, HidePlanes = true, HideTags, Thin, Blue;
         public bool Xrefs, Links, Properties = true, Shared = true, Open = true;
@@ -28,6 +31,8 @@ namespace BimTd.Revit
                 if (p == null || p.Formats == null || p.Pattern == null || p.Columns == null || p.Selection == null ||
                     p.Overrides == null || p.Overrides.Length % 2 != 0 || p.Subfolder == null || p.Bundle == null)
                     throw new InvalidDataException("Choose a TDSheet profile.");
+                // Older profiles shared a single combine rule across PDF, DWF and HTML.
+                if (String.IsNullOrEmpty(p.PdfPrinter)) p.PdfPrinter="Revit Native";
                 return p;
             }
         }
@@ -122,6 +127,15 @@ namespace BimTd.Revit
             if (pattern == "{Number} - {Name}" && item.Number.Length == 0) return item.Name;
             return token.Replace(pattern, m => item.Get(m.Groups[1].Value)).Trim();
         }
+        // A sheet in two Revit sets contributes one page to each set's PDF.
+        internal static IEnumerable<string> GroupValues(TDItem row,string rule)
+        {
+            if (rule=="One file") return new[]{""};
+            if (rule=="Set") return row.Sets.Distinct().DefaultIfEmpty("Ungrouped");
+            string value=row.Get(rule);
+            return new[]{String.IsNullOrWhiteSpace(value) ? "Ungrouped" : value};
+        }
+
         internal static List<TDJob> Create(IEnumerable<TDItem> selection, TDProfile p)
         {
             var result = new List<TDJob>();
@@ -131,12 +145,20 @@ namespace BimTd.Revit
             foreach (var format in p.Formats.Distinct())
             {
                 if (!Formats.Contains(format)) throw new InvalidDataException("Unknown format.");
-                bool merge = (format == "PDF" || format == "DWF" || format == "DWFx" || format == "HTML") && !String.IsNullOrEmpty(p.Combine);
-                var groups = rows.GroupBy(r=>new { r.Project, Folder=p.Subfolder.Length==0 ? "" : r.Get(p.Subfolder), Key = merge ? (p.Combine == "One file" ? "" : r.Get(p.Combine)) : r.Id });
+                bool pdf=format=="PDF";
+                string rule=pdf ? p.PdfCombine??p.Combine : p.Combine;
+                bool merge = (pdf || format == "DWF" || format == "DWFx" || format == "HTML") && !String.IsNullOrEmpty(rule);
+                IEnumerable<TDItem> ordered=rows;
+                if (pdf && merge && !String.IsNullOrEmpty(p.PdfOrder))
+                    ordered=p.PdfDescending ? rows.OrderByDescending(r=>r.Get(p.PdfOrder),StringComparer.CurrentCultureIgnoreCase) :
+                        rows.OrderBy(r=>r.Get(p.PdfOrder),StringComparer.CurrentCultureIgnoreCase);
+                var groups = ordered.SelectMany(r=>!merge ? new[]{r.Id} : pdf ? GroupValues(r,rule) :
+                    new[]{rule=="One file" ? "" : r.Get(rule)},(r,key)=>new { Row=r, Key=key })
+                    .GroupBy(x=>new { x.Row.Project, Folder=p.Subfolder.Length==0 ? "" : x.Row.Get(p.Subfolder), x.Key },x=>x.Row);
                 foreach (var g in groups)
                 {
                     var item = g.First();
-                    var name = Clean(merge ? Expand(p.Bundle,item) + (g.Key.Key == "" ? "" : " - " + g.Key.Key) :
+                    var name = Clean(merge ? Expand(pdf ? p.PdfBundle??p.Bundle : p.Bundle,item) + (g.Key.Key == "" ? "" : " - " + g.Key.Key) :
                         String.IsNullOrWhiteSpace(item.Override) ? Expand(p.Pattern,item) : item.Override);
                     var dir = p.Split ? format : "";
                     if (p.Subfolder.Length != 0)
@@ -158,6 +180,7 @@ namespace BimTd.Revit
                     string state = exists ? "Skipped (exists)" : "Ready";
                     if ((format == "IFC" || format == "NWC") && !item.ThreeD) state = "Requires a 3D view";
                     if ((format == "IFC" || format.StartsWith("DWF")) && item.Linked) state = "Open the linked project to export " + format;
+                    if (pdf && p.PdfPrinter=="PDF24" && p.PdfAssistant && item.Linked) state="Open the linked project to print.";
                     result.Add(new TDJob { Items = g.ToList(), Format = format, Target = target, Status = state });
                 }
             }

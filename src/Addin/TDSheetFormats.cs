@@ -95,7 +95,7 @@ namespace BimTd.Revit
             int count=settingsBody.Children.Cast<UIElement>().Count(k=>k.Visibility==Visibility.Visible);
             double width=settingsBody.ActualWidth;
             if (width<=0 || count==0) return;
-            int columns=width>=1000 ? 3 : (width>=790 || (activeFormat=="PDF" && width>=644)) ? 2 : 1;
+            int columns=width>=1000 ? 3 : width>=790 ? 2 : 1;
             double columnWidth=Math.Floor(width/Math.Min(count,columns))-9;
             foreach (FrameworkElement group in settingsBody.Children) group.Width=Math.Max(0,columnWidth);
         }
@@ -119,6 +119,7 @@ namespace BimTd.Revit
         void RefreshFormats()
         {
             if (loading) return;
+            if (activeFormat=="PDF") UpdatePdf();
             var selected=TDPlan.Formats.Where(f=>formats[f].IsChecked==true).ToList();
             var images=selected.Where(ImageFormats.Contains).ToArray();
             imageGroup.IsChecked=images.Length!=0;
@@ -188,29 +189,10 @@ namespace BimTd.Revit
             DockIn(panel,titleRow,Dock.Top);
             DockIn(panel,Hint("Tick the formats to export. Click a file icon to view its settings."),Dock.Bottom);
 
-            var paper=Choice("Paper",data.Papers,"Default",165);
-            var orientation=SettingField("Orientation",Choice("Orientation",new[]{"Auto","Portrait","Landscape"},"Auto",133));
-            var scale=SettingField("Zoom (%)",Choice("Scale",new[]{"Fit","25","50","75","100","125","150","200"},"100",90));
-            var auto=Label("Use the view or title block size.");
-            auto.Foreground=Muted;
-            auto.Margin=new Thickness(0,0,0,7);
-            Action size=delegate
-            {
-                bool fixedSize=(string)paper.SelectedItem!="Default";
-                orientation.Visibility=scale.Visibility=fixedSize ? Visibility.Visible : Visibility.Collapsed;
-                auto.Visibility=fixedSize ? Visibility.Collapsed : Visibility.Visible;
-            };
-            paper.SelectionChanged+=delegate { size(); }; size();
-            SettingsSection("PDF","Paper",SettingField("Paper size",paper),orientation,scale,auto);
-            var raster=Flag("Raster","Raster processing");
-            var quality=SettingField("Raster quality",Choice("RasterQuality",new[]{"Low","Medium","High","Presentation"},"High",120));
-            SettingsSection("PDF","Appearance",SettingField("Colors",Choice("Color",new[]{"Color","BlackLine","GrayScale"},"Color",140)),
-                SettingField("DPI",Choice("Quality",data.Quality,"300",95)),quality,Line(raster));
-            var morePdf=Details("Line and visibility options",Line(Flag("HidePlanes","Hide reference planes",true),
-                    Flag("HideScope","Hide scope boxes",true),Flag("HideTags","Hide unreferenced tags"),
-                    Flag("Thin","Replace halftone with thin lines"),Flag("Blue","View links in blue")));
-            formatSections.Add(morePdf,new[]{"PDF"});
-            SettingsSection("PDF DWF DWFx","Visibility",Line(Flag("HideCrop","Hide crop boundaries",true)),morePdf);
+            PdfSettings();
+            var crop=Check("Hide crop boundaries");
+            crop.SetBinding(CheckBox.IsCheckedProperty,new System.Windows.Data.Binding("IsChecked"){ Source=options["HideCrop"],Mode=System.Windows.Data.BindingMode.TwoWay });
+            SettingsSection("DWF DWFx","Visibility",Line(crop));
             SettingsSection("DWG DXF","Revit export setup",Line(Field("DWG / DXF setup",Choice("Dwg",new[]{"Default"}.Concat(data.Dwg),"Default",256))));
             SettingsSection("DWG","References",Line(Flag("Xrefs","Export views and links as external references")));
             SettingsSection("DGN","Revit export setup",Line(Field("DGN setup",Choice("Dgn",new[]{"Default"}.Concat(data.Dgn),"Default",256))));

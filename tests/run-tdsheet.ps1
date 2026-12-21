@@ -9,7 +9,7 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $framework = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
 $output = Join-Path ([IO.Path]::GetTempPath()) ('bimtd-tdsheet-' + [Guid]::NewGuid().ToString('N') + '.exe')
 $references = @('mscorlib','System','System.Core','System.Xml','System.Xaml','System.Web.Extensions',
-    'System.Runtime.Serialization','System.Windows.Forms','WindowsBase','PresentationCore','PresentationFramework','UIAutomationProvider','UIAutomationTypes') |
+    'System.Runtime.Serialization','System.Drawing','System.Windows.Forms','WindowsBase','PresentationCore','PresentationFramework','UIAutomationProvider','UIAutomationTypes') |
     ForEach-Object {
         $file = Join-Path $framework ($_ + '.dll')
         if (!(Test-Path -LiteralPath $file)) { $file = Join-Path $framework ('WPF\' + $_ + '.dll') }

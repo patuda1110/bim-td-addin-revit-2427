@@ -74,7 +74,7 @@ namespace BimTd.Revit
                 foreach (var missing in selected.Except(rows.Keys)) lines.Add("Unavailable - "+missing);
                 foreach (var job in TDPlan.Create(settings.Selection.Where(rows.ContainsKey).Select(k=>rows[k]),settings))
                 {
-                    try { if (job.Status=="Ready") { service.Run(job,settings); job.Report("Created"); } }
+                    try { if (job.Status=="Ready") { service.Run(job,settings); if (job.Status=="Ready") job.Report("Created"); } }
                     catch (Exception e) { job.Report("Failed - "+e.Message); }
                     lines.Add(job.Target+"   "+job.Status);
                 }

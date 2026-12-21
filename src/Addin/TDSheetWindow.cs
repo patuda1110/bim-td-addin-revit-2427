@@ -20,6 +20,8 @@ namespace BimTd.Revit
             Papers = new List<string>(), Quality = new List<string>();
         internal readonly HashSet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Name","Number","Type","Revision","Size","Project","Date","Time","Year","Month","Day","Hour","Minute","Set" };
+        internal readonly Dictionary<string,TDProfile> PdfSetups=new Dictionary<string,TDProfile>();
+        internal bool Pdf24Installed, Pdf24Printer;
         internal Action<TDJob,TDProfile> Run;
         internal Action<string> SaveSet;
         internal Action<TDProfile,DateTime,int> Schedule;
@@ -126,7 +128,7 @@ namespace BimTd.Revit
             data=source;
             Title=Caption;
             Width=Math.Min(SystemParameters.WorkArea.Width,1160);
-            Height=Math.Min(SystemParameters.WorkArea.Height,680);
+            Height=Math.Min(SystemParameters.WorkArea.Height,810);
             MinWidth=750; MinHeight=475;
             WindowStartupLocation=WindowStartupLocation.CenterOwner;
             FontFamily=new FontFamily("Segoe UI");
@@ -165,7 +167,7 @@ namespace BimTd.Revit
                 back.IsEnabled=pages.SelectedIndex>0;
                 next.Content=pages.SelectedIndex==2 ? "Create" : "Next";
                 note.Text="";
-                if (pages.SelectedIndex==1) RefreshFormats();
+                if (pages.SelectedIndex==1) { RefreshFormats(); UpdatePdf(); }
                 if (pages.SelectedIndex==2) Preview();
             };
             Closing += delegate(object s,System.ComponentModel.CancelEventArgs e) { if (running) { cancel=true; e.Cancel=true; } };

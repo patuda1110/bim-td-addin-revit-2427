@@ -10,7 +10,7 @@ if (!$RevitPath) {
 if (!$RevitPath) { throw 'Supply the Revit 2023 installation folder with -RevitPath.' }
 $exe = Join-Path $env:TEMP ('fast-view-parameters-' + [guid]::NewGuid().ToString('N') + '.exe')
 $lib = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
-$refs = @('mscorlib','System','System.Core','System.Xml','WindowsBase','PresentationCore','PresentationFramework','System.Xaml','System.Web.Extensions','System.Runtime.Serialization','System.Windows.Forms') |
+$refs = @('mscorlib','System','System.Core','System.Xml','WindowsBase','PresentationCore','PresentationFramework','System.Xaml','System.Web.Extensions','System.Runtime.Serialization','System.Drawing','System.Windows.Forms') |
     ForEach-Object { '/r:' + (Join-Path $lib ($_ + '.dll')) }
 $sources = Get-ChildItem -LiteralPath "$ProjectRoot/src/Core","$ProjectRoot/src/Addin" -Filter '*.cs' | ForEach-Object FullName
 $env:PATH = "$RevitPath;$env:PATH"

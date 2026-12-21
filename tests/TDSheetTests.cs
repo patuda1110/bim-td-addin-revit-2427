@@ -89,7 +89,8 @@ class TDSheetTests
     {
         try
         {
-            var source=new TDData();
+            var source=new TDData { Pdf24Installed=true, Pdf24Printer=true };
+            source.PdfSetups.Add("Office",new TDProfile { Paper="ISO_A1", Raster=true, PdfCombine="One file" });
             source.Papers.AddRange(new[]{"Default","ISO_A1"});
             source.Quality.Add("300");
             source.Projects.Add("Studio");
@@ -112,6 +113,14 @@ class TDSheetTests
             File.WriteAllText(Path.Combine(dir,"test.pdf"),"existing");
             var jobs=TDPlan.Create(source.Rows,p);
             Check(jobs.Count==8 && jobs[0].Target=="test (2).pdf","Collision");
+            p.PdfCombine="One file"; p.PdfOrder="Number"; p.PdfDescending=true;
+            var aggregate=TDPlan.Create(source.Rows,p);
+            Check(aggregate.Count==5 && aggregate[0].Count==4 && aggregate[0].Items.First().Number=="A-104","Independent combined PDF with ordered pages");
+            p.PdfCombine="Set";
+            source.Rows[0].Sets.Add("Issue A"); source.Rows[0].Sets.Add("Issue B");
+            var sets=TDPlan.Create(source.Rows,p).Where(j=>j.Format=="PDF").ToList();
+            Check(sets.Count==3 && sets.Sum(j=>j.Count)==5 && sets.Any(j=>j.Target.Contains("Ungrouped")),"Overlapping view sets");
+            p.PdfCombine=null;
             p.Skip=true; p.Combine="Revision";
             Check(TDPlan.Create(source.Rows,p).Count==6,"Grouping");
             Check(TDPlan.Clean("../A:9")==".._A_9" && TDPlan.Clean("CON")=="_CON","Invalid names");
@@ -176,7 +185,28 @@ class TDSheetTests
                 var tabs=Descendants<TabControl>(w).First();
                 tabs.SelectedIndex=1; Layout(w);
                 if (args.Length>1) Capture(w,Path.Combine(Path.GetDirectoryName(args[1]),"tdsheet-format.png"));
+                var printer=Named<ComboBox>(w,"Printer");
+                Check(printer.SelectedItem.ToString()=="PDF24","Available PDF24");
                 var paper=Named<ComboBox>(w,"Paper size");
+                printer.SelectedItem="Revit Native"; Layout(w);
+                var preset=Named<ComboBox>(w,"Export setup");
+                preset.SelectedIndex=1; Layout(w);
+                Check(!paper.IsEnabled && paper.SelectedItem.ToString()=="ISO_A1","Locked native setup");
+                preset.SelectedIndex=0; Layout(w);
+                Check(paper.IsEnabled,"Manual setup");
+                var radios=Descendants<RadioButton>(w).Where(r=>r.IsVisible).ToArray();
+                radios.Single(r=>Equals(r.Content,"Offset from corner")).IsChecked=true;
+                Descendants<ComboBox>(w).Single(c=>c.Items.Contains("Custom (mm)")).SelectedIndex=1;
+                Named<TextBox>(w,"X").Text="3,5";
+                Named<TextBox>(w,"Y").Text="11.25";
+                radios.Single(r=>Equals(r.Content,"Combine into multiple files")).IsChecked=true;
+                Named<ComboBox>(w,"Group by").SelectedItem="Revision";
+                var options=(TDProfile)typeof(TDSheetWindow).GetMethod("Settings",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(w,null);
+                Check(options.PdfOffset && options.PdfX==3.5 && options.PdfY==11.25 && options.PdfCombine=="Revision","Read placement and grouping");
+                radios.Single(r=>Equals(r.Content,"Center")).IsChecked=true;
+                radios.Single(r=>Equals(r.Content,"Create separate files")).IsChecked=true;
+                radios.Single(r=>Equals(r.Content,"Vector processing")).IsChecked=true;
+                printer.SelectedItem="PDF24"; Layout(w);
                 paper.SelectedIndex=1; Layout(w);
                 Check(Named<ComboBox>(w,"Orientation").IsVisible,"Fixed paper fields");
                 Click(w,"DWG settings");
@@ -198,7 +228,7 @@ class TDSheetTests
                     var group=Descendants<GroupBox>(w).First(box=>box.IsVisible);
                     Check(group.TranslatePoint(new Point(),w).Y<w.ActualHeight-100,format+" settings off screen");
                 }
-                w.Width=1160; w.Height=680; Layout(w);
+                w.Width=1160; w.Height=810; Layout(w);
                 tabs.SelectedIndex=2; Layout(w);
                 var filter=Descendants<ComboBox>(w).Single(c=>c.Items.Contains("All formats"));
                 filter.SelectedItem="DWG"; Layout(w);
@@ -209,6 +239,11 @@ class TDSheetTests
                 Check(!paper.IsVisible,"No format, no settings");
                 Toggle(w,"Export PDF");
                 paper.SelectedIndex=0;
+                var assistant=Descendants<CheckBox>(w).Single(c=>Equals(c.Content,"Open PDF24 Assistant"));
+                assistant.IsChecked=true;
+                tabs.SelectedIndex=2; Layout(w);
+                Check(Descendants<Button>(w).Any(b=>Equals(b.Content,"Print")),"Direct print action");
+                tabs.SelectedIndex=1; Layout(w); assistant.IsChecked=false;
                 tabs.SelectedIndex=2; Layout(w);
                 Check(!filter.IsVisible && filter.SelectedIndex==0,"Removed format filter");
                 if (args.Length>1)
@@ -226,10 +261,9 @@ class TDSheetTests
                 var find=Named<TextBox>(w,"Filter the preview by file, project, sheet or view");
                 find.Text="A-103"; Layout(w);
                 Check(grid.Items.Count==1,"Queue search");
-                Click(w,"Combine");
-                var combine=Named<ComboBox>(w,"Combine by");
+                Check(Named<ComboBox>(w,"PDF paper size").SelectedIndex==0,"Shared paper choice");
                 Click(w,"Folder options");
-                Check(!combine.IsVisible,"Collapse Combine");
+
                 Descendants<CheckBox>(w).Single(b=>Equals(b.Content,"Open folder after export")).IsChecked=false;
                 Descendants<Button>(w).Single(b=>Equals(b.Content,"Create")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(exports==2 && find.Text=="","Search must not discard exports");
@@ -248,7 +282,18 @@ class TDSheetTests
                 Check(Descendants<DataGrid>(w).First().Columns.Any(c=>Equals(c.Header,"Project")),"Restore optional columns");
             }
             finally { w.Close(); }
-            Console.WriteLine("PASS TDSheet grouping, duplicates, profile, 512 outputs, header resizing, toggle, disclosures, filters, responsive settings and Create.");
+            var clean=new TDData();
+            clean.Papers.Add("Default"); clean.Quality.Add("300");
+            var nativeWindow=new TDSheetWindow(clean){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+            try
+            {
+                nativeWindow.Show(); Layout(nativeWindow);
+                Descendants<TabControl>(nativeWindow).Single().SelectedIndex=1; Layout(nativeWindow);
+                var choice=Named<ComboBox>(nativeWindow,"Printer");
+                Check(choice.Items.Count==1 && choice.Text=="Revit Native","Native fallback");
+            }
+            finally { nativeWindow.Close(); }
+            Console.WriteLine("PASS TDSheet PDF setups, PDF24, native fallback, grouping, duplicates, profile, 512 outputs, header resizing, toggle, disclosures, filters, responsive settings and Create.");
             return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }

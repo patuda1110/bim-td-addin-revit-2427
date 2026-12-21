@@ -53,6 +53,7 @@ namespace BimTd.Revit
             Data.Dgn.AddRange(DGNExportOptions.GetPredefinedSetupNames(doc));
             Data.Papers.AddRange(Enum.GetNames(typeof(ExportPaperFormat)));
             Data.Quality.AddRange(Enum.GetNames(typeof(PDFExportQualityType)).Select(n=>n.Replace("DPI","")));
+            TDSheetPdf.Discover(doc,Data);
             Data.Run = Run;
             Data.SaveSet = delegate(string name)
             {
@@ -139,6 +140,12 @@ namespace BimTd.Revit
         internal void Run(TDJob job, TDProfile p)
         {
             var target = Path.GetFullPath(Path.Combine(p.Folder,job.Target));
+            if (job.Format=="PDF" && TDSheetPdf.Interactive(p))
+            {
+                TDSheetPdf.Print(job.Items.Select(i=>views[i]).ToList(),p,target);
+                job.Report("Sent to PDF24 - finish in the printer app");
+                return;
+            }
             var dest = Path.GetDirectoryName(target);
             string temp = Path.Combine(dest,"td-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
@@ -178,34 +185,7 @@ namespace BimTd.Revit
             var doc = first.Document;
             var ids = batch.Select(v=>v.Id).ToList();
             var format = job.Format;
-            if (format == "PDF")
-            {
-                using (var o = new PDFExportOptions())
-                {
-                    o.Combine = true;
-                    o.FileName = name + ".pdf";
-                    o.PaperFormat = (ExportPaperFormat)Enum.Parse(typeof(ExportPaperFormat),p.Paper);
-                    if (o.PaperFormat != ExportPaperFormat.Default)
-                    {
-                        o.PaperOrientation = (PageOrientationType)Enum.Parse(typeof(PageOrientationType),p.Orientation);
-                        o.PaperPlacement = PaperPlacementType.Center;
-                        o.ZoomType = p.Scale=="Fit" ? ZoomType.FitToPage : ZoomType.Zoom;
-                        if (p.Scale!="Fit") o.ZoomPercentage = Int32.Parse(p.Scale);
-                    }
-                    o.ColorDepth = (ColorDepthType)Enum.Parse(typeof(ColorDepthType),p.Color);
-                    o.ExportQuality = (PDFExportQualityType)Enum.Parse(typeof(PDFExportQualityType),"DPI"+p.Quality);
-                    o.HideCropBoundaries = p.HideCrop;
-                    o.HideScopeBoxes = p.HideScope;
-                    o.HideReferencePlane = p.HidePlanes;
-                    o.HideUnreferencedViewTags = p.HideTags;
-                    o.ReplaceHalftoneWithThinLines = p.Thin;
-                    o.ViewLinksInBlue = p.Blue;
-                    o.AlwaysUseRaster = p.Raster;
-                    o.RasterQuality = (RasterQualityType)Enum.Parse(typeof(RasterQualityType),p.RasterQuality);
-                    o.StopOnError = true;
-                    return doc.Export(folder,ids,o);
-                }
-            }
+            if (format=="PDF") return TDSheetPdf.Write(doc,ids,folder,name,p);
             if (format == "DWG")
             {
                 using (var o = p.Dwg=="Default" ? new DWGExportOptions() : DWGExportOptions.GetPredefinedOptions(doc,p.Dwg))

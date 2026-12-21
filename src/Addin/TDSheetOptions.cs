@@ -89,6 +89,7 @@ namespace BimTd.Revit
             folder.Width=Double.NaN;
             location.Children.Add(folder);
             DockIn(panel,location,Dock.Top);
+            DockIn(panel,PdfOutputBar(),Dock.Top);
 
             var bundleField=Field("Combined file name",bundle);
             bundleField.Visibility=Visibility.Collapsed;
@@ -97,7 +98,7 @@ namespace BimTd.Revit
             skip.ToolTip="When unchecked, files with duplicate names receive a number. Existing files are preserved.";
             var folderButton=Disclosure("Folder options",folderStrip,combineStrip);
             combineButton=Disclosure("Combine",combineStrip,folderStrip);
-            combineButton.ToolTip="Combine PDF, DWF, DWFx or HTML files within each project.";
+            combineButton.ToolTip="Combine DWF, DWFx or HTML. PDF grouping is on the Format tab.";
             pathSummary.Foreground=Muted;
             var settingsRow=new DockPanel();
             report=ActionButton("Save report...",SaveReport);
@@ -136,6 +137,7 @@ namespace BimTd.Revit
                     var settings=Settings();
                     if (!Directory.Exists(settings.Folder) || !Path.IsPathRooted(settings.Folder)) throw new ArgumentException("Choose an existing output folder.");
                     settings.Selection=jobs.SelectMany(j=>j.Items).Select(r=>r.Id).Distinct().ToArray();
+                    if (settings.Formats.Contains("PDF") && TDSheetPdf.Interactive(settings)) throw new ArgumentException("Turn off PDF24 Assistant before scheduling unattended exports.");
                     if (MessageBox.Show(this,"Schedule export for "+first.ToString("g")+"? This replaces any schedule for this document. Keep Revit open with this project active and close the export dialog.",Caption,MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
                     data.Schedule(settings,first,new[]{0,60,1440,10080}[repeat.SelectedIndex]);
                     due.Text=data.Due();
@@ -188,6 +190,7 @@ namespace BimTd.Revit
                 var combo=pair.Value as ComboBox;
                 typeof(TDProfile).GetField(pair.Key).SetValue(profile,combo!=null?(object)combo.SelectedItem:((CheckBox)pair.Value).IsChecked==true);
             }
+            ReadPdf(profile);
             return profile;
         }
 
@@ -209,6 +212,7 @@ namespace BimTd.Revit
                     if (combo==null) ((CheckBox)pair.Value).IsChecked=(bool)value;
                     else combo.SelectedIndex=Math.Max(0,combo.Items.IndexOf(value));
                 }
+                LoadPdf(p);
                 extra.Clear(); extra.AddRange(p.Columns.Where(data.Keys.Contains).Distinct());
                 var included=new HashSet<string>(p.Selection);
                 var names=new Dictionary<string,string>();
@@ -222,8 +226,9 @@ namespace BimTd.Revit
             finally { loading=false; }
             var firstFormat=TDPlan.Formats.FirstOrDefault(f=>formats[f].IsChecked==true);
             FocusFormat(firstFormat==null?null:FormatGroup(firstFormat));
-            Columns(); Rename(); Filter(); Preview();
-            note.Text="Profile loaded. Review the selection before creating files.";
+            Columns(); Rename(); Filter(); UpdatePdf(); Preview();
+            note.Text=p.PdfPrinter==TDSheetPdf.Pdf24 && !Equals(printer.SelectedItem,p.PdfPrinter) ?
+                "PDF24 is unavailable. Revit Native is selected. Review PDF settings." : "Profile loaded. Review the selection before creating files.";
         }
         static string ProfileDirectory
         {
@@ -276,13 +281,17 @@ namespace BimTd.Revit
             if (running || loading || pages.SelectedIndex!=2) return;
             try
             {
+                pdfOutput.Visibility=formats["PDF"].IsChecked==true ? Visibility.Visible : Visibility.Collapsed;
                 var p=Settings();
-                bool combinable=p.Formats.Any(f=>f=="PDF" || f=="DWF" || f=="DWFx" || f=="HTML");
+                bool print=p.Formats.Contains("PDF") && TDSheetPdf.Interactive(p);
+                next.Content=print && p.Formats.Length==1 ? "Print" : "Create";
+                bool combinable=p.Formats.Any(f=>f=="DWF" || f=="DWFx" || f=="HTML");
                 combineButton.Visibility=combinable ? Visibility.Visible : Visibility.Collapsed;
                 if (!combinable) combineStrip.Visibility=Visibility.Collapsed;
                 var summary=new List<string> { p.Split ? "Folder per format" : "Same folder" };
                 if (p.Subfolder!="") summary.Add("By "+p.Subfolder);
                 if (combinable) summary.Add(p.Combine=="" ? "Separate files" : p.Combine=="One file" ? "One file" : "Group by "+p.Combine);
+                if (p.Formats.Contains("PDF")) summary.Add((print ? "Save in PDF24 Assistant" : p.PdfPrinter)+" / "+(p.PdfCombine=="" ? "Separate PDFs" : p.PdfCombine=="One file" ? "One PDF" : "PDF by "+p.PdfCombine));
                 if (p.Skip) summary.Add("Skip existing");
                 pathSummary.Text=String.Join("   /   ",summary);
                 var shown=grid.Items.Cast<TDItem>().ToList();
@@ -300,7 +309,7 @@ namespace BimTd.Revit
             if (!data.Rows.Any(i=>i.Included)) { note.Text="Select sheets or views first."; return; }
             if (pages.SelectedIndex==0) { pages.SelectedIndex++; return; }
             if (!formats.Any(pair=>pair.Value.IsChecked==true)) { note.Text="Select an export format."; return; }
-            if (pages.SelectedIndex==1) { pages.SelectedIndex++; return; }
+            if (pages.SelectedIndex==1) { Settings(); pages.SelectedIndex++; return; }
             Preview();
             if (jobs==null || !jobs.Any(j=>j.Status=="Ready")) return;
             var p=Settings();
@@ -321,7 +330,7 @@ namespace BimTd.Revit
                         // Yield only between exports. All Revit calls stay on the command thread.
                         Dispatcher.Invoke(new Action(delegate { }),DispatcherPriority.Background);
                         if (cancel) j.Report("Cancelled");
-                        else try { data.Run(j,p); j.Report("Created"); }
+                        else try { data.Run(j,p); if (j.Status=="Ready") j.Report("Created"); }
                         catch (Exception ex) { j.Report("Failed - "+ex.Message); }
                     }
                     progress.Value++;
@@ -336,7 +345,8 @@ namespace BimTd.Revit
                 top.IsEnabled=pages.IsEnabled=back.IsEnabled=true;
             }
             int created=jobs.Count(j=>j.Status=="Created");
-            note.Text=created+" created, "+(jobs.Count-created)+" skipped or failed. See Status for details.";
+            int sent=jobs.Count(j=>j.Status.StartsWith("Sent to PDF24"));
+            note.Text=created+" created, "+(sent>0 ? sent+" sent to PDF24, " : "")+(jobs.Count-created-sent)+" skipped or failed. See Status for details.";
             if (created>0 && p.Open) Process.Start(new ProcessStartInfo("explorer.exe","\""+Path.GetFullPath(p.Folder)+"\""){ UseShellExecute=false });
         }
     }
