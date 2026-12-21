@@ -16,6 +16,8 @@ namespace BimTd.Revit
         public string Dwg = "Default", Dgn = "Default", Ifc = "Default", Combine = "", Pixels = "2400";
         public bool Split = true, Skip, Raster, HideCrop = true, HideScope = true, HidePlanes = true, HideTags, Thin, Blue;
         public bool Xrefs, Links, Properties = true, Shared = true, Open = true;
+        public string RasterQuality="High", ImageAxis="Horizontal", ImageDpi="150", Jpeg="Lossless", Boundary="0";
+        public bool Quantities, SplitWalls, Textures, Areas, ProjectXml;
         public string[] Overrides = new string[0];
 
         internal static TDProfile Read(string path)
@@ -120,7 +122,7 @@ namespace BimTd.Revit
             foreach (var format in p.Formats.Distinct())
             {
                 if (!Formats.Contains(format)) throw new InvalidDataException("Unknown format.");
-                bool merge = (format == "PDF" || format == "DWF" || format == "DWFx") && !String.IsNullOrEmpty(p.Combine);
+                bool merge = (format == "PDF" || format == "DWF" || format == "DWFx" || format == "HTML") && !String.IsNullOrEmpty(p.Combine);
                 var groups = rows.GroupBy(r=>new { r.Project, Folder=p.Subfolder.Length==0 ? "" : r.Get(p.Subfolder), Key = merge ? (p.Combine == "One file" ? "" : r.Get(p.Combine)) : r.Id });
                 foreach (var g in groups)
                 {

@@ -64,7 +64,8 @@ namespace BimTd.Revit
             standard.SelectionChanged += delegate { fixedSize.IsEnabled=(string)standard.SelectedItem!="Default"; };
             Block(body,"PDF   /   Native Revit export",
                 Line(Label("Paper"),standard,Label("Color"),Choice("Color",new[]{"Color","BlackLine","GrayScale"},"Color"),
-                    Label("DPI"),Choice("Quality",data.Quality,"300",95),Flag("Raster","Raster processing")),
+                    Label("DPI"),Choice("Quality",data.Quality,"300",95),Flag("Raster","Raster processing"),
+                    Label("Raster quality"),Choice("RasterQuality",new[]{"Low","Medium","High","Presentation"},"High",115)),
                 Line(Label("Default paper follows the view or title block. Choose a fixed size to control orientation and zoom.")),fixedSize,
                 Line(Flag("HideCrop","Hide crop boundaries",true),Flag("HidePlanes","Hide reference planes",true),
                     Flag("HideScope","Hide scope boxes",true),Flag("HideTags","Hide unreferenced tags")),
@@ -75,9 +76,13 @@ namespace BimTd.Revit
             Block(body,"DWF, DWFx, NWC and IFC",
                 Line(Flag("Properties","Include object properties",true),Flag("Links","NWC linked models"),Flag("Shared","NWC shared coordinates",true),
                     Label("IFC version"),Choice("Ifc",new[]{"Default","IFC2x3","IFC2x3CV2","IFC4","IFC4RV"},"Default")),
+                Line(Flag("Textures","DWF textures"),Flag("Areas","DWF room geometry"),Flag("Quantities","IFC base quantities"),
+                    Flag("SplitWalls","Split walls and columns by level"),Label("IFC boundaries"),Choice("Boundary",new[]{"0","1","2"},"0",60)),
                 Line(Label("NWC and IFC require 3D views. NWC uses the installed Navisworks exporter. DWF follows Hide crop boundaries.")));
-            Block(body,"Images, HTML and XML",Line(Label("Image width (px)"),Choice("Pixels",new[]{"640","1024","1600","1920","2400","3200","4096","6400","8192"},"2400",105),
-                Label("HTML embeds a PNG preview. XML lists the parameters of each view or sheet.")));
+            Block(body,"Images, HTML and XML",Line(Label("Fit (px)"),Choice("Pixels",new[]{"640","1024","1600","1920","2400","3200","4096","6400","8192"},"2400",105),
+                Choice("ImageAxis",new[]{"Horizontal","Vertical"},"Horizontal",114),Label("DPI"),Choice("ImageDpi",new[]{"72","150","300","600"},"150",75),
+                Label("JPEG"),Choice("Jpeg",new[]{"Lossless","Medium","Smallest"},"Lossless",109),Flag("ProjectXml","Project information in XML")),
+                Line(Label("HTML embeds PNG previews. Use Create to group them into a single gallery.")));
             panel.Children.Add(new ScrollViewer { Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
             return panel;
         }
@@ -94,7 +99,7 @@ namespace BimTd.Revit
                 using (var dialog=new System.Windows.Forms.FolderBrowserDialog { SelectedPath=folder.Text })
                     if (dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) folder.Text=dialog.SelectedPath;
             }),Label("Subfolder by"),sub),Dock.Top);
-            DockIn(panel,Line(Label("Combine PDF / DWF by"),combine,Label("Combined file name"),bundle,split,skip,open),Dock.Top);
+            DockIn(panel,Line(Label("Combine PDF / DWF / HTML by"),combine,Label("Combined file name"),bundle,split,skip,open),Dock.Top);
             DockIn(panel,Line(Label("Existing files are preserved. A number is added to duplicate names unless Skip is checked."),ActionButton("Refresh",Preview),
                 ActionButton("Save report...",SaveReport)),Dock.Top);
             if (data.Schedule!=null)

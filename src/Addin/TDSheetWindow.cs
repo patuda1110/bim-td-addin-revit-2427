@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -17,7 +18,7 @@ namespace BimTd.Revit
         internal readonly List<string> Projects = new List<string>(), Dwg = new List<string>(), Dgn = new List<string>(),
             Papers = new List<string>(), Quality = new List<string>();
         internal readonly HashSet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Name","Number","Type","Revision","Size","Project","Date","Time","Set" };
+            { "Name","Number","Type","Revision","Size","Project","Date","Time","Year","Month","Day","Hour","Minute","Set" };
         internal Action<TDJob,TDProfile> Run;
         internal Action<string> SaveSet;
         internal Action<TDProfile,DateTime,int> Schedule;
@@ -38,7 +39,7 @@ namespace BimTd.Revit
         readonly TextBox search = Input("",160), pattern = Input("{Number} - {Name}",248);
         readonly CheckBox opened = Check("Open only"), picked = Check("Selected only");
         readonly RadioButton sheets = new RadioButton { Content="Sheets", IsChecked=true }, views = new RadioButton { Content="Views" };
-        readonly ComboBox projects, sets, key, profiles = Combo(new string[0],170);
+        readonly ComboBox projects, sets, viewType, key, profiles = Combo(new string[0],170);
         readonly DockPanel root = new DockPanel { Margin=new Thickness(14) };
         readonly WrapPanel top = Line();
         readonly Button back, next;
@@ -117,6 +118,8 @@ namespace BimTd.Revit
             Content=root;
             projects=Combo(new[]{"All files"}.Concat(data.Projects),190);
             sets=Combo(new[]{"All sets"}.Concat(data.Rows.SelectMany(i=>i.Sets).Distinct().OrderBy(s=>s)),166);
+            viewType=Combo(new[]{"All view types"}.Concat(data.Rows.Where(i=>!i.Sheet).Select(i=>i.Kind).Distinct().OrderBy(k=>k)),136);
+            viewType.Visibility=Visibility.Collapsed;
             key=Combo(data.Keys.OrderBy(s=>s),172);
             key.SelectedItem="Number";
             var head=Label("TDSheet");
@@ -160,7 +163,7 @@ namespace BimTd.Revit
         {
             var panel = new DockPanel();
             search.ToolTip="Search any displayed field";
-            DockIn(panel,Line(sheets,views,Label("View/Sheet Set"),sets,Label("Linked files"),projects,Label("Search"),search),Dock.Top);
+            DockIn(panel,Line(sheets,views,viewType,Label("View/Sheet Set"),sets,Label("Linked files"),projects,Label("Search"),search),Dock.Top);
             DockIn(panel,Line(Label("File name"),pattern,key,ActionButton("Insert",delegate
             {
                 int at=pattern.CaretIndex;
@@ -168,8 +171,7 @@ namespace BimTd.Revit
                 pattern.Text=pattern.Text.Insert(at,token); pattern.CaretIndex=at+token.Length;
             }),ActionButton("Toggle column",delegate
             {
-                if (!extra.Remove(key.Text)) extra.Add(key.Text);
-                Columns(); Filter();
+                ToggleColumn(key.Text);
             }),ActionButton("Reset names",delegate
             {
                 foreach (var r in grid.Items.Cast<TDItem>()) r.FileName=null;
@@ -193,7 +195,7 @@ namespace BimTd.Revit
                 {
                     var active=data.Rows.FirstOrDefault(r=>r.Active);
                     if (active==null) { note.Text="The current view cannot be printed."; return; }
-                    projects.SelectedIndex=sets.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
+                    projects.SelectedIndex=sets.SelectedIndex=viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
                     sheets.IsChecked=active.Sheet; views.IsChecked=!active.Sheet;
                     active.Included=true; Filter(); grid.ScrollIntoView(active);
                 }),opened,picked,Label("New set"),setName,save);
@@ -208,8 +210,24 @@ namespace BimTd.Revit
             RevitTableLayout.Apply(grid,260,true,false,allowLastColumnShrink:true,allowColumnReorder:true);
             RevitTableLayout.EnableClickAwaySelection(this,grid);
             SheetSelectionUi.EnableCheckbox(grid,"Included",o=>true,o=>((TDItem)o).Included,(o,v)=>((TDItem)o).Included=v);
-            sheets.Checked += delegate { Columns(); Filter(); };
-            views.Checked += delegate { Columns(); Filter(); };
+            grid.PreviewMouseRightButtonUp+=delegate(object sender,System.Windows.Input.MouseButtonEventArgs e)
+            {
+                var header=SheetSelectionUi.Ancestor<DataGridColumnHeader>(e.OriginalSource as DependencyObject);
+                if (header==null) return;
+                var menu=new ContextMenu { PlacementTarget=header, Placement=PlacementMode.MousePoint };
+                foreach (var name in data.Keys.Where(CanAddColumn).OrderBy(n=>n))
+                {
+                    string field=name;
+                    var entry=new MenuItem { Header=field, IsCheckable=true, IsChecked=extra.Contains(field) };
+                    entry.Click+=delegate { ToggleColumn(field); };
+                    menu.Items.Add(entry);
+                }
+                menu.IsOpen=true;
+                e.Handled=true;
+            };
+            sheets.Checked += delegate { viewType.Visibility=Visibility.Collapsed; Columns(); Filter(); };
+            views.Checked += delegate { viewType.Visibility=Visibility.Visible; Columns(); Filter(); };
+            viewType.SelectionChanged+=delegate { Filter(); };
             projects.SelectionChanged += delegate { Filter(); };
             sets.SelectionChanged += delegate { Filter(); };
             search.TextChanged += delegate { Filter(); };
@@ -217,6 +235,19 @@ namespace BimTd.Revit
             opened.Click += delegate { Filter(); };
             picked.Click += delegate { Filter(); };
             return panel;
+        }
+        bool CanAddColumn(string name)
+        {
+            if (name=="Name" || (name=="Project" && data.Projects.Count>1)) return false;
+            return sheets.IsChecked==true ? name!="Number" && name!="Size" && name!="Revision" && name!="Sheet Number" && name!="Sheet Name" :
+                name!="Type" && name!="View Name" && name!="Number" && name!="Size" && name!="Revision";
+        }
+        void ToggleColumn(string name)
+        {
+            if (!CanAddColumn(name)) { note.Text="Choose a different parameter for this table."; return; }
+            note.Text="";
+            if (!extra.Remove(name)) extra.Add(name);
+            Columns(); Filter();
         }
         void Columns()
         {
@@ -237,7 +268,7 @@ namespace BimTd.Revit
                 grid.Columns.Add(Column("Revision","Revision",100));
                 grid.Columns.Add(Column("Size","Size",144));
             }
-            foreach (var name in extra)
+            foreach (var name in extra.Where(CanAddColumn))
             {
                 var col=Column(name,"["+name.Replace("^","^^").Replace("]","^]").Replace(",","^,")+"]",158);
                 grid.Columns.Add(col);
@@ -258,6 +289,7 @@ namespace BimTd.Revit
             if (loading) return;
             var q=search.Text.Trim();
             var rows=data.Rows.Where(r=>r.Sheet==(sheets.IsChecked==true) &&
+                (r.Sheet || viewType.SelectedIndex<=0 || r.Kind==(string)viewType.SelectedItem) &&
                 (projects.SelectedIndex<=0 || r.Project==(string)projects.SelectedItem) &&
                 (sets.SelectedIndex<=0 || r.Sets.Contains((string)sets.SelectedItem)) &&
                 (picked.IsChecked!=true || r.Included) && (opened.IsChecked!=true || r.Open) &&

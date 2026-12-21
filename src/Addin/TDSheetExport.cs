@@ -116,6 +116,11 @@ namespace BimTd.Revit
                 row.Fields["Type"] = v.ViewType.ToString();
                 row.Fields["Date"] = now.ToString("yyyy-MM-dd");
                 row.Fields["Time"] = now.ToString("HH-mm-ss");
+                row.Fields["Day"]=now.ToString("dd");
+                row.Fields["Month"]=now.ToString("MM");
+                row.Fields["Year"]=now.ToString("yyyy");
+                row.Fields["Hour"]=now.ToString("HH");
+                row.Fields["Minute"]=now.ToString("mm");
                 if (sheet != null)
                 {
                     row.Fields["Revision"] = Value(sheet.get_Parameter(BuiltInParameter.SHEET_CURRENT_REVISION));
@@ -196,6 +201,7 @@ namespace BimTd.Revit
                     o.ReplaceHalftoneWithThinLines = p.Thin;
                     o.ViewLinksInBlue = p.Blue;
                     o.AlwaysUseRaster = p.Raster;
+                    o.RasterQuality = (RasterQualityType)Enum.Parse(typeof(RasterQualityType),p.RasterQuality);
                     o.StopOnError = true;
                     return doc.Export(folder,ids,o);
                 }
@@ -235,6 +241,8 @@ namespace BimTd.Revit
                 o.MergedViews = true;
                 o.ExportObjectData = p.Properties;
                 o.CropBoxVisible = !p.HideCrop;
+                o.ExportTexture=p.Textures;
+                o.ExportingAreas=p.Areas;
                 using (var transaction=new Transaction(doc,"TDSheet DWF export"))
                 {
                     transaction.Start();
@@ -255,6 +263,9 @@ namespace BimTd.Revit
                 using (var t = new Transaction(doc,"TDSheet IFC export"))
                 using (var o = new IFCExportOptions { FilterViewId = first.Id, FileVersion = (IFCVersion)Enum.Parse(typeof(IFCVersion),p.Ifc) })
                 {
+                    o.SpaceBoundaryLevel=Int32.Parse(p.Boundary);
+                    o.ExportBaseQuantities=p.Quantities;
+                    o.WallAndColumnSplitting=p.SplitWalls;
                     t.Start();
                     try { return doc.Export(folder,name,o); }
                     finally { t.RollBack(); }
@@ -267,6 +278,18 @@ namespace BimTd.Revit
                     writer.WriteStartElement("View");
                     writer.WriteAttributeString("name",first.Name);
                     writer.WriteAttributeString("project",doc.Title);
+                    if (p.ProjectXml && doc.ProjectInformation!=null)
+                    {
+                        writer.WriteStartElement("ProjectInformation");
+                        foreach (Parameter info in doc.ProjectInformation.Parameters)
+                        {
+                            writer.WriteStartElement("Parameter");
+                            writer.WriteAttributeString("name",info.Definition.Name);
+                            writer.WriteString(Value(info));
+                            writer.WriteEndElement();
+                        }
+                        writer.WriteEndElement();
+                    }
                     foreach (Parameter parameter in first.Parameters)
                     {
                         writer.WriteStartElement("Parameter");
@@ -278,23 +301,42 @@ namespace BimTd.Revit
                 }
                 return true;
             }
-            var type = format == "JPG" ? ImageFileType.JPEGLossless : format == "TGA" ? ImageFileType.TARGA :
-                format == "HTML" ? ImageFileType.PNG : (ImageFileType)Enum.Parse(typeof(ImageFileType),format);
-            using (var o = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(folder,"preview"),
-                ZoomType = ZoomFitType.FitToPage, PixelSize = Int32.Parse(p.Pixels), HLRandWFViewsFileType = type, ShadowViewsFileType = type })
+            if (format=="HTML")
             {
-                o.SetViewsAndSheets(ids);
-                doc.ExportImage(o);
+                using (var html=new StreamWriter(Path.Combine(folder,name+".html")))
+                {
+                    html.WriteLine("<!doctype html><meta charset=utf-8><title>"+System.Net.WebUtility.HtmlEncode(name)+"</title>");
+                    html.WriteLine("<style>body{font:16px Segoe UI,sans-serif;background:#eef2f6;margin:0}section{margin:2em auto;padding:1em;background:white;max-width:1400px;break-after:page}img{display:block;width:100%}h2{font-size:1em;color:#244669}</style>");
+                    foreach (var view in batch)
+                    {
+                        WriteImage(doc,view.Id,folder,ImageFileType.PNG,p);
+                        var image=Directory.GetFiles(folder,"*.png").Single();
+                        var sheet=view as ViewSheet;
+                        string title=(sheet==null ? "" : sheet.SheetNumber+" - ")+view.Name;
+                        html.WriteLine("<section><h2>"+System.Net.WebUtility.HtmlEncode(title)+"</h2><img src='data:image/png;base64,"+
+                            Convert.ToBase64String(File.ReadAllBytes(image))+"'></section>");
+                        File.Delete(image);
+                    }
+                }
             }
-            if (format == "HTML")
+            else
             {
-                var image = Directory.GetFiles(folder,"*.png").Single();
-                File.WriteAllText(Path.Combine(folder,name+".html"),"<!doctype html><meta charset=utf-8><title>" +
-                    System.Net.WebUtility.HtmlEncode(first.Name) + "</title><img style='max-width:100%' src='data:image/png;base64," +
-                    Convert.ToBase64String(File.ReadAllBytes(image)) + "'>");
-                File.Delete(image);
+                string imageType=format=="JPG" ? "JPEG"+p.Jpeg : format=="TGA" ? "TARGA" : format;
+                WriteImage(doc,first.Id,folder,(ImageFileType)Enum.Parse(typeof(ImageFileType),imageType),p);
             }
             return true;
+        }
+
+        static void WriteImage(Document doc,ElementId id,string folder,ImageFileType type,TDProfile p)
+        {
+            using (var o=new ImageExportOptions { ExportRange=ExportRange.SetOfViews, FilePath=Path.Combine(folder,"preview"),
+                ImageResolution=(ImageResolution)Enum.Parse(typeof(ImageResolution),"DPI_"+p.ImageDpi),
+                FitDirection=(FitDirectionType)Enum.Parse(typeof(FitDirectionType),p.ImageAxis),
+                ZoomType=ZoomFitType.FitToPage, PixelSize=Int32.Parse(p.Pixels), HLRandWFViewsFileType=type, ShadowViewsFileType=type })
+            {
+                o.SetViewsAndSheets(new List<ElementId> { id });
+                doc.ExportImage(o);
+            }
         }
     }
 }

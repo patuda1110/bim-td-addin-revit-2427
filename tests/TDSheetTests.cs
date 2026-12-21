@@ -99,6 +99,13 @@ class TDSheetTests
             p.Combine="";
             Check(TDPlan.Create(source.Rows,p).Count==512,"Unlimited jobs");
             foreach(var r in source.Rows.Skip(4)) r.Included=false;
+            foreach (string viewKind in new[]{"ThreeD","FloorPlan"})
+            {
+                var view=new TDItem { Id=viewKind };
+                view.Fields["Type"]=viewKind;
+                view.Fields["Name"]=viewKind+" QA view";
+                source.Rows.Add(view);
+            }
             var w=new TDSheetWindow(source) { WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000 };
             int exports=0;
             source.Run=(j,o)=>exports++;
@@ -113,6 +120,17 @@ class TDSheetTests
                 grid.SelectedItems.Add(source.Rows[0]); grid.SelectedItems.Add(source.Rows[1]);
                 typeof(SheetSelectionUi.RowCheckBox).GetMethod("OnToggle",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(checks[0],null);
                 Check(!source.Rows[0].Included && !source.Rows[1].Included,"Batch toggle");
+                Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Views")).IsChecked=true;
+                Layout(w);
+                var viewType=Descendants<ComboBox>(w).Single(c=>c.Items.Contains("All view types"));
+                viewType.SelectedItem="ThreeD";
+                Layout(w);
+                Check(grid.Items.Count==1 && ((TDItem)grid.Items[0]).Kind=="ThreeD","Filter by type");
+                var header=Descendants<DataGridColumnHeader>(grid).First(h=>h.Column==grid.Columns[1]);
+                header.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,
+                    System.Windows.Input.MouseButton.Right){RoutedEvent=UIElement.PreviewMouseRightButtonUpEvent});
+                Layout(w);
+                Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Sheets")).IsChecked=true;
                 var tabs=Descendants<TabControl>(w).First();
                 tabs.SelectedIndex=1; Layout(w); tabs.SelectedIndex=2; Layout(w);
                 grid=Descendants<DataGrid>(w).First();
