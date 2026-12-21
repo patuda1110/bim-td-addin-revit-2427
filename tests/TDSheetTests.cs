@@ -4,6 +4,7 @@ using System.Linq;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -28,6 +29,25 @@ class TDSheetTests
         window.UpdateLayout();
         Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(delegate { }));
         window.UpdateLayout();
+    }
+
+    static void Click(Window window,string name)
+    {
+        var b=Descendants<Button>(window).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)==name);
+        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Layout(window);
+    }
+
+    static T Named<T>(Window w,string name) where T: FrameworkElement
+    {
+        return Descendants<T>(w).Single(c=>AutomationProperties.GetName(c)==name && c.IsVisible);
+    }
+
+    static void Toggle(Window w,string name)
+    {
+        var check=Named<CheckBox>(w,name);
+        typeof(ToggleButton).GetMethod("OnClick",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(check,null);
+        Layout(w);
     }
 
     static void ResizeHeader(Window window, DataGrid grid, DataGridColumn column)
@@ -106,6 +126,9 @@ class TDSheetTests
                 view.Fields["Name"]=viewKind+" QA view";
                 source.Rows.Add(view);
             }
+            source.SaveSet=delegate { };
+            source.Due=()=>"";
+            source.Schedule=delegate { };
             var w=new TDSheetWindow(source) { WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000 };
             int exports=0;
             source.Run=(j,o)=>exports++;
@@ -115,6 +138,25 @@ class TDSheetTests
                 var grid=Descendants<DataGrid>(w).First();
                 Check(grid.Items.Count==256,"Row count");
                 if (args.Length>1) Capture(w,args[1]);
+                Click(w,"Custom file name");
+                var pattern=Named<TextBox>(w,"File name");
+                var original=pattern.Text;
+                pattern.Text="TEST-{Name}";
+                Click(w,"Save set");
+                Check(!pattern.IsVisible && Named<TextBox>(w,"New view/sheet set").IsVisible,"Single open disclosure");
+                Click(w,"Custom file name");
+                Check(pattern.IsVisible && pattern.Text=="TEST-{Name}","Retain edits");
+                pattern.Text=original;
+                Click(w,"Custom file name");
+                var search=Named<TextBox>(w,"Search sheets and views");
+                search.Text="missing"; Layout(w);
+                Check(grid.Items.Count==0 && !Named<CheckBox>(w,"Select all visible").IsEnabled,"No matches");
+                search.Text="A-101"; Layout(w);
+                Toggle(w,"Select all visible");
+                Check(!source.Rows[0].Included && source.Rows[1].Included,"Visible only");
+                Toggle(w,"Select all visible");
+                Click(w,"Clear search");
+                Check(grid.Items.Count==256 && source.Rows[0].Included,"Clear search");
                 ResizeHeader(w,grid,grid.Columns[2]);
                 var checks=Descendants<SheetSelectionUi.RowCheckBox>(grid).Take(3).ToArray();
                 grid.SelectedItems.Add(source.Rows[0]); grid.SelectedItems.Add(source.Rows[1]);
@@ -132,16 +174,81 @@ class TDSheetTests
                 Layout(w);
                 Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Sheets")).IsChecked=true;
                 var tabs=Descendants<TabControl>(w).First();
-                tabs.SelectedIndex=1; Layout(w); tabs.SelectedIndex=2; Layout(w);
+                tabs.SelectedIndex=1; Layout(w);
+                if (args.Length>1) Capture(w,Path.Combine(Path.GetDirectoryName(args[1]),"tdsheet-format.png"));
+                var paper=Named<ComboBox>(w,"Paper size");
+                paper.SelectedIndex=1; Layout(w);
+                Check(Named<ComboBox>(w,"Orientation").IsVisible,"Fixed paper fields");
+                Click(w,"DWG settings");
+                Check(!paper.IsVisible && Named<CheckBox>(w,"Export DWG").IsChecked==false,"Browsing only");
+                Toggle(w,"Export DWG");
+                Toggle(w,"Export Images");
+                Check(Named<CheckBox>(w,"Export PDF").IsChecked==true &&
+                    Descendants<CheckBox>(w).Any(c=>Equals(c.Content,"PNG") && c.IsVisible && c.IsChecked==true),"Image default");
+                Toggle(w,"Export Images");
+                Check(paper.IsVisible && paper.SelectedIndex==1,"Retain format settings");
+                w.Width=760; w.Height=480; Layout(w);
+                var xmlButton=Named<Button>(w,"XML settings");
+                Check(Math.Abs(xmlButton.TranslatePoint(new Point(),w).Y-Named<Button>(w,"PDF settings").TranslatePoint(new Point(),w).Y)<2,
+                    "Keep formats in one row");
+                Check(paper.IsVisible && Named<ComboBox>(w,"Orientation").ActualWidth>0,"Small window");
+                foreach (var format in new[]{"DWG","DXF","DGN","DWF","DWFx","NWC","IFC","Images","HTML","XML","PDF"})
+                {
+                    Click(w,format+" settings");
+                    var group=Descendants<GroupBox>(w).First(box=>box.IsVisible);
+                    Check(group.TranslatePoint(new Point(),w).Y<w.ActualHeight-100,format+" settings off screen");
+                }
+                w.Width=1160; w.Height=680; Layout(w);
+                tabs.SelectedIndex=2; Layout(w);
+                var filter=Descendants<ComboBox>(w).Single(c=>c.Items.Contains("All formats"));
+                filter.SelectedItem="DWG"; Layout(w);
+                Check(Descendants<DataGrid>(w).First().Items.Count==2,"Filter format");
+                tabs.SelectedIndex=1; Layout(w);
+                Toggle(w,"Export DWG");
+                Toggle(w,"Export PDF");
+                Check(!paper.IsVisible,"No format, no settings");
+                Toggle(w,"Export PDF");
+                paper.SelectedIndex=0;
+                tabs.SelectedIndex=2; Layout(w);
+                Check(!filter.IsVisible && filter.SelectedIndex==0,"Removed format filter");
+                if (args.Length>1)
+                {
+                    var outputPath=Descendants<TextBox>(w).Single(t=>t.Text==Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+                    string originalPath=outputPath.Text;
+                    outputPath.Text=@"D:\Project\Exports";
+                    Layout(w);
+                    Capture(w,Path.Combine(Path.GetDirectoryName(args[1]),"tdsheet-create.png"));
+                    outputPath.Text=originalPath;
+                }
                 grid=Descendants<DataGrid>(w).First();
                 Check(grid.Items.Count==2,"Create preview");
                 ResizeHeader(w,grid,grid.Columns[1]);
+                var find=Named<TextBox>(w,"Filter the preview by file, project, sheet or view");
+                find.Text="A-103"; Layout(w);
+                Check(grid.Items.Count==1,"Queue search");
+                Click(w,"Combine");
+                var combine=Named<ComboBox>(w,"Combine by");
+                Click(w,"Folder options");
+                Check(!combine.IsVisible,"Collapse Combine");
                 Descendants<CheckBox>(w).Single(b=>Equals(b.Content,"Open folder after export")).IsChecked=false;
                 Descendants<Button>(w).Single(b=>Equals(b.Content,"Create")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Check(exports==2,"Create jobs");
+                Check(exports==2 && find.Text=="","Search must not discard exports");
+                var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                var saved=(TDProfile)typeof(TDSheetWindow).GetMethod("Settings",flags).Invoke(w,null);
+                saved.Formats=new[]{"DWG","JPG"};
+                saved.Columns=new[]{"Project"};
+                typeof(TDSheetWindow).GetMethod("Apply",flags).Invoke(w,new object[]{saved});
+                Layout(w);
+                Check(grid.Items.Count==4 && filter.IsVisible,"Restore profile in Create");
+                tabs.SelectedIndex=1; Layout(w);
+                Check(!paper.IsVisible && Named<ComboBox>(w,"DWG / DXF setup").IsVisible,"Show the first selected format");
+                Click(w,"Images settings");
+                Check(Named<ComboBox>(w,"JPEG").IsVisible,"Show JPEG options");
+                tabs.SelectedIndex=0; Layout(w);
+                Check(Descendants<DataGrid>(w).First().Columns.Any(c=>Equals(c.Header,"Project")),"Restore optional columns");
             }
             finally { w.Close(); }
-            Console.WriteLine("PASS TDSheet grouping, duplicates, profile, 512 outputs, header resizing, toggle and Create.");
+            Console.WriteLine("PASS TDSheet grouping, duplicates, profile, 512 outputs, header resizing, toggle, disclosures, filters, responsive settings and Create.");
             return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }

@@ -25,9 +25,22 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TDSheet</summary>
 
-**TDSheet** · Chọn sheet và view trong Selection, chọn định dạng trong Format rồi kiểm tra tên file và thư mục trong Create. Lưu Profile để dùng lại cấu hình. TDSheet giữ file cũ và tự thêm số nếu tên trùng.
+**TDSheet** · Chọn sheet hoặc view trong **Selection**. Mở **Custom file name** để đặt tên theo tham số hoặc bấm đúp vào tên file trong bảng để sửa riêng.
 
-![Giao diện TDSheet](docs/ui/tdsheet.png)
+![Chọn bản vẽ trong TDSheet](docs/ui/tdsheet.png)
+
+<details>
+<summary>Chọn định dạng và xem danh sách file trước khi xuất</summary>
+
+Trong **Format**, tích các định dạng cần xuất. Bấm biểu tượng file để xem thiết lập của từng định dạng. Bạn có thể mở thiết lập DWG trong khi vẫn giữ PDF đã chọn.
+
+![Các tùy chọn PDF trong TDSheet](docs/ui/tdsheet-format.png)
+
+Trong **Create**, chọn thư mục và kiểm tra hàng đợi. Mở **Folder options** để chia thư mục hoặc bỏ qua file đã có, **Combine** để gộp file và **Scheduling assistant** để đặt lịch. Ô tìm kiếm chỉ lọc phần xem trước. Lệnh **Create** vẫn chạy tất cả các file sẵn sàng xuất.
+
+![Xem trước hàng đợi TDSheet](docs/ui/tdsheet-create.png)
+
+</details>
 
 **Fast Sheets** · Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc.
 

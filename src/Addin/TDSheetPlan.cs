@@ -85,6 +85,15 @@ namespace BimTd.Revit
         public string Format { get; set; }
         public string Source { get { return Items[0].Project; } }
         public int Count { get { return Items.Count; } }
+        public string Description
+        {
+            get
+            {
+                var first=Items[0];
+                var label=first.Number.Length>0 ? first.Number+" - "+first.Name : first.Name;
+                return Count==1 ? label : label+" + "+(Count-1);
+            }
+        }
         public string Target { get; set; }
         public string Status { get; set; }
         public event PropertyChangedEventHandler PropertyChanged;

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -41,7 +42,8 @@ namespace BimTd.Revit
         readonly RadioButton sheets = new RadioButton { Content="Sheets", IsChecked=true }, views = new RadioButton { Content="Views" };
         readonly ComboBox projects, sets, viewType, key, profiles = Combo(new string[0],170);
         readonly DockPanel root = new DockPanel { Margin=new Thickness(14) };
-        readonly WrapPanel top = Line();
+        readonly DockPanel top = new DockPanel();
+        CheckBox includeAll;
         readonly Button back, next;
         readonly List<string> extra = new List<string>();
         List<TDJob> jobs;
@@ -53,8 +55,8 @@ namespace BimTd.Revit
         {
             return new DataGrid { AutoGenerateColumns=false, CanUserAddRows=false, CanUserDeleteRows=false, CanUserResizeRows=false,
                 HeadersVisibility=DataGridHeadersVisibility.Column, SelectionMode=DataGridSelectionMode.Extended, SelectionUnit=DataGridSelectionUnit.FullRow,
-                GridLinesVisibility=DataGridGridLinesVisibility.All, VerticalGridLinesBrush=Brushes.Gainsboro, HorizontalGridLinesBrush=Brushes.Gainsboro,
-                Background=Brushes.White, RowHeight=29, ColumnHeaderHeight=32, BorderBrush=Brushes.LightSlateGray, EnableRowVirtualization=true };
+                GridLinesVisibility=DataGridGridLinesVisibility.All, VerticalGridLinesBrush=Rule, HorizontalGridLinesBrush=Rule,
+                Background=Brushes.White, RowHeight=29, ColumnHeaderHeight=32, AlternatingRowBackground=new SolidColorBrush(Color.FromRgb(249,250,252)), BorderBrush=Rule, EnableRowVirtualization=true };
         }
         static TextBlock Label(string text)
         {
@@ -69,11 +71,14 @@ namespace BimTd.Revit
             return new ComboBox { ItemsSource=values.ToArray(), Width=width, Height=28, SelectedIndex=0, VerticalContentAlignment=VerticalAlignment.Center, MaxDropDownHeight=290 };
         }
         static CheckBox Check(string name,bool value=false) { return new CheckBox { Content=name, IsChecked=value }; }
-        static Button ActionButton(string title, Action click, bool primary=false)
+        static Button ActionButton(string title, Action click=null, bool primary=false)
         {
             var b = new Button { Content=title, Padding=new Thickness(10,0,10,0), Height=29, MinWidth=30 };
-            if (primary) { b.Background=Orange; b.Foreground=Brushes.White; }
-            b.Click += delegate { try { click(); } catch (Exception ex) { MessageBox.Show(Window.GetWindow(b),ex.Message,Caption,MessageBoxButton.OK,MessageBoxImage.Warning); } };
+            RevitButtonLayout.Center(b);
+            b.Background=Brushes.White;
+            b.BorderBrush=Rule;
+            if (primary) { b.BorderBrush=Orange; b.Background=Orange; b.Foreground=Brushes.White; }
+            if (click!=null) b.Click += delegate { try { click(); } catch (Exception ex) { MessageBox.Show(Window.GetWindow(b),ex.Message,Caption,MessageBoxButton.OK,MessageBoxImage.Warning); } };
             return b;
         }
         static WrapPanel Line(params FrameworkElement[] controls)
@@ -102,7 +107,17 @@ namespace BimTd.Revit
         }
         void Page(string name,FrameworkElement content)
         {
-            pages.Items.Add(new TabItem { Header=name, Padding=new Thickness(26,7,26,7), Content=content });
+            var tab=new TabItem { Header=name, Padding=new Thickness(24,7,24,7), Content=content,
+                BorderBrush=Rule, Background=Surface, MinWidth=106 };
+            var style=new Style(typeof(TabItem));
+            var selected=new Trigger { Property=TabItem.IsSelectedProperty,Value=true };
+            selected.Setters.Add(new Setter(Control.ForegroundProperty,Orange));
+            selected.Setters.Add(new Setter(Control.FontWeightProperty,FontWeights.SemiBold));
+            style.Triggers.Add(selected);
+            tab.Style=style;
+            content.SetValue(TextElement.ForegroundProperty,Brushes.Black);
+            content.SetValue(TextElement.FontWeightProperty,FontWeights.Normal);
+            pages.Items.Add(tab);
             content.Margin=new Thickness(10);
         }
 
@@ -114,7 +129,12 @@ namespace BimTd.Revit
             Height=Math.Min(SystemParameters.WorkArea.Height,680);
             MinWidth=750; MinHeight=475;
             WindowStartupLocation=WindowStartupLocation.CenterOwner;
-            Background=new SolidColorBrush(Color.FromRgb(245,247,249));
+            FontFamily=new FontFamily("Segoe UI");
+            FontSize=13;
+            UseLayoutRounding=true;
+            Background=Surface;
+            pages.BorderBrush=Rule;
+            pages.Background=Brushes.White;
             Content=root;
             projects=Combo(new[]{"All files"}.Concat(data.Projects),190);
             sets=Combo(new[]{"All sets"}.Concat(data.Rows.SelectMany(i=>i.Sets).Distinct().OrderBy(s=>s)),166);
@@ -122,13 +142,7 @@ namespace BimTd.Revit
             viewType.Visibility=Visibility.Collapsed;
             key=Combo(data.Keys.OrderBy(s=>s),172);
             key.SelectedItem="Number";
-            var head=Label("TDSheet");
-            head.FontSize=20; head.FontWeight=FontWeights.SemiBold;
-            profiles.IsEditable=true;
-            profiles.ToolTip="Enter a new profile name to save the current settings and selection.";
-            RefreshProfiles();
-            Add(top,head,Label("    Profile"),profiles,ActionButton("Load",LoadProfile),ActionButton("Save",SaveProfile),
-                ActionButton("Delete",DeleteProfile),ActionButton("Import...",ImportProfile),ActionButton("Export profile...",ExportProfile));
+            ProfileBar();
             DockIn(root,top,Dock.Top);
             var bottom=new DockPanel { Margin=new Thickness(0,10,0,0) };
             back=ActionButton("Back",()=>pages.SelectedIndex--);
@@ -136,6 +150,7 @@ namespace BimTd.Revit
             back.MinWidth=next.MinWidth=86;
             next.Margin=new Thickness(8,0,0,0);
             DockIn(bottom,next,Dock.Right); DockIn(bottom,back,Dock.Right);
+            count.FontWeight=FontWeights.SemiBold;
             DockIn(bottom,count,Dock.Left);
             note.Margin=new Thickness(12,0,8,0); note.Foreground=Orange;
             bottom.Children.Add(note);
@@ -150,6 +165,7 @@ namespace BimTd.Revit
                 back.IsEnabled=pages.SelectedIndex>0;
                 next.Content=pages.SelectedIndex==2 ? "Create" : "Next";
                 note.Text="";
+                if (pages.SelectedIndex==1) RefreshFormats();
                 if (pages.SelectedIndex==2) Preview();
             };
             Closing += delegate(object s,System.ComponentModel.CancelEventArgs e) { if (running) { cancel=true; e.Cancel=true; } };
@@ -162,23 +178,21 @@ namespace BimTd.Revit
         FrameworkElement SelectionPage()
         {
             var panel = new DockPanel();
-            search.ToolTip="Search any displayed field";
-            DockIn(panel,Line(sheets,views,viewType,Label("View/Sheet Set"),sets,Label("Linked files"),projects,Label("Search"),search),Dock.Top);
-            DockIn(panel,Line(Label("File name"),pattern,key,ActionButton("Insert",delegate
+            var naming=OptionsStrip(Line(Field("File name",pattern),key,ActionButton("Insert",delegate
             {
-                int at=pattern.CaretIndex;
+                int at=pattern.SelectionStart;
                 string token="{"+key.Text+"}";
-                pattern.Text=pattern.Text.Insert(at,token); pattern.CaretIndex=at+token.Length;
-            }),ActionButton("Toggle column",delegate
-            {
-                ToggleColumn(key.Text);
+                pattern.SelectedText=token;
+                pattern.Focus();
+                pattern.Select(at+token.Length,0);
             }),ActionButton("Reset names",delegate
             {
-                foreach (var r in grid.Items.Cast<TDItem>()) r.FileName=null;
-            })),Dock.Top);
-            var setName=Input("",132);
+                foreach (var r in grid.Items.Cast<TDItem>().ToList()) r.FileName=null;
+            })));
+            key.ToolTip="Choose a sheet, view or project parameter to insert in the name.";
+            var setName=Input("",206);
             setName.ToolTip="New Revit view/sheet set name";
-            var save=ActionButton("Save set",delegate
+            var save=ActionButton("Save",delegate
             {
                 string name=setName.Text.Trim();
                 if (name=="" || sets.Items.Contains(name)) throw new InvalidOperationException("Enter a new set name.");
@@ -189,17 +203,47 @@ namespace BimTd.Revit
                 sets.SelectedItem=name;
                 setName.Clear();
                 Rename();
+            },true);
+            var saveStrip=OptionsStrip(Line(Field("New view/sheet set",setName),save));
+            var saveButton=Disclosure("Save set",saveStrip,naming);
+            saveButton.Visibility=data.SaveSet!=null ? Visibility.Visible : Visibility.Collapsed;
+            var fileName=Disclosure("Custom file name",naming,saveStrip);
+            fileName.ToolTip="Build a naming rule or double-click a file name in the table to edit it.";
+            var row=new DockPanel();
+            DockIn(row,SearchField(search,"Search sheets and views"),Dock.Right);
+            var filters=Line(sheets,views,viewType,Field("View/Sheet Set",sets),saveButton);
+            if (data.Projects.Count>1) Add(filters,Field("Linked files",projects));
+            Add(filters,fileName);
+            row.Children.Add(filters);
+            DockIn(panel,row,Dock.Top);
+            DockIn(panel,naming,Dock.Top);
+            DockIn(panel,saveStrip,Dock.Top);
+            var actions=new DockPanel { Margin=new Thickness(0,8,0,0) };
+            var selectionMenu=new ContextMenu();
+            AddAction(selectionMenu,"Select all visible",()=>Mark(true));
+            AddAction(selectionMenu,"Clear visible",()=>Mark(false));
+            AddAction(selectionMenu,"Invert selection",()=>Mark(null));
+            AddAction(selectionMenu,"Current view",delegate
+            {
+                var active=data.Rows.FirstOrDefault(r=>r.Active);
+                if (active==null) { note.Text="The current view cannot be printed."; return; }
+                projects.SelectedIndex=sets.SelectedIndex=viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
+                sheets.IsChecked=active.Sheet; views.IsChecked=!active.Sheet;
+                active.Included=true; Filter(); grid.ScrollIntoView(active);
             });
-            var actions=Line(ActionButton("Select all",()=>Mark(true)),ActionButton("Clear",()=>Mark(false)),
-                ActionButton("Invert",()=>Mark(null)),ActionButton("Current view",delegate
-                {
-                    var active=data.Rows.FirstOrDefault(r=>r.Active);
-                    if (active==null) { note.Text="The current view cannot be printed."; return; }
-                    projects.SelectedIndex=sets.SelectedIndex=viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
-                    sheets.IsChecked=active.Sheet; views.IsChecked=!active.Sheet;
-                    active.Included=true; Filter(); grid.ScrollIntoView(active);
-                }),opened,picked,Label("New set"),setName,save);
-            actions.Margin=new Thickness(0,9,0,0);
+            var select=ActionButton("Select  \u25BE");
+            select.Click+=delegate { ShowMenu(select,selectionMenu); };
+            var columns=ActionButton("Columns  \u25BE");
+            columns.Click+=delegate { ShowColumns(columns,PlacementMode.Top); };
+            columns.Margin=new Thickness(7,0,0,0);
+            DockIn(actions,select,Dock.Left);
+            DockIn(actions,columns,Dock.Left);
+            var visible=new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center };
+            opened.Margin=new Thickness(0,0,14,0);
+            opened.Content="Show open only";
+            picked.Content="Show selected only";
+            visible.Children.Add(opened); visible.Children.Add(picked);
+            actions.Children.Add(visible);
             DockIn(panel,actions,Dock.Bottom);
             var table=new Grid();
             table.Children.Add(grid);
@@ -214,15 +258,7 @@ namespace BimTd.Revit
             {
                 var header=SheetSelectionUi.Ancestor<DataGridColumnHeader>(e.OriginalSource as DependencyObject);
                 if (header==null) return;
-                var menu=new ContextMenu { PlacementTarget=header, Placement=PlacementMode.MousePoint };
-                foreach (var name in data.Keys.Where(CanAddColumn).OrderBy(n=>n))
-                {
-                    string field=name;
-                    var entry=new MenuItem { Header=field, IsCheckable=true, IsChecked=extra.Contains(field) };
-                    entry.Click+=delegate { ToggleColumn(field); };
-                    menu.Items.Add(entry);
-                }
-                menu.IsOpen=true;
+                ShowColumns(header,PlacementMode.MousePoint);
                 e.Handled=true;
             };
             sheets.Checked += delegate { viewType.Visibility=Visibility.Collapsed; Columns(); Filter(); };
@@ -235,6 +271,19 @@ namespace BimTd.Revit
             opened.Click += delegate { Filter(); };
             picked.Click += delegate { Filter(); };
             return panel;
+        }
+        void ShowColumns(FrameworkElement anchor,PlacementMode placement)
+        {
+            var menu=new ContextMenu { PlacementTarget=anchor, Placement=placement, MaxHeight=330 };
+            foreach (var name in data.Keys.Where(CanAddColumn).OrderBy(n=>n))
+            {
+                string field=name;
+                var entry=new MenuItem { Header=field, IsCheckable=true, IsChecked=extra.Contains(field),
+                    StaysOpenOnClick=placement==PlacementMode.Top };
+                entry.Click+=delegate { ToggleColumn(field); };
+                menu.Items.Add(entry);
+            }
+            menu.IsOpen=true;
         }
         bool CanAddColumn(string name)
         {
@@ -258,7 +307,10 @@ namespace BimTd.Revit
             factory.SetValue(HorizontalAlignmentProperty,HorizontalAlignment.Center);
             factory.SetValue(VerticalAlignmentProperty,VerticalAlignment.Center);
             factory.SetBinding(CheckBox.IsCheckedProperty,new Binding("Included"){ Mode=BindingMode.OneWay });
-            grid.Columns.Add(new DataGridTemplateColumn { Header="Include", Width=69, CellTemplate=new DataTemplate { VisualTree=factory }, SortMemberPath="Included" });
+            includeAll=new CheckBox { ToolTip="Select or clear all visible rows",Margin=new Thickness(9,0,0,0),VerticalAlignment=VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(includeAll,"Select all visible");
+            includeAll.Click+=delegate { Mark(!grid.Items.Cast<TDItem>().All(i=>i.Included)); };
+            grid.Columns.Add(new DataGridTemplateColumn { Header=includeAll, Width=46, MinWidth=45, CellTemplate=new DataTemplate { VisualTree=factory }, SortMemberPath="Included" });
             if (data.Projects.Count>1) grid.Columns.Add(Column("File","Project",148));
             bool sheet=sheets.IsChecked==true;
             grid.Columns.Add(Column(sheet?"Sheet Number":"View Type",sheet?"Number":"Kind",142));
@@ -303,15 +355,22 @@ namespace BimTd.Revit
         void UpdateCount()
         {
             if (loading) return;
-            count.Text=data.Rows.Count(i=>i.Sheet && i.Included)+" sheets   /   "+data.Rows.Count(i=>!i.Sheet && i.Included)+" views selected";
+            int checkedRows=grid.Items.Cast<TDItem>().Count(i=>i.Included);
+            includeAll.IsEnabled=grid.Items.Count>0;
+            includeAll.IsChecked=checkedRows==0 ? (bool?)false : checkedRows==grid.Items.Count ? (bool?)true : null;
+            int sheetCount=data.Rows.Count(i=>i.Sheet && i.Included), viewCount=data.Rows.Count(i=>!i.Sheet && i.Included);
+            count.Text=sheetCount+" sheet"+(sheetCount==1?"":"s")+"  /  "+viewCount+" view"+(viewCount==1?"":"s")+" selected";
             if (picked.IsChecked==true && grid.Items.Cast<TDItem>().Any(i=>!i.Included))
                 Dispatcher.BeginInvoke(new Action(Filter),DispatcherPriority.Background);
         }
         void Mark(bool? value)
         {
             loading=true;
-            foreach (var row in grid.Items.Cast<TDItem>().ToList()) row.Included=value??!row.Included;
-            loading=false;
+            try
+            {
+                foreach (var row in grid.Items.Cast<TDItem>().ToList()) row.Included=value??!row.Included;
+            }
+            finally { loading=false; }
             if (picked.IsChecked==true) Filter(); else UpdateCount();
         }
     }

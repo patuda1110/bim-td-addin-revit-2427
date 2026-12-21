@@ -32,76 +32,94 @@ namespace BimTd.Revit
             options[name]=c;
             return c;
         }
-        static void Block(Panel parent,string title,params FrameworkElement[] lines)
+        readonly TextBox queueSearch=Input("",174);
+        readonly ComboBox queueFormat=Combo(new[]{"All formats"},128);
+        readonly TextBlock queueCount=Label(""), queueEmpty=Label(""), pathSummary=Label("");
+        Button combineButton, report;
+        Border combineStrip;
+        bool updatingQueue;
+        void UpdateOutputList()
         {
-            var heading=Label(title);
-            heading.FontWeight=FontWeights.SemiBold; heading.Foreground=Orange;
-            heading.Margin=new Thickness(0,0,0,10);
-            var stack=new StackPanel();
-            stack.Children.Add(heading);
-            foreach (var c in lines) stack.Children.Add(c);
-            parent.Children.Add(new Border { Child=stack, Padding=new Thickness(12,11,10,6), BorderBrush=System.Windows.Media.Brushes.Gainsboro,
-                BorderThickness=new Thickness(1), CornerRadius=new CornerRadius(4), Margin=new Thickness(0,0,0,9) });
+            if (updatingQueue) return;
+            string query=queueSearch.Text.Trim();
+            var all=jobs??new List<TDJob>();
+            string filter=queueFormat.SelectedIndex>0 ? (string)queueFormat.SelectedItem : null;
+            var filtered=all.Where(j=>(filter==null || j.Format==filter) &&
+                (query.Length==0 || j.Target.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
+                j.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
+                j.Items.Any(i=>i.Number.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
+                    i.Name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0))).ToList();
+            output.ItemsSource=filtered;
+            queueCount.Text=filtered.Count==all.Count ? "Export queue   "+all.Count : "Showing "+filtered.Count+" of "+all.Count+"   /   Filters only affect the preview.";
+            queueEmpty.Visibility=filtered.Count==0 ? Visibility.Visible : Visibility.Collapsed;
+            queueEmpty.Text=all.Count>0 ? "No matching files." : "Choose sheets or views and an export format.";
         }
-        FrameworkElement FormatPage()
+        void SetQueue()
         {
-            var panel=new DockPanel();
-            var choices=Line();
-            foreach (string format in TDPlan.Formats)
+            string current=queueFormat.SelectedItem as string;
+            report.IsEnabled=jobs!=null && jobs.Count!=0;
+            updatingQueue=true;
+            try
             {
-                var c=Check(format,format=="PDF");
-                c.FontWeight=FontWeights.SemiBold;
-                formats.Add(format,c);
-                Add(choices,c);
+                queueFormat.ItemsSource=new[]{"All formats"}.Concat((jobs??new List<TDJob>()).Select(j=>j.Format).Distinct()).ToList();
+                queueFormat.SelectedIndex=Math.Max(0,queueFormat.Items.IndexOf(current));
+                queueFormat.Visibility=queueFormat.Items.Count>2 ? Visibility.Visible : Visibility.Collapsed;
             }
-            choices.Margin=new Thickness(2,6,0,9);
-            DockIn(panel,choices,Dock.Top);
-            var body=new StackPanel();
-            var standard=Choice("Paper",data.Papers,"Default");
-            var fixedSize=Line(Label("Orientation"),Choice("Orientation",new[]{"Auto","Portrait","Landscape"},"Auto"),
-                Label("Zoom (%)"),Choice("Scale",new[]{"Fit","25","50","75","100","125","150","200"},"100",98));
-            fixedSize.IsEnabled=false;
-            standard.SelectionChanged += delegate { fixedSize.IsEnabled=(string)standard.SelectedItem!="Default"; };
-            Block(body,"PDF   /   Native Revit export",
-                Line(Label("Paper"),standard,Label("Color"),Choice("Color",new[]{"Color","BlackLine","GrayScale"},"Color"),
-                    Label("DPI"),Choice("Quality",data.Quality,"300",95),Flag("Raster","Raster processing"),
-                    Label("Raster quality"),Choice("RasterQuality",new[]{"Low","Medium","High","Presentation"},"High",115)),
-                Line(Label("Default paper follows the view or title block. Choose a fixed size to control orientation and zoom.")),fixedSize,
-                Line(Flag("HideCrop","Hide crop boundaries",true),Flag("HidePlanes","Hide reference planes",true),
-                    Flag("HideScope","Hide scope boxes",true),Flag("HideTags","Hide unreferenced tags")),
-                Line(Flag("Thin","Replace halftone with thin lines"),Flag("Blue","View links in blue")));
-            Block(body,"CAD   /   Project export setups",
-                Line(Label("DWG / DXF"),Choice("Dwg",new[]{"Default"}.Concat(data.Dwg),"Default",215),
-                    Label("DGN"),Choice("Dgn",new[]{"Default"}.Concat(data.Dgn),"Default",215),Flag("Xrefs","DWG external references")));
-            Block(body,"DWF, DWFx, NWC and IFC",
-                Line(Flag("Properties","Include object properties",true),Flag("Links","NWC linked models"),Flag("Shared","NWC shared coordinates",true),
-                    Label("IFC version"),Choice("Ifc",new[]{"Default","IFC2x3","IFC2x3CV2","IFC4","IFC4RV"},"Default")),
-                Line(Flag("Textures","DWF textures"),Flag("Areas","DWF room geometry"),Flag("Quantities","IFC base quantities"),
-                    Flag("SplitWalls","Split walls and columns by level"),Label("IFC boundaries"),Choice("Boundary",new[]{"0","1","2"},"0",60)),
-                Line(Label("NWC and IFC require 3D views. NWC uses the installed Navisworks exporter. DWF follows Hide crop boundaries.")));
-            Block(body,"Images, HTML and XML",Line(Label("Fit (px)"),Choice("Pixels",new[]{"640","1024","1600","1920","2400","3200","4096","6400","8192"},"2400",105),
-                Choice("ImageAxis",new[]{"Horizontal","Vertical"},"Horizontal",114),Label("DPI"),Choice("ImageDpi",new[]{"72","150","300","600"},"150",75),
-                Label("JPEG"),Choice("Jpeg",new[]{"Lossless","Medium","Smallest"},"Lossless",109),Flag("ProjectXml","Project information in XML")),
-                Line(Label("HTML embeds PNG previews. Use Create to group them into a single gallery.")));
-            panel.Children.Add(new ScrollViewer { Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
-            return panel;
+            finally { updatingQueue=false; }
+            UpdateOutputList();
         }
-
         FrameworkElement CreatePage()
         {
             var panel=new DockPanel();
             var keys=data.Keys.OrderBy(k=>k).ToArray();
             combine=Combo(new[]{"Separate files","One file"}.Concat(keys),185);
             sub=Combo(new[]{"None"}.Concat(keys),155);
-            bundle.IsEnabled=false;
-            DockIn(panel,Line(Label("Output folder"),folder,ActionButton("Browse...",delegate
+            var location=new DockPanel { Margin=new Thickness(0,0,0,8) };
+            var browse=ActionButton("Browse...",delegate
             {
                 using (var dialog=new System.Windows.Forms.FolderBrowserDialog { SelectedPath=folder.Text })
-                    if (dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) folder.Text=dialog.SelectedPath;
-            }),Label("Subfolder by"),sub),Dock.Top);
-            DockIn(panel,Line(Label("Combine PDF / DWF / HTML by"),combine,Label("Combined file name"),bundle,split,skip,open),Dock.Top);
-            DockIn(panel,Line(Label("Existing files are preserved. A number is added to duplicate names unless Skip is checked."),ActionButton("Refresh",Preview),
-                ActionButton("Save report...",SaveReport)),Dock.Top);
+                    if (dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { folder.Text=dialog.SelectedPath; Preview(); }
+            });
+            browse.Margin=new Thickness(7,0,0,0);
+            var folderLabel=Label("Output folder");
+            folderLabel.Margin=new Thickness(0,0,10,0);
+            folderLabel.FontWeight=FontWeights.SemiBold;
+            DockIn(location,folderLabel,Dock.Left);
+            DockIn(location,browse,Dock.Right);
+            folder.Width=Double.NaN;
+            location.Children.Add(folder);
+            DockIn(panel,location,Dock.Top);
+
+            var bundleField=Field("Combined file name",bundle);
+            bundleField.Visibility=Visibility.Collapsed;
+            combineStrip=OptionsStrip(Line(Field("Combine by",combine),bundleField));
+            var folderStrip=OptionsStrip(Line(Field("Subfolder by",sub),split,skip,open));
+            skip.ToolTip="When unchecked, files with duplicate names receive a number. Existing files are preserved.";
+            var folderButton=Disclosure("Folder options",folderStrip,combineStrip);
+            combineButton=Disclosure("Combine",combineStrip,folderStrip);
+            combineButton.ToolTip="Combine PDF, DWF, DWFx or HTML files within each project.";
+            pathSummary.Foreground=Muted;
+            var settingsRow=new DockPanel();
+            report=ActionButton("Save report...",SaveReport);
+            report.VerticalAlignment=VerticalAlignment.Top;
+            DockIn(settingsRow,report,Dock.Right);
+            settingsRow.Children.Add(Line(folderButton,combineButton,pathSummary));
+            DockIn(panel,settingsRow,Dock.Top);
+            DockIn(panel,folderStrip,Dock.Top);
+            DockIn(panel,combineStrip,Dock.Top);
+
+            var queueBar=new DockPanel { Margin=new Thickness(0,5,0,6) };
+            DockIn(queueBar,SearchField(queueSearch,"Filter the preview by file, project, sheet or view"),Dock.Right);
+            queueFormat.Margin=new Thickness(0,0,7,0);
+            DockIn(queueBar,queueFormat,Dock.Right);
+            var refresh=IconButton("Refresh preview","M14,7 A6,6 0 1 1 11,2 L14,4 M14,0 V4 H10",Preview);
+            refresh.Margin=new Thickness(0,0,7,0);
+            DockIn(queueBar,refresh,Dock.Right);
+            queueCount.FontWeight=FontWeights.SemiBold;
+            queueBar.Children.Add(queueCount);
+            DockIn(panel,queueBar,Dock.Top);
+            queueSearch.TextChanged+=delegate { UpdateOutputList(); };
+            queueFormat.SelectionChanged+=delegate { UpdateOutputList(); };
             if (data.Schedule!=null)
             {
                 var when=Input(DateTime.Now.AddMinutes(10).ToString("HH:mm"),66);
@@ -122,19 +140,31 @@ namespace BimTd.Revit
                     data.Schedule(settings,first,new[]{0,60,1440,10080}[repeat.SelectedIndex]);
                     due.Text=data.Due();
                 }),ActionButton("Stop schedule",delegate { data.Schedule(null,DateTime.MinValue,0); due.Text=""; }),due);
-                var scheduleBox=new Expander { Header="Schedule   /   Active project in this session only",Content=scheduling,Margin=new Thickness(0,7,0,0) };
+                var scheduleBox=Details("Scheduling assistant",scheduling);
+                scheduleBox.Margin=new Thickness(0,8,0,0);
+                scheduleBox.ToolTip="Schedules run only while this project is active in the current Revit session.";
+                Action scheduleStatus=delegate { scheduleBox.Header="Scheduling assistant"+(due.Text==""?"":"    /    "+due.Text); };
+                scheduleStatus();
+                scheduleBox.Collapsed+=delegate { scheduleStatus(); };
                 DockIn(panel,scheduleBox,Dock.Bottom);
             }
             DockIn(panel,progress,Dock.Bottom);
             output.Columns.Add(Column("Format","Format",92));
-            output.Columns.Add(Column("Source","Source",185));
+            if (data.Projects.Count>1) output.Columns.Add(Column("Source","Source",156));
+            output.Columns.Add(Column("Sheet / View","Description",224));
             output.Columns.Add(Column("Pages","Count",75));
-            output.Columns.Add(Column("Output file","Target",382));
+            output.Columns.Add(Column("Output file","Target",322));
             output.Columns.Add(Column("Status","Status",250));
             RevitTableLayout.Apply(output,320,true,false,allowLastColumnShrink:true);
             RevitTableLayout.EnableClickAwaySelection(this,output);
-            panel.Children.Add(output);
-            combine.SelectionChanged+=delegate { bundle.IsEnabled=combine.SelectedIndex>0; Preview(); };
+            var table=new Grid();
+            table.Children.Add(output);
+            queueEmpty.HorizontalAlignment=HorizontalAlignment.Center;
+            queueEmpty.IsHitTestVisible=false;
+            queueEmpty.Foreground=Muted;
+            table.Children.Add(queueEmpty);
+            panel.Children.Add(table);
+            combine.SelectionChanged+=delegate { bundleField.Visibility=combine.SelectedIndex>0 ? Visibility.Visible : Visibility.Collapsed; Preview(); };
             sub.SelectionChanged+=delegate { Preview(); };
             bundle.TextChanged+=delegate { Preview(); };
             folder.LostKeyboardFocus+=delegate { Preview(); };
@@ -190,6 +220,8 @@ namespace BimTd.Revit
                 }
             }
             finally { loading=false; }
+            var firstFormat=TDPlan.Formats.FirstOrDefault(f=>formats[f].IsChecked==true);
+            FocusFormat(firstFormat==null?null:FormatGroup(firstFormat));
             Columns(); Rename(); Filter(); Preview();
             note.Text="Profile loaded. Review the selection before creating files.";
         }
@@ -245,12 +277,20 @@ namespace BimTd.Revit
             try
             {
                 var p=Settings();
+                bool combinable=p.Formats.Any(f=>f=="PDF" || f=="DWF" || f=="DWFx" || f=="HTML");
+                combineButton.Visibility=combinable ? Visibility.Visible : Visibility.Collapsed;
+                if (!combinable) combineStrip.Visibility=Visibility.Collapsed;
+                var summary=new List<string> { p.Split ? "Folder per format" : "Same folder" };
+                if (p.Subfolder!="") summary.Add("By "+p.Subfolder);
+                if (combinable) summary.Add(p.Combine=="" ? "Separate files" : p.Combine=="One file" ? "One file" : "Group by "+p.Combine);
+                if (p.Skip) summary.Add("Skip existing");
+                pathSummary.Text=String.Join("   /   ",summary);
                 var shown=grid.Items.Cast<TDItem>().ToList();
                 jobs=TDPlan.Create(shown.Concat(data.Rows.Except(shown)),p);
-                output.ItemsSource=jobs;
+                SetQueue();
                 note.Text=jobs.Count==0 ? "Select sheets or views and at least one format." : jobs.Count(j=>j.Status=="Ready")+" of "+jobs.Count+" files ready.";
             }
-            catch (Exception e) { jobs=null; output.ItemsSource=null; note.Text=e.Message; }
+            catch (Exception e) { jobs=null; SetQueue(); note.Text=e.Message; }
         }
 
         void Next()
@@ -265,6 +305,9 @@ namespace BimTd.Revit
             if (jobs==null || !jobs.Any(j=>j.Status=="Ready")) return;
             var p=Settings();
             if (!Path.IsPathRooted(p.Folder) || !Directory.Exists(p.Folder)) { note.Text="Choose an existing output folder."; return; }
+            // Preview filters never change the job list. Show the full queue during export.
+            queueSearch.Clear();
+            queueFormat.SelectedIndex=0;
             running=true; cancel=false;
             top.IsEnabled=pages.IsEnabled=back.IsEnabled=false; next.Content="Cancel";
             progress.Visibility=Visibility.Visible; progress.Maximum=jobs.Count; progress.Value=0;
