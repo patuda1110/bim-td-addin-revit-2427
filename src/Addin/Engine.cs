@@ -111,6 +111,7 @@ namespace BimTd.Revit
         }
         public void Stop()
         {
+            TDSheetSchedule.Stop();
             ClashReviewSession.Stop();
             SelectElementsCommand.Stop();
             AnnotationOverlapSession.Stop();

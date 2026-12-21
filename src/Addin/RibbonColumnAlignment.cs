@@ -111,6 +111,7 @@ namespace BimTd.Revit
                 || id.EndsWith("BimTd.AutoTagElevation", StringComparison.Ordinal)
                 || id.EndsWith("BimTd.AnnotationOverlaps", StringComparison.Ordinal)
                 || id.EndsWith("BimTd.CreateSheets", StringComparison.Ordinal)
+                || id.EndsWith("BimTd.TDSheet", StringComparison.Ordinal)
                 || id.EndsWith("BimTd.ModifySheets", StringComparison.Ordinal)
                 || id.EndsWith("BimTd.CreateViewsFromSheets", StringComparison.Ordinal)
                 || id.EndsWith("BimTd.Chatbot", StringComparison.Ordinal);

@@ -32,6 +32,9 @@ namespace BimTd.Revit
                     "1. Click + View, choose a source, and enter how many views to add.\n" +
                     "2. Enter names and duplication modes. Use Prefix, Suffix and Update Name to name a range in the group.\n" +
                     "3. Check Place on Sheet for rows you want to place, select the sheets, and click Create.");
+                AddButton("BimTd.TDSheet", "TDSheet", typeof(TDSheetCommand), typeof(SheetToolAvailability),
+                    Icon(ExportOutline,16), Icon(ExportOutline,32), "Export sheets and views to multiple formats.",
+                    "Choose sheets and views, select formats, then review file names and click Create.");
                 ShowPanel();
             }
             catch
@@ -41,6 +44,7 @@ namespace BimTd.Revit
             }
         }
 
+        const string ExportOutline = "M22,34 H7 V5 H25 L33,13 V18 M24,5 V14 H33 M12,19 H21 M17,27 H35 M28,20 L35,27 L28,34";
         const string ViewOutline = "M8,6 H34 V34 H8 Z M25,6 V34 M25,25 H34 M12,13 H21 V23 H12 Z M13,29 H21";
         const string SheetOutline = "M8,9 H28 V35 H8 Z M12,23 H24 M12,28 H24 M16,5 H34 V30 M21,13 V21 M17,17 H25";
         const string EditOutline = "M7,5 H29 V14 M7,5 V35 H28 V30 M12,12 H23 M12,17 H20 M15,30 L16,25 L30,11 L34,15 L20,29 Z M27,14 L31,18";

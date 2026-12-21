@@ -23,7 +23,11 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <details>
 
-<summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views</summary>
+<summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TDSheet</summary>
+
+**TDSheet** · Chọn sheet và view trong Selection, chọn định dạng trong Format rồi kiểm tra tên file và thư mục trong Create. Lưu Profile để dùng lại cấu hình. TDSheet giữ file cũ và tự thêm số nếu tên trùng.
+
+![Giao diện TDSheet](docs/ui/tdsheet.png)
 
 **Fast Sheets** · Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc.
 

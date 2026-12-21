@@ -27,6 +27,8 @@ namespace BimTd.Revit
         internal const string ToolName = "Quick Search";
 
         static readonly IReadOnlyList<HelpTool> Tools = Array.AsReadOnly(new[] {
+            new HelpTool("Sheet", "TDSheet", "Select sheets and views, choose export formats, review file names and click Create.",
+                "batch export", "print sheets", "publish", "pdf", "dwg", "xuat ban ve"),
             new HelpTool("Sheet", "Fast Sheets", "Create sheets in bulk. Enter or paste sheet names and numbers, choose a title block, add sheet parameters, then click Create.",
                 "create sheets", "create sheet", "batch sheets", "sheet number", "sheet name", "title block", "tao sheet", "tao ban ve", "tao to ban ve", "tao sheet hang loat"),
             new HelpTool("Sheet", "Fast Views", "Click + View, choose a source, and enter the number of views. Use + Row to add to the selected group. Enter or paste the view names, then enter Prefix, Suffix and the row range in the group, then click Update Name. Type to find a duplication mode. Check Place on Sheet to choose a destination sheet.",
