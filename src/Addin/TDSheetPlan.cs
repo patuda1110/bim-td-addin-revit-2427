@@ -101,10 +101,23 @@ namespace BimTd.Revit
             get { return included; }
             set { if (included != value) { included = value; Notify("Included"); if (Changed != null) Changed(); } }
         }
-        internal string Suggested;
+        string suggested;
+        Func<TDItem,string> naming;
+        internal void SetNaming(Func<TDItem,string> rule)
+        {
+            naming=rule;
+            suggested=null;
+            Notify("FileName");
+        }
+
         public string FileName
         {
-            get { return String.IsNullOrWhiteSpace(Override) ? Suggested : Override; }
+            get
+            {
+                if (!String.IsNullOrWhiteSpace(Override)) return Override;
+                if (suggested==null && naming!=null) suggested=naming(this);
+                return suggested;
+            }
             set { Override = value; Notify("FileName"); }
         }
         public event PropertyChangedEventHandler PropertyChanged;

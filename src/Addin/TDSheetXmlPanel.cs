@@ -20,7 +20,7 @@ namespace BimTd.Revit
             var custom=Flag("XmlCustom","Choose elements");
             var general=PdfBox("XML output",mode,SettingField("Root name",rootTag),Flag("ProjectXml","Include project information"),custom,
                 Hint("By default all view or sheet parameters are written. A fragment omits the root and XML declaration."));
-            var fields=Combo(new[]{"Custom text"}.Concat(data.Keys.OrderBy(x=>x)),166);
+            var fields=FieldList(166,"Custom text");
             var add=ActionButton("Add element",()=>AddXmlRow(fields.SelectedIndex==0?"":fields.Text,null,""));
             var layout=PdfBox("Elements",Line(Field("Parameter",fields),add),Hint("Edit the tag or add text such as Issue {Date}. Use the arrows to change the order."),xmlRows);
             layout.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=custom});

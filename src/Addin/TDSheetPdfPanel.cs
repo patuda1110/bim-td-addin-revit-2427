@@ -109,11 +109,10 @@ namespace BimTd.Revit
                 Flag("Mask","Region edges mask coincident lines"));
             right.Children.Add(pdfOptions);
 
-            var keys=data.Keys.OrderBy(x=>x).ToArray();
-            groupField=Combo(new[]{"View/Sheet Set"}.Concat(keys.Where(k=>k!="Set")),182);
+            groupField=FieldList(182,"View/Sheet Set");
             groupRow=SettingField("Group by",groupField);
-            sortField=Combo(new[]{"Table order"}.Concat(keys),160);
-            var token=Combo(keys,142);
+            sortField=FieldList(160,"Table order");
+            var token=FieldList(142);
             var insert=ActionButton("Insert",delegate
             {
                 int caret=pdfFileName.SelectionStart;

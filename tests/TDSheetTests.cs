@@ -84,6 +84,102 @@ class TDSheetTests
         using (var stream = File.Create(path)) encoder.Save(stream);
     }
 
+    static void CheckLinkedFiles(string dir)
+    {
+        var data=new TDData();
+        data.Papers.Add("Default");
+        data.Quality.Add("300");
+        var reads=new List<string>();
+        int lookups=0;
+        foreach (var source in new[]{"Studio","Link A","Link B","Empty"})
+        {
+            string project=source;
+            data.Register(project,sheet=>{
+                reads.Add(project+(sheet?" sheets":" views"));
+                if (project=="Empty") return;
+                data.Keys.Add(project+" field");
+                int count=project=="Link A" && sheet ? 2500 : 1;
+                for (int i=0;i<count;i++)
+                {
+                    var row=new TDItem{Sheet=sheet,Linked=project!="Studio"};
+                    row.Id=(row.Linked ? project+"|" : "")+(sheet?"s":"v")+i;
+                    row.Fields["Project"]=project;
+                    row.Fields["Number"]=sheet ? "P-"+i : "";
+                    row.Fields["Type"]=sheet ? "DrawingSheet" : "FloorPlan";
+                    row.Fields["Name"]=(sheet?"Plan ":"View ")+i;
+                    row.Lookup=k=>{ lookups++; return "ABC"; };
+                    data.Rows.Add(row);
+                }
+            });
+        }
+        var w=new TDSheetWindow(data){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+        try
+        {
+            w.Show(); Layout(w);
+            var grid=Descendants<DataGrid>(w).First();
+            var files=Named<Button>(w,"Linked files");
+            Action<string> choose=name=>{
+                files.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var menu=files.ContextMenu;
+                var option=menu.Items.OfType<MenuItem>().Single(m=>(m.Header is TextBlock ? ((TextBlock)m.Header).Text : (string)m.Header)==name);
+                if (option.IsCheckable) option.IsChecked=!option.IsChecked;
+                option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.IsOpen=false;
+                Layout(w);
+            };
+            Check(grid.Items.Count==1 && reads.SequenceEqual(new[]{"Studio sheets"}),"Startup must not enumerate linked sheets or views");
+            Click(w,"Custom file name");
+            Named<TextBox>(w,"File name").Text="{Link A field}-{Number}";
+            Click(w,"Custom file name");
+            choose("Link A");
+            Check(reads.Count==2 && reads[1]=="Link A sheets" && grid.Items.Count==2501,"Only requested linked sheets");
+            var linkedRow=data.Rows[1];
+            Check(linkedRow.FileName=="ABC-P-0" && lookups<100,"Lazy parameter lookup");
+            linkedRow.Included=true; linkedRow.FileName="Custom plan";
+            choose("Current project only");
+            choose("Studio");
+            Check(grid.Items.Count==0 && reads.Count==2,"Clearing files must not load all");
+            choose("Link A");
+            Check(grid.Items.Count==2500 && reads.Count==2 && linkedRow.Included && linkedRow.FileName=="Custom plan","Cached link and retained edits");
+            var views=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Views"));
+            var sheets=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Sheets"));
+            views.IsChecked=true; Layout(w);
+            Check(reads.Count==3 && reads[2]=="Link A views" && grid.Items.Count==1 &&
+                Descendants<ComboBox>(w).Any(c=>c.Items.Contains("FloorPlan")),"Load selected views and type filters");
+            sheets.IsChecked=true; Layout(w);
+            choose("Empty"); choose("Empty"); choose("Empty");
+            Check(reads.Count==4,"Cache empty links");
+            var p=new TDProfile{Selection=new[]{"Link B|v0"},Columns=new[]{"Link B field"},Folder=dir,
+                Overrides=new[]{"Link B|v0","B override"},Subfolder="Link B field"};
+            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            typeof(TDSheetWindow).GetMethod("Apply",flags).Invoke(w,new object[]{p});
+            Layout(w);
+            var saved=(TDProfile)typeof(TDSheetWindow).GetMethod("Settings",flags).Invoke(w,null);
+            Check(grid.Items.Count==1 && ((TDItem)grid.Items[0]).FileName=="B override" &&
+                saved.Selection.SequenceEqual(p.Selection) && saved.Subfolder=="Link B field" &&
+                grid.Columns.Any(c=>Equals(c.Header,"Link B field")),"Linked profile restores files, views, names and fields");
+            Check(reads.Count==6 && !reads.Contains("Studio views"),"Skip unrelated views when resolving IDs");
+            choose("All files");
+            Check(grid.Items.Count==3 && reads.Count==8,"Explicit all files");
+            ResizeHeader(w,grid,grid.Columns[1]);
+        }
+        finally { w.Close(); }
+
+        var schedule=new TDData();
+        schedule.Register("Studio",sheet=>schedule.Rows.Add(new TDItem{Id="local",Sheet=sheet,Fields={{"Project","Studio"}}}));
+        schedule.Register("Unrelated",sheet=>{throw new Exception("Unrequested file");});
+        int tries=0;
+        schedule.Register("Requested",sheet=>{
+            if (++tries==1) throw new IOException("Temporary failure");
+            Check(sheet,"A sheet-only schedule must not load views");
+            schedule.Rows.Add(new TDItem{Id="Requested|s",Sheet=true,Fields={{"Project","Requested"}}});
+        });
+        try { schedule.Ensure("Requested",true); } catch (IOException) { }
+        schedule.EnsureSelection(new[]{"local","Requested|s","Unavailable|s"});
+        Check(tries==2 && schedule.Rows.Count==2,"Retry and resolve scheduled links without enumerating unrelated files");
+        Console.WriteLine("PASS TDSheet host-only startup, deferred links, 2500 sheets, cached switches, profile and schedule.");
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -114,6 +210,7 @@ class TDSheetTests
             }
             string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
+            CheckLinkedFiles(dir);
             var p=new TDProfile { Folder=dir, Pattern="test", Split=false, Formats=new[]{"PDF","DWG"} };
             string config=Path.Combine(dir,"settings.json");
             p.Save(config);

@@ -79,9 +79,8 @@ namespace BimTd.Revit
         FrameworkElement CreatePage()
         {
             var panel=new DockPanel();
-            var keys=data.Keys.OrderBy(k=>k).ToArray();
-            combine=Combo(new[]{"Separate files","One file"}.Concat(keys),185);
-            sub=Combo(new[]{"None"}.Concat(keys),155);
+            combine=FieldList(185,"Separate files","One file");
+            sub=FieldList(155,"None");
             var rules=new DockPanel { Margin=new Thickness(8,4,8,5) };
             var status=new StackPanel { Width=192,Margin=new Thickness(14,5,0,0) };
             percent.FontWeight=FontWeights.SemiBold;
@@ -252,6 +251,7 @@ namespace BimTd.Revit
 
         void Apply(TDProfile p)
         {
+            LoadRows(()=>data.EnsureSelection(p.Selection.Concat(p.Overrides.Where((v,i)=>i%2==0))));
             loading=true;
             try
             {
@@ -278,6 +278,18 @@ namespace BimTd.Revit
                 {
                     row.Included=included.Contains(row.Id);
                     names.TryGetValue(row.Id,out row.Override);
+                }
+                var selected=data.Rows.Where(r=>r.Included).ToList();
+                if (selected.Count>0)
+                {
+                    selectedProjects.Clear();
+                    selectedProjects.UnionWith(selected.Select(r=>r.Project));
+                    selectedSets.Clear();
+                    search.Clear();
+                    opened.IsChecked=false;
+                    viewType.SelectedIndex=0;
+                    (selected.Any(r=>r.Sheet) ? sheets : views).IsChecked=true;
+                    UpdateFilters();
                 }
             }
             finally { loading=false; }

@@ -46,10 +46,10 @@ namespace BimTd.Revit
 
         internal TDSheetExport(Document doc, HashSet<ElementId> open, ElementId current)
         {
-            Read(doc, false, open, current);
+            Register(doc, false, open, current);
             var links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>()
-                .Select(l=>l.GetLinkDocument()).Where(d=>d!=null).Distinct();
-            foreach (var link in links) Read(link,true,open,current);
+                .GroupBy(l=>l.GetTypeId()).Select(g=>g.First().GetLinkDocument()).Where(d=>d!=null).Distinct();
+            foreach (var link in links) Register(link,true,open,current);
             Data.Dwg.AddRange(BaseExportOptions.GetPredefinedSetupNames(doc));
             Data.Dgn.AddRange(DGNExportOptions.GetPredefinedSetupNames(doc));
             Data.Papers.AddRange(Enum.GetNames(typeof(ExportPaperFormat)));
@@ -84,12 +84,19 @@ namespace BimTd.Revit
             if (param == null || !param.HasValue) return "";
             return param.AsValueString() ?? param.AsString() ?? "";
         }
-        void Read(Document doc, bool linked, HashSet<ElementId> open, ElementId current)
+        void Register(Document doc, bool linked, HashSet<ElementId> open, ElementId current)
         {
             string source = doc.Title;
             int i = 1;
             while (Data.Projects.Contains(source)) source = doc.Title + " (" + (++i) + ")";
-            Data.Projects.Add(source);
+            // Revit API access stays on the command thread, inside the modal dialog.
+            Data.Register(source,sheetMode=>Read(doc,source,linked,open,current,sheetMode));
+        }
+
+        void Read(Document doc, string source, bool linked, HashSet<ElementId> open, ElementId current, bool sheetMode)
+        {
+            if (!doc.IsValidObject) throw new InvalidOperationException("File unavailable: "+source);
+            var pending=new List<KeyValuePair<TDItem,View>>();
             var sets = new Dictionary<ElementId,List<string>>();
             foreach (ViewSheetSet set in new FilteredElementCollector(doc).OfClass(typeof(ViewSheetSet)))
                 foreach (View v in set.Views)
@@ -102,16 +109,21 @@ namespace BimTd.Revit
             if (project != null)
                 foreach (Parameter p in project.Parameters)
                     if (p.Definition != null) projectValues["Project." + p.Definition.Name] = Value(p);
-            Data.Keys.UnionWith(projectValues.Keys);
+            var keys=new HashSet<string>(projectValues.Keys);
             var sampled = new HashSet<ViewType>();
-            foreach (View v in new FilteredElementCollector(doc).OfClass(typeof(View)))
+            string date=now.ToString("yyyy-MM-dd"), time=now.ToString("HH-mm-ss");
+            string day=now.ToString("dd"),month=now.ToString("MM"),year=now.ToString("yyyy");
+            string hour=now.ToString("HH"),minute=now.ToString("mm");
+            var candidates=new FilteredElementCollector(doc).OfClass(sheetMode ? typeof(ViewSheet) : typeof(View));
+            if (!sheetMode) candidates.WherePasses(new ElementClassFilter(typeof(ViewSheet),true));
+            foreach (View v in candidates)
             {
                 var sheet = v as ViewSheet;
                 if (v.IsTemplate || (sheet != null && sheet.IsPlaceholder) || !v.CanBePrinted) continue;
                 if (sampled.Add(v.ViewType))
                     foreach (Parameter p in v.Parameters)
-                        if (p.Definition != null) Data.Keys.Add(p.Definition.Name);
-                var row = new TDItem { Id = (linked ? doc.Title + "|" : "") + v.UniqueId, Sheet = sheet != null, Linked = linked, ThreeD = v is View3D,
+                        if (p.Definition != null) keys.Add(p.Definition.Name);
+                var row = new TDItem { Id = (linked ? source + "|" : "") + v.UniqueId, Sheet = sheet != null, Linked = linked, ThreeD = v is View3D,
                     Active = !linked && current == v.Id, Open = !linked && open.Contains(v.Id) };
                 if (sheet==null)
                 {
@@ -122,13 +134,13 @@ namespace BimTd.Revit
                 row.Fields["Name"] = v.Name;
                 row.Fields["Number"] = sheet == null ? "" : sheet.SheetNumber;
                 row.Fields["Type"] = v.ViewType.ToString();
-                row.Fields["Date"] = now.ToString("yyyy-MM-dd");
-                row.Fields["Time"] = now.ToString("HH-mm-ss");
-                row.Fields["Day"]=now.ToString("dd");
-                row.Fields["Month"]=now.ToString("MM");
-                row.Fields["Year"]=now.ToString("yyyy");
-                row.Fields["Hour"]=now.ToString("HH");
-                row.Fields["Minute"]=now.ToString("mm");
+                row.Fields["Date"]=date;
+                row.Fields["Time"]=time;
+                row.Fields["Day"]=day;
+                row.Fields["Month"]=month;
+                row.Fields["Year"]=year;
+                row.Fields["Hour"]=hour;
+                row.Fields["Minute"]=minute;
                 if (sheet != null)
                 {
                     row.Fields["Revision"] = Value(sheet.get_Parameter(BuiltInParameter.SHEET_CURRENT_REVISION));
@@ -139,8 +151,15 @@ namespace BimTd.Revit
                 row.Fields["Set"] = String.Join(", ",row.Sets);
                 View view = v;
                 row.Lookup = key => projectValues.ContainsKey(key) ? projectValues[key] : Value(view.LookupParameter(key));
-                views.Add(row,v);
-                Data.Rows.Add(row);
+                pending.Add(new KeyValuePair<TDItem,View>(row,v));
+            }
+
+            // Publish the whole batch together so a failed link can be retried without duplicates.
+            Data.Keys.UnionWith(keys);
+            foreach (var item in pending)
+            {
+                views.Add(item.Key,item.Value);
+                Data.Rows.Add(item.Key);
             }
         }
 

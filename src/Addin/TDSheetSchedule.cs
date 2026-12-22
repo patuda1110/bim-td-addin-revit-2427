@@ -66,6 +66,7 @@ namespace BimTd.Revit
             try
             {
                 var service=new TDSheetExport(app.ActiveUIDocument);
+                service.Data.EnsureSelection(settings.Selection);
                 var selected=new HashSet<string>(settings.Selection);
                 var rows=service.Data.Rows.Where(r=>selected.Contains(r.Id)).ToDictionary(r=>r.Id);
                 foreach (var r in rows.Values) r.Included=true;
