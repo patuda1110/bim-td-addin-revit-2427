@@ -67,7 +67,9 @@ namespace BimTd.Revit
             {
                 var service=new TDSheetExport(app.ActiveUIDocument);
                 service.Data.EnsureSelection(settings.Selection);
-                var selected=new HashSet<string>(settings.Selection);
+                var selected=new HashSet<string>(settings.Selection.Where(TDData.IsHostId));
+                int skipped=settings.Selection.Count(id=>!TDData.IsHostId(id));
+                if (skipped>0) lines.Add("Skipped linked sheets and views: "+skipped);
                 var rows=service.Data.Rows.Where(r=>selected.Contains(r.Id)).ToDictionary(r=>r.Id);
                 foreach (var r in rows.Values) r.Included=true;
                 for (int i=0;i<settings.Overrides.Length;i+=2)

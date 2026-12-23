@@ -40,28 +40,48 @@ namespace BimTd.Revit
     {
         internal readonly TDData Data = new TDData();
         readonly Dictionary<TDItem, View> views = new Dictionary<TDItem, View>();
-        readonly DateTime now = DateTime.Now;
+        readonly Lazy<Dictionary<ElementId,List<string>>> sets;
+        readonly Dictionary<string,string> common = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         internal TDSheetExport(UIDocument ui)
             : this(ui.Document,new HashSet<ElementId>(ui.GetOpenUIViews().Select(v=>v.ViewId)),ui.ActiveView.Id) { }
 
         internal TDSheetExport(Document doc, HashSet<ElementId> open, ElementId current)
         {
-            Register(doc, false, open, current);
-            var links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>()
-                .GroupBy(l=>l.GetTypeId()).Select(g=>g.First().GetLinkDocument()).Where(d=>d!=null).Distinct();
-            foreach (var link in links) Register(link,true,open,current);
-            Data.Dwg.AddRange(BaseExportOptions.GetPredefinedSetupNames(doc));
-            Data.Dgn.AddRange(DGNExportOptions.GetPredefinedSetupNames(doc));
-            Data.Papers.AddRange(Enum.GetNames(typeof(ExportPaperFormat)));
-            Data.Quality.AddRange(Enum.GetNames(typeof(PDFExportQualityType)).Select(n=>n.Replace("DPI","")));
-            TDSheetPdf.Discover(doc,Data);
-            TDSheetIfc.Discover(doc,Data);
+            // Bind the session to the active document. All callbacks run on the Revit command thread.
+            sets = new Lazy<Dictionary<ElementId,List<string>>>(()=>ReadSets(doc));
+            var now=DateTime.Now;
+            common["Project"]=doc.Title;
+            common["Date"]=now.ToString("yyyy-MM-dd");
+            common["Time"]=now.ToString("HH-mm-ss");
+            common["Day"]=now.ToString("dd");
+            common["Month"]=now.ToString("MM");
+            common["Year"]=now.ToString("yyyy");
+            common["Hour"]=now.ToString("HH");
+            common["Minute"]=now.ToString("mm");
+            var project=doc.ProjectInformation;
+            if (project!=null)
+                foreach (Parameter p in project.Parameters)
+                    if (p.Definition!=null) common["Project."+p.Definition.Name]=Value(p);
+            Data.Keys.UnionWith(common.Keys);
+            Read(doc,open,current,true);
+            Data.ReadViews=()=>Read(doc,open,current,false);
+            Data.ReadFormats=delegate
+            {
+                var dwg=BaseExportOptions.GetPredefinedSetupNames(doc);
+                var dgn=DGNExportOptions.GetPredefinedSetupNames(doc);
+                TDSheetPdf.Discover(doc,Data);
+                TDSheetIfc.Discover(doc,Data);
+                Data.Dwg.AddRange(dwg);
+                Data.Dgn.AddRange(dgn);
+                Data.Papers.AddRange(Enum.GetNames(typeof(ExportPaperFormat)));
+                Data.Quality.AddRange(Enum.GetNames(typeof(PDFExportQualityType)).Select(n=>n.Replace("DPI","")));
+            };
             Data.Run = Run;
             Data.SaveSet = delegate(string name)
             {
                 var selection = new ViewSet();
-                foreach (var row in Data.Rows.Where(r=>r.Included && !r.Linked)) selection.Insert(views[row]);
-                if (selection.Size==0 || Data.Rows.Any(r=>r.Included && r.Linked)) throw new InvalidOperationException("Select views from the host project only.");
+                foreach (var row in Data.Rows.Where(r=>r.Included)) selection.Insert(views[row]);
+                if (selection.Size==0) throw new InvalidOperationException("Select sheets or views first.");
                 var manager = doc.PrintManager;
                 manager.PrintRange = PrintRange.Select;
                 using (var t = new Transaction(doc,"Save TDSheet view/sheet set"))
@@ -84,19 +104,8 @@ namespace BimTd.Revit
             if (param == null || !param.HasValue) return "";
             return param.AsValueString() ?? param.AsString() ?? "";
         }
-        void Register(Document doc, bool linked, HashSet<ElementId> open, ElementId current)
+        static Dictionary<ElementId,List<string>> ReadSets(Document doc)
         {
-            string source = doc.Title;
-            int i = 1;
-            while (Data.Projects.Contains(source)) source = doc.Title + " (" + (++i) + ")";
-            // Revit API access stays on the command thread, inside the modal dialog.
-            Data.Register(source,sheetMode=>Read(doc,source,linked,open,current,sheetMode));
-        }
-
-        void Read(Document doc, string source, bool linked, HashSet<ElementId> open, ElementId current, bool sheetMode)
-        {
-            if (!doc.IsValidObject) throw new InvalidOperationException("File unavailable: "+source);
-            var pending=new List<KeyValuePair<TDItem,View>>();
             var sets = new Dictionary<ElementId,List<string>>();
             foreach (ViewSheetSet set in new FilteredElementCollector(doc).OfClass(typeof(ViewSheetSet)))
                 foreach (View v in set.Views)
@@ -104,16 +113,32 @@ namespace BimTd.Revit
                     if (!sets.ContainsKey(v.Id)) sets.Add(v.Id,new List<string>());
                     sets[v.Id].Add(set.Name);
                 }
-            var project = doc.ProjectInformation;
-            var projectValues = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-            if (project != null)
-                foreach (Parameter p in project.Parameters)
-                    if (p.Definition != null) projectValues["Project." + p.Definition.Name] = Value(p);
-            var keys=new HashSet<string>(projectValues.Keys);
-            var sampled = new HashSet<ViewType>();
-            string date=now.ToString("yyyy-MM-dd"), time=now.ToString("HH-mm-ss");
-            string day=now.ToString("dd"),month=now.ToString("MM"),year=now.ToString("yyyy");
-            string hour=now.ToString("HH"),minute=now.ToString("mm");
+            return sets;
+        }
+
+        string Lookup(View view, ViewSheet sheet, string key)
+        {
+            string value;
+            if (common.TryGetValue(key,out value)) return value;
+            if (sheet!=null)
+            {
+                if (String.Equals(key,"Revision",StringComparison.OrdinalIgnoreCase))
+                    return Value(sheet.get_Parameter(BuiltInParameter.SHEET_CURRENT_REVISION));
+                if (String.Equals(key,"Size",StringComparison.OrdinalIgnoreCase))
+                {
+                    var box=sheet.Outline;
+                    return TDPlan.SheetSize((box.Max.U-box.Min.U)*304.8,(box.Max.V-box.Min.V)*304.8);
+                }
+            }
+            return Value(view.LookupParameter(key));
+        }
+
+        void Read(Document doc, HashSet<ElementId> open, ElementId current, bool sheetMode)
+        {
+            if (!doc.IsValidObject) throw new InvalidOperationException("The project is no longer available.");
+            var pending=new List<KeyValuePair<TDItem,View>>();
+            var keys=new HashSet<string>();
+            var sampled=new HashSet<ViewType>();
             var candidates=new FilteredElementCollector(doc).OfClass(sheetMode ? typeof(ViewSheet) : typeof(View));
             if (!sheetMode) candidates.WherePasses(new ElementClassFilter(typeof(ViewSheet),true));
             foreach (View v in candidates)
@@ -123,38 +148,29 @@ namespace BimTd.Revit
                 if (sampled.Add(v.ViewType))
                     foreach (Parameter p in v.Parameters)
                         if (p.Definition != null) keys.Add(p.Definition.Name);
-                var row = new TDItem { Id = (linked ? source + "|" : "") + v.UniqueId, Sheet = sheet != null, Linked = linked, ThreeD = v is View3D,
-                    Active = !linked && current == v.Id, Open = !linked && open.Contains(v.Id) };
+                var id=v.Id;
+                var row = new TDItem { Id=v.UniqueId, Sheet=sheet!=null, ThreeD=v is View3D,
+                    Active=current==id, Open=open.Contains(id) };
                 if (sheet==null)
                 {
                     try { var style=v.DisplayStyle; row.Shaded=style!=DisplayStyle.HLR && style!=DisplayStyle.Wireframe && style!=DisplayStyle.Undefined; }
                     catch(Autodesk.Revit.Exceptions.InvalidOperationException) { }
                 }
-                row.Fields["Project"] = source;
                 row.Fields["Name"] = v.Name;
                 row.Fields["Number"] = sheet == null ? "" : sheet.SheetNumber;
                 row.Fields["Type"] = v.ViewType.ToString();
-                row.Fields["Date"]=date;
-                row.Fields["Time"]=time;
-                row.Fields["Day"]=day;
-                row.Fields["Month"]=month;
-                row.Fields["Year"]=year;
-                row.Fields["Hour"]=hour;
-                row.Fields["Minute"]=minute;
-                if (sheet != null)
-                {
-                    row.Fields["Revision"] = Value(sheet.get_Parameter(BuiltInParameter.SHEET_CURRENT_REVISION));
-                    var box = sheet.Outline;
-                    row.Fields["Size"] = TDPlan.SheetSize((box.Max.U-box.Min.U)*304.8,(box.Max.V-box.Min.V)*304.8);
-                }
-                if (sets.ContainsKey(v.Id)) row.Sets.AddRange(sets[v.Id]);
-                row.Fields["Set"] = String.Join(", ",row.Sets);
+                // Only visible cells or explicit search/sort/export requests need sheet metadata.
                 View view = v;
-                row.Lookup = key => projectValues.ContainsKey(key) ? projectValues[key] : Value(view.LookupParameter(key));
+                row.Lookup = key=>Lookup(view,sheet,key);
+                row.ReadSets = delegate
+                {
+                    List<string> names;
+                    return sets.Value.TryGetValue(id,out names) ? names : null;
+                };
                 pending.Add(new KeyValuePair<TDItem,View>(row,v));
             }
 
-            // Publish the whole batch together so a failed link can be retried without duplicates.
+            // Publish the whole batch together so a failed view read can be retried without duplicates.
             Data.Keys.UnionWith(keys);
             foreach (var item in pending)
             {

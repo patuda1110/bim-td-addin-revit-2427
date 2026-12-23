@@ -76,11 +76,20 @@ namespace BimTd.Revit
     internal sealed class TDItem : INotifyPropertyChanged
     {
         internal readonly Dictionary<string,string> Fields = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        internal readonly List<string> Sets = new List<string>();
+        List<string> sets;
+        internal Func<List<string>> ReadSets;
+        internal List<string> Sets
+        {
+            get
+            {
+                if (sets==null) sets=(ReadSets==null ? null : ReadSets()) ?? new List<string>();
+                return sets;
+            }
+        }
         internal Func<string,string> Lookup;
         internal Action Changed;
         internal string Id, Override;
-        internal bool Shaded, Sheet, ThreeD, Open, Active, Linked;
+        internal bool Shaded, Sheet, ThreeD, Open, Active;
         public string Project { get { return Get("Project"); } }
         public string Name { get { return Get("Name"); } }
         public string Number { get { return Get("Number"); } }
@@ -92,7 +101,8 @@ namespace BimTd.Revit
         {
             string value;
             if (!Fields.TryGetValue(key, out value))
-                Fields[key] = value = Lookup == null ? "" : Lookup(key) ?? "";
+                Fields[key] = value = String.Equals(key,"Set",StringComparison.OrdinalIgnoreCase) ?
+                    String.Join(", ",Sets) : Lookup == null ? "" : Lookup(key) ?? "";
             return value;
         }
         bool included;
@@ -260,8 +270,6 @@ namespace BimTd.Revit
                     used.Add(target);
                     string state = exists ? "Skipped (exists)" : "Ready";
                     if ((format == "IFC" || format == "NWC") && !item.ThreeD) state = "Requires a 3D view";
-                    if ((format == "IFC" || format.StartsWith("DWF")) && item.Linked) state = "Open the linked project to export " + format;
-                    if (pdf && p.PdfPrinter=="PDF24" && p.PdfAssistant && item.Linked) state="Open the linked project to print.";
                     var job=new TDJob { Items=g.ToList(), Format=format, Target=target, Status=state,
                         Paper=pdf?p.Paper:p.DwfPaper??"Default", Direction=pdf?p.Orientation:p.DwfOrientation??"Auto" };
                     string[] values;

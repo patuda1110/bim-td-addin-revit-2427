@@ -16,7 +16,7 @@ namespace BimTd.Revit
     internal sealed class TDData
     {
         internal readonly List<TDItem> Rows = new List<TDItem>();
-        internal readonly List<string> Projects = new List<string>(), Dwg = new List<string>(), Dgn = new List<string>(),
+        internal readonly List<string> Dwg = new List<string>(), Dgn = new List<string>(),
             Papers = new List<string>(), Quality = new List<string>();
         internal readonly HashSet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Name","Number","Type","Revision","Size","Project","Date","Time","Year","Month","Day","Hour","Minute","Set" };
@@ -30,36 +30,28 @@ namespace BimTd.Revit
         internal Action<TDProfile,DateTime,int> Schedule;
         internal Func<string> Due;
 
-        // Keep each reader only until its first successful read, including empty results.
-        readonly Dictionary<string,Action> sheetReaders=new Dictionary<string,Action>();
-        readonly Dictionary<string,Action> viewReaders=new Dictionary<string,Action>();
+        internal Action ReadViews, ReadFormats;
 
-        internal void Register(string project, Action<bool> read)
+        internal void EnsureViews()
         {
-            Projects.Add(project);
-            sheetReaders.Add(project,()=>read(true));
-            viewReaders.Add(project,()=>read(false));
-            if (Projects.Count==1) Ensure(project,true);
+            if (ReadViews==null) return;
+            ReadViews();
+            ReadViews=null;
         }
 
-        internal void Ensure(string project,bool sheet)
+        // Older profiles saved linked IDs as "project|uniqueId". Never resolve one to a host row.
+        internal static bool IsHostId(string id)
         {
-            var readers=sheet ? sheetReaders : viewReaders;
-            Action read;
-            if (!readers.TryGetValue(project,out read)) return;
-            read();
-            readers.Remove(project);
+            return !String.IsNullOrEmpty(id) && id.IndexOf('|')<0;
         }
 
-        // Scheduled runs and profiles have no menu click. Resolve only referenced files.
         internal void EnsureSelection(IEnumerable<string> ids)
         {
-            if (Projects.Count==0) return;
-            var remaining=new HashSet<string>(ids.Where(id=>!String.IsNullOrEmpty(id)));
-            Func<string,string> project=id=>id.Contains("|") ? id.Substring(0,id.LastIndexOf('|')) : Projects[0];
-            foreach (var name in remaining.Select(project).Distinct()) Ensure(name,true);
+            if (ReadViews==null) return;
+            var remaining=new HashSet<string>(ids.Where(IsHostId));
+            if (remaining.Count==0) return;
             remaining.ExceptWith(Rows.Select(r=>r.Id));
-            foreach (var name in remaining.Select(project).Distinct()) Ensure(name,false);
+            if (remaining.Count>0) EnsureViews();
         }
     }
 
@@ -78,8 +70,8 @@ namespace BimTd.Revit
         readonly TextBox prefix=Input("",102), suffix=Input("",102);
         readonly CheckBox opened = Check("Open only"), picked = Check("Selected only");
         readonly RadioButton sheets = new RadioButton { Content="Sheets", IsChecked=true }, views = new RadioButton { Content="Views" };
-        readonly HashSet<string> selectedProjects=new HashSet<string>(),selectedSets=new HashSet<string>();
-        Button setFilter, projectFilter, fileNameHeader;
+        readonly HashSet<string> selectedSets=new HashSet<string>();
+        Button setFilter, fileNameHeader;
         readonly ComboBox viewType, key, profiles = Combo(new string[0],170);
         readonly DockPanel root = new DockPanel { Margin=new Thickness(14) };
         readonly DockPanel top = new DockPanel();
@@ -194,9 +186,9 @@ namespace BimTd.Revit
         {
             return new DataGridTextColumn { Header=header, Binding=new Binding(path){Mode=BindingMode.OneWay}, IsReadOnly=true, Width=width, SortMemberPath=path };
         }
-        void Page(string name,FrameworkElement content)
+        void Page(string name,FrameworkElement content=null)
         {
-            var tab=new TabItem { Header=name, Padding=new Thickness(24,7,24,7), Content=content,
+            var tab=new TabItem { Header=name, Padding=new Thickness(24,7,24,7),
                 BorderBrush=Rule, Background=Surface, MinWidth=106 };
             var style=new Style(typeof(TabItem));
             var selected=new Trigger { Property=TabItem.IsSelectedProperty,Value=true };
@@ -204,10 +196,39 @@ namespace BimTd.Revit
             selected.Setters.Add(new Setter(Control.FontWeightProperty,FontWeights.SemiBold));
             style.Triggers.Add(selected);
             tab.Style=style;
+            if (content!=null) SetPage(tab,content);
+            pages.Items.Add(tab);
+        }
+
+        static void SetPage(TabItem tab,FrameworkElement content)
+        {
             content.SetValue(TextElement.ForegroundProperty,Brushes.Black);
             content.SetValue(TextElement.FontWeightProperty,FontWeights.Normal);
-            pages.Items.Add(tab);
             content.Margin=new Thickness(10);
+            tab.Content=content;
+        }
+
+        // Revit discovery and WPF creation run on the command thread on first use.
+        void EnsureExportPages()
+        {
+            var format=(TabItem)pages.Items[1];
+            if (format.Content!=null) return;
+            if (data.ReadFormats!=null)
+            {
+                data.ReadFormats();
+                data.ReadFormats=null;
+            }
+            bool previous=loading;
+            loading=true;
+            try
+            {
+                var formatBody=FormatPage();
+                var createBody=CreatePage();
+                SetPage(format,formatBody);
+                SetPage((TabItem)pages.Items[2],createBody);
+            }
+            finally { loading=previous; }
+            UpdatePdf();
         }
 
         internal TDSheetWindow(TDData source)
@@ -225,7 +246,6 @@ namespace BimTd.Revit
             pages.BorderBrush=Rule;
             pages.Background=Brushes.White;
             Content=root;
-            if (data.Projects.Count>0) selectedProjects.Add(data.Projects[0]);
             viewType=Combo(ViewTypes(),136);
             viewType.Visibility=Visibility.Collapsed;
             key=FieldList(172);
@@ -245,14 +265,24 @@ namespace BimTd.Revit
             DockIn(root,bottom,Dock.Bottom);
             root.Children.Add(pages);
             Page("Selection",SelectionPage());
-            Page("Format",FormatPage());
-            Page("Create",CreatePage());
+            Page("Format");
+            Page("Create");
             pages.SelectionChanged += delegate(object sender, SelectionChangedEventArgs e)
             {
                 if (e.OriginalSource!=pages) return;
                 back.IsEnabled=pages.SelectedIndex>0;
                 next.Content=pages.SelectedIndex==2 ? "Create" : "Next";
                 note.Text="";
+                if (pages.SelectedIndex>0)
+                {
+                    try { EnsureExportPages(); }
+                    catch (Exception ex)
+                    {
+                        pages.SelectedIndex=0;
+                        note.Text="Could not load export settings. "+ex.Message;
+                        return;
+                    }
+                }
                 if (pages.SelectedIndex==1) { RefreshFormats(); UpdatePdf(); }
                 if (pages.SelectedIndex==2) Preview();
             };
@@ -301,13 +331,11 @@ namespace BimTd.Revit
             fileName.Height=26;
             fileName.HorizontalAlignment=HorizontalAlignment.Stretch;
             setFilter=MultipleFilter(selectedSets,()=>data.Rows.SelectMany(r=>r.Sets).Distinct().OrderBy(k=>k),"Filter by view/sheet sets");
-            projectFilter=MultipleFilter(selectedProjects,()=>data.Projects,"Filter by linked files");
             UpdateFilters();
             fileName.ToolTip="Build a naming rule or double-click a file name in the table to edit it.";
             var row=new DockPanel();
             DockIn(row,SearchField(search,"Search sheets and views"),Dock.Right);
             var filters=Line(sheets,views,viewType,Field("View/Sheet Set",setFilter),saveButton);
-            if (data.Projects.Count>1) Add(filters,Field("Linked files",projectFilter));
 
             row.Children.Add(filters);
             DockIn(panel,row,Dock.Top);
@@ -327,11 +355,10 @@ namespace BimTd.Revit
             AddAction(selectionMenu,"Invert selection",()=>Mark(null));
             AddAction(selectionMenu,"Current view",delegate
             {
-                if (data.Projects.Count>0 && !data.Rows.Any(r=>r.Active))
-                    LoadRows(()=>data.Ensure(data.Projects[0],false));
+                if (!data.Rows.Any(r=>r.Active)) LoadRows(data.EnsureViews);
                 var active=data.Rows.FirstOrDefault(r=>r.Active);
                 if (active==null) { note.Text="The current view cannot be printed."; return; }
-                selectedProjects.Clear(); selectedProjects.Add(active.Project); selectedSets.Clear(); UpdateFilters(); viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
+                selectedSets.Clear(); UpdateFilters(); viewType.SelectedIndex=0; search.Clear(); picked.IsChecked=opened.IsChecked=false;
                 sheets.IsChecked=active.Sheet; views.IsChecked=!active.Sheet;
                 active.Included=true; Filter(); grid.ScrollIntoView(active);
             });
@@ -378,35 +405,15 @@ namespace BimTd.Revit
         {
             viewType.Visibility=sheetMode ? Visibility.Collapsed : Visibility.Visible;
             if (loading) return;
-            if (!ShowProjects(selectedProjects,sheetMode))
+            try { if (!sheetMode) LoadRows(data.EnsureViews); }
+            catch (Exception ex)
             {
-                loading=true;
-                try { (sheetMode ? views : sheets).IsChecked=true; }
-                finally { loading=false; }
+                note.Text=ex.Message;
+                sheets.IsChecked=true;
                 return;
             }
             Columns();
             Filter();
-        }
-
-        bool ShowProjects(IEnumerable<string> projects,bool sheetMode)
-        {
-            var requested=projects.ToArray();
-            try
-            {
-                LoadRows(delegate { foreach (string name in requested) data.Ensure(name,sheetMode); });
-            }
-            catch (Exception ex) { note.Text=ex.Message; return false; }
-            selectedProjects.Clear();
-            selectedProjects.UnionWith(requested);
-            note.Text="";
-            UpdateFilters();
-            return true;
-        }
-
-        void ChooseFiles(IEnumerable<string> projects)
-        {
-            if (ShowProjects(projects,sheets.IsChecked==true)) Filter();
         }
 
         Button MultipleFilter(HashSet<string> active,Func<IEnumerable<string>> available,string title)
@@ -417,13 +424,7 @@ namespace BimTd.Revit
             button.Click+=delegate
             {
                 var menu=new ContextMenu { MaxHeight=330 };
-                bool files=active==selectedProjects;
-                if (files)
-                {
-                    AddAction(menu,"Current project only",()=>ChooseFiles(data.Projects.Take(1)));
-                    AddAction(menu,"All files",()=>ChooseFiles(data.Projects));
-                }
-                else AddAction(menu,"Clear filter",delegate { active.Clear(); UpdateFilters(); Filter(); });
+                AddAction(menu,"Clear filter",delegate { active.Clear(); UpdateFilters(); Filter(); });
                 menu.Items.Add(new Separator());
                 foreach(var name in available())
                 {
@@ -431,12 +432,6 @@ namespace BimTd.Revit
                     var item=new MenuItem { Header=new TextBlock { Text=value }, IsCheckable=true, IsChecked=active.Contains(value), StaysOpenOnClick=true };
                     item.Click+=delegate
                     {
-                        if (files)
-                        {
-                            ChooseFiles(item.IsChecked ? active.Concat(new[]{value}) : active.Where(p=>p!=value));
-                            item.IsChecked=active.Contains(value);
-                            return;
-                        }
                         if(item.IsChecked) active.Add(value); else active.Remove(value);
                         UpdateFilters(); Filter();
                     };
@@ -452,15 +447,9 @@ namespace BimTd.Revit
 
         void UpdateFilters()
         {
-            Action<Button,HashSet<string>,string> update=(button,active,all)=>
-            {
-                string label=active.Count==0 ? all : active.Count==1 ? active.First() : active.Count+" selected";
-                button.ToolTip=active.Count==0 ? all : String.Join(Environment.NewLine,active);
-                button.Content=new TextBlock { Text=label+"   ▾", MaxWidth=138,TextTrimming=TextTrimming.CharacterEllipsis };
-            };
-            update(setFilter,selectedSets,"All sets");
-            update(projectFilter,selectedProjects,"Select files");
-            projectFilter.ToolTip+="\nSelect a file to load its sheets or views.";
+            string label=selectedSets.Count==0 ? "All sets" : selectedSets.Count==1 ? selectedSets.First() : selectedSets.Count+" selected";
+            setFilter.ToolTip=selectedSets.Count==0 ? label : String.Join(Environment.NewLine,selectedSets);
+            setFilter.Content=new TextBlock { Text=label+"   ▾", MaxWidth=138,TextTrimming=TextTrimming.CharacterEllipsis };
         }
         void ShowColumns(FrameworkElement anchor,PlacementMode placement)
         {
@@ -477,7 +466,7 @@ namespace BimTd.Revit
         }
         bool CanAddColumn(string name)
         {
-            if (name=="Name" || (name=="Project" && data.Projects.Count>1)) return false;
+            if (name=="Name") return false;
             return sheets.IsChecked==true ? name!="Number" && name!="Size" && name!="Revision" && name!="Sheet Number" && name!="Sheet Name" :
                 name!="Type" && name!="View Name" && name!="Number" && name!="Size" && name!="Revision";
         }
@@ -502,7 +491,6 @@ namespace BimTd.Revit
             System.Windows.Automation.AutomationProperties.SetName(includeAll,"Select all visible");
             includeAll.Click+=delegate { Mark(!grid.Items.Cast<TDItem>().All(i=>i.Included)); };
             grid.Columns.Add(new DataGridTemplateColumn { Header=includeAll, Width=46, MinWidth=45, CellTemplate=new DataTemplate { VisualTree=factory }, SortMemberPath="Included" });
-            if (data.Projects.Count>1) grid.Columns.Add(Column("File","Project",148));
             bool sheet=sheets.IsChecked==true;
             grid.Columns.Add(Column(sheet?"Sheet Number":"View Type",sheet?"Number":"Kind",142));
             grid.Columns.Add(Column(sheet?"Sheet Name":"View Name","Name",316));
@@ -526,21 +514,30 @@ namespace BimTd.Revit
             naming=item=>TDPlan.FileName(before,rule,after,item);
             foreach (var item in data.Rows) item.SetNaming(naming);
         }
+        static bool ContainsText(string text,string query)
+        {
+            return text!=null && text.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
+        }
+
+        bool Matches(TDItem row,string query)
+        {
+            return ContainsText(row.Number,query) || ContainsText(row.Name,query) || ContainsText(row.Kind,query) ||
+                ContainsText(row.Project,query) || ContainsText(row.FileName,query) ||
+                (row.Sheet && (ContainsText(row.Size,query) || ContainsText(row.Revision,query))) ||
+                extra.Any(field=>ContainsText(row.Get(field),query));
+        }
+
         void Filter()
         {
             if (loading) return;
             var q=search.Text.Trim();
             var rows=data.Rows.Where(r=>r.Sheet==(sheets.IsChecked==true) &&
                 (r.Sheet || viewType.SelectedIndex<=0 || r.Kind==(string)viewType.SelectedItem) &&
-                (data.Projects.Count<=1 || selectedProjects.Contains(r.Project)) &&
                 (selectedSets.Count==0 || r.Sets.Any(selectedSets.Contains)) &&
                 (picked.IsChecked!=true || r.Included) && (opened.IsChecked!=true || r.Open) &&
-                (q.Length==0 || new[]{r.Project,r.Name,r.Number,r.FileName,r.Kind,r.Size,r.Revision}.Concat(extra.Select(r.Get))
-                    .Any(x=>x!=null && x.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0)))
-                    .OrderBy(r=>r.Project).ThenBy(r=>r.Number).ThenBy(r=>r.Name).ToList();
+                (q.Length==0 || Matches(r,q)))
+                    .OrderBy(r=>r.Number).ThenBy(r=>r.Name).ToList();
             grid.ItemsSource=rows;
-            empty.Text=selectedProjects.Count==0 && data.Projects.Count>1 ?
-                "Choose a project under Linked files." : "No matching views or sheets.";
             empty.Visibility=rows.Count==0?Visibility.Visible:Visibility.Collapsed;
             UpdateCount();
         }

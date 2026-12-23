@@ -25,7 +25,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TDSheet</summary>
 
-**TDSheet** · Khi mở **Selection**, bạn sẽ thấy các sheet của dự án hiện tại. Chọn **Views** để xem danh sách view. Trong **Linked files**, tích file cần đọc hoặc chọn **All files** để xem tất cả. Chọn **Current project only** để trở về dự án chính. Mỗi danh sách chỉ cần đọc một lần trong lúc mở TDSheet.
+**TDSheet** · **Selection** chỉ liệt kê các sheet có thể in của dự án đang mở. Chọn **Views** để tải view của chính dự án đó. Profile cũ và lịch xuất bỏ qua sheet và view liên kết. Muốn xuất bản vẽ của file liên kết, hãy mở file đó làm dự án chính rồi chạy TDSheet.
 
 Lọc theo **View/Sheet Set**. Bấm **Custom file name** ngay trên tiêu đề cột để đặt tên theo tham số, thêm tiền tố và hậu tố. Bấm đúp vào một ô để sửa riêng.
 

@@ -229,6 +229,7 @@ namespace BimTd.Revit
 
         TDProfile Settings()
         {
+            EnsureExportPages();
             var profile=new TDProfile {
                 PaperRules=paperRules.SelectMany(k=>new[]{k.Key,k.Value[0],k.Value[1]}).ToArray(),
                 Folder=Environment.ExpandEnvironmentVariables(folder.Text.Trim()), Bundle=bundle.Text, Subfolder=sub.SelectedIndex>0?(string)sub.SelectedItem:"",
@@ -251,6 +252,7 @@ namespace BimTd.Revit
 
         void Apply(TDProfile p)
         {
+            EnsureExportPages();
             LoadRows(()=>data.EnsureSelection(p.Selection.Concat(p.Overrides.Where((v,i)=>i%2==0))));
             loading=true;
             try
@@ -271,7 +273,7 @@ namespace BimTd.Revit
                 RestoreAdvanced(p);
                 LoadPdf(p);
                 extra.Clear(); extra.AddRange(p.Columns.Where(data.Keys.Contains).Distinct());
-                var included=new HashSet<string>(p.Selection);
+                var included=new HashSet<string>(p.Selection.Where(TDData.IsHostId));
                 var names=new Dictionary<string,string>();
                 for (int i=0;i<p.Overrides.Length;i+=2) names[p.Overrides[i]]=p.Overrides[i+1];
                 foreach (var row in data.Rows)
@@ -282,8 +284,6 @@ namespace BimTd.Revit
                 var selected=data.Rows.Where(r=>r.Included).ToList();
                 if (selected.Count>0)
                 {
-                    selectedProjects.Clear();
-                    selectedProjects.UnionWith(selected.Select(r=>r.Project));
                     selectedSets.Clear();
                     search.Clear();
                     opened.IsChecked=false;
@@ -298,6 +298,7 @@ namespace BimTd.Revit
             Columns(); Rename(); Filter(); UpdatePdf(); Preview();
             note.Text=p.PdfPrinter==TDSheetPdf.Pdf24 && !Equals(printer.SelectedItem,p.PdfPrinter) ?
                 "PDF24 is unavailable. Revit Native is selected. Review PDF settings." : "Profile loaded. Review the selection before creating files.";
+            if (p.Selection.Any(id=>!TDData.IsHostId(id))) note.Text+=" Linked sheets and views were skipped.";
         }
         static string ProfileDirectory
         {

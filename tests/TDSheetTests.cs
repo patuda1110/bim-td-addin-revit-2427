@@ -84,100 +84,86 @@ class TDSheetTests
         using (var stream = File.Create(path)) encoder.Save(stream);
     }
 
-    static void CheckLinkedFiles(string dir)
+    static void CheckHostOnly(string dir)
     {
         var data=new TDData();
-        data.Papers.Add("Default");
-        data.Quality.Add("300");
-        var reads=new List<string>();
-        int lookups=0;
-        foreach (var source in new[]{"Studio","Link A","Link B","Empty"})
+        int reads=0, formats=0, lookups=0, sets=0;
+        data.ReadFormats=delegate { formats++; data.Papers.Add("Default"); data.Quality.Add("300"); };
+        for (int i=0;i<2500;i++)
         {
-            string project=source;
-            data.Register(project,sheet=>{
-                reads.Add(project+(sheet?" sheets":" views"));
-                if (project=="Empty") return;
-                data.Keys.Add(project+" field");
-                int count=project=="Link A" && sheet ? 2500 : 1;
-                for (int i=0;i<count;i++)
-                {
-                    var row=new TDItem{Sheet=sheet,Linked=project!="Studio"};
-                    row.Id=(row.Linked ? project+"|" : "")+(sheet?"s":"v")+i;
-                    row.Fields["Project"]=project;
-                    row.Fields["Number"]=sheet ? "P-"+i : "";
-                    row.Fields["Type"]=sheet ? "DrawingSheet" : "FloorPlan";
-                    row.Fields["Name"]=(sheet?"Plan ":"View ")+i;
-                    row.Lookup=k=>{ lookups++; return "ABC"; };
-                    data.Rows.Add(row);
-                }
-            });
+            var row=new TDItem{Sheet=true,Id="s"+i,Fields={{"Project","Studio"},{"Number","A"+i},{"Name","Sheet "+i},{"Type","DrawingSheet"}}};
+            row.Lookup=key=>{ lookups++; return key=="Size" ? "A1" : "B"; };
+            row.ReadSets=delegate { sets++; return new List<string>{"Issue"}; };
+            data.Rows.Add(row);
         }
+        data.ReadViews=delegate
+        {
+            reads++;
+            data.Keys.Add("View field");
+            data.Rows.Add(new TDItem{Id="v0",Fields={{"Project","Studio"},{"Name","Plan"},{"Type","FloorPlan"}}});
+        };
         var w=new TDSheetWindow(data){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
         try
         {
             w.Show(); Layout(w);
             var grid=Descendants<DataGrid>(w).First();
-            var files=Named<Button>(w,"Linked files");
-            Action<string> choose=name=>{
-                files.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var menu=files.ContextMenu;
-                var option=menu.Items.OfType<MenuItem>().Single(m=>(m.Header is TextBlock ? ((TextBlock)m.Header).Text : (string)m.Header)==name);
-                if (option.IsCheckable) option.IsChecked=!option.IsChecked;
-                option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                menu.IsOpen=false;
-                Layout(w);
-            };
-            Check(grid.Items.Count==1 && reads.SequenceEqual(new[]{"Studio sheets"}),"Startup must not enumerate linked sheets or views");
-            Click(w,"Custom file name");
-            Named<TextBox>(w,"File name").Text="{Link A field}-{Number}";
-            Click(w,"Custom file name");
-            choose("Link A");
-            Check(reads.Count==2 && reads[1]=="Link A sheets" && grid.Items.Count==2501,"Only requested linked sheets");
-            var linkedRow=data.Rows[1];
-            Check(linkedRow.FileName=="ABC-P-0" && lookups<100,"Lazy parameter lookup");
-            linkedRow.Included=true; linkedRow.FileName="Custom plan";
-            choose("Current project only");
-            choose("Studio");
-            Check(grid.Items.Count==0 && reads.Count==2,"Clearing files must not load all");
-            choose("Link A");
-            Check(grid.Items.Count==2500 && reads.Count==2 && linkedRow.Included && linkedRow.FileName=="Custom plan","Cached link and retained edits");
-            var views=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Views"));
-            var sheets=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Sheets"));
-            views.IsChecked=true; Layout(w);
-            Check(reads.Count==3 && reads[2]=="Link A views" && grid.Items.Count==1 &&
-                Descendants<ComboBox>(w).Any(c=>c.Items.Contains("FloorPlan")),"Load selected views and type filters");
-            sheets.IsChecked=true; Layout(w);
-            choose("Empty"); choose("Empty"); choose("Empty");
-            Check(reads.Count==4,"Cache empty links");
-            var p=new TDProfile{Selection=new[]{"Link B|v0"},Columns=new[]{"Link B field"},Folder=dir,
-                Overrides=new[]{"Link B|v0","B override"},Subfolder="Link B field"};
-            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            Check(grid.Items.Count==2500 && reads==0 && formats==0 && sets==0,"Opening Selection reads only host sheets");
+            Check(!Descendants<Button>(w).Any(b=>AutomationProperties.GetName(b)=="Linked files") &&
+                !grid.Columns.Any(c=>Equals(c.Header,"File")),"No linked files menu or extra file column");
+            Check(lookups>0 && lookups<200,"Read only displayed sheet details, got "+lookups);
+            Console.WriteLine("Initial sheet detail reads: "+lookups+" out of 5000");
+            ResizeHeader(w,grid,grid.Columns[1]);
+            var p=new TDProfile{Selection=new[]{"s0","Link A|s1","Link B|v0"},Folder=dir,
+                Overrides=new[]{"Link A|s1","Wrong","s0","Custom plan"}};
             typeof(TDSheetWindow).GetMethod("Apply",flags).Invoke(w,new object[]{p});
             Layout(w);
             var saved=(TDProfile)typeof(TDSheetWindow).GetMethod("Settings",flags).Invoke(w,null);
-            Check(grid.Items.Count==1 && ((TDItem)grid.Items[0]).FileName=="B override" &&
-                saved.Selection.SequenceEqual(p.Selection) && saved.Subfolder=="Link B field" &&
-                grid.Columns.Any(c=>Equals(c.Header,"Link B field")),"Linked profile restores files, views, names and fields");
-            Check(reads.Count==6 && !reads.Contains("Studio views"),"Skip unrelated views when resolving IDs");
-            choose("All files");
-            Check(grid.Items.Count==3 && reads.Count==8,"Explicit all files");
-            ResizeHeader(w,grid,grid.Columns[1]);
+            Check(reads==0 && formats==1 && data.Rows[0].FileName=="Custom plan" &&
+                saved.Selection.SequenceEqual(new[]{"s0"}) && data.Rows[1].Override==null,"Ignore linked IDs and overrides in older profiles");
+            var views=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Views"));
+            var sheets=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Sheets"));
+            views.IsChecked=true; Layout(w);
+            Check(reads==1 && grid.Items.Count==1 && !((TDItem)grid.Items[0]).Included &&
+                Descendants<ComboBox>(w).Any(c=>c.Items.Contains("FloorPlan")),"Load host views and type filters on demand");
+            sheets.IsChecked=true; Layout(w);
+            views.IsChecked=true; sheets.IsChecked=true; Layout(w);
+            Check(grid.Items.Count==2500 && reads==1 && data.Rows[0].Included && data.Rows[0].FileName=="Custom plan","Cache rows and retain edits");
+            Check(sets==0 && data.Rows[0].Get("Set")=="Issue" && data.Rows[0].Sets.Count==1 && sets==1,"Resolve sets once on demand");
+            p.Selection=new[]{"Link A|s0"};
+            typeof(TDSheetWindow).GetMethod("Apply",flags).Invoke(w,new object[]{p});
+            Check(!data.Rows.Any(r=>r.Included),"Linked-only profiles must never select host sheets");
         }
         finally { w.Close(); }
 
         var schedule=new TDData();
-        schedule.Register("Studio",sheet=>schedule.Rows.Add(new TDItem{Id="local",Sheet=sheet,Fields={{"Project","Studio"}}}));
-        schedule.Register("Unrelated",sheet=>{throw new Exception("Unrequested file");});
+        schedule.Rows.Add(new TDItem{Id="local",Sheet=true,Fields={{"Project","Studio"},{"Name","Sheet"},{"Number","001"}}});
         int tries=0;
-        schedule.Register("Requested",sheet=>{
+        schedule.ReadViews=delegate {
             if (++tries==1) throw new IOException("Temporary failure");
-            Check(sheet,"A sheet-only schedule must not load views");
-            schedule.Rows.Add(new TDItem{Id="Requested|s",Sheet=true,Fields={{"Project","Requested"}}});
-        });
-        try { schedule.Ensure("Requested",true); } catch (IOException) { }
-        schedule.EnsureSelection(new[]{"local","Requested|s","Unavailable|s"});
-        Check(tries==2 && schedule.Rows.Count==2,"Retry and resolve scheduled links without enumerating unrelated files");
-        Console.WriteLine("PASS TDSheet host-only startup, deferred links, 2500 sheets, cached switches, profile and schedule.");
+            schedule.Rows.Add(new TDItem{Id="view",Fields={{"Project","Studio"},{"Type","FloorPlan"}}});
+        };
+        schedule.EnsureSelection(new[]{"local","Link|view","Unavailable|s"});
+        Check(tries==0,"A sheet-only schedule must not read views or links");
+        try { schedule.EnsureSelection(new[]{"view"}); } catch (IOException) { }
+        schedule.EnsureSelection(new[]{"view","Link|local"});
+        schedule.EnsureViews();
+        Check(tries==2 && schedule.Rows.Count==2,"Retry and cache host views requested by schedules");
+        schedule.ReadFormats=delegate { formats++; schedule.Papers.Add("Default"); schedule.Quality.Add("300"); };
+        w=new TDSheetWindow(schedule){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+        try
+        {
+            w.Show(); Layout(w);
+            schedule.Rows[0].Included=true;
+            var tabs=Descendants<TabControl>(w).First();
+            tabs.SelectedIndex=2; Layout(w);
+            Check(formats==2 && tabs.SelectedIndex==2 && Descendants<DataGrid>(w).First().Items.Count==1,"Jump directly to Create");
+            tabs.SelectedIndex=1; Layout(w);
+            tabs.SelectedIndex=2; Layout(w);
+            Check(formats==2,"Read export options once per session");
+        }
+        finally { w.Close(); }
+        Console.WriteLine("PASS TDSheet active project only, 2500 sheets, deferred details, cached views, profile and schedule.");
     }
 
     [STAThread]
@@ -197,7 +183,6 @@ class TDSheetTests
             source.PdfSetups.Add("Office",new TDProfile { Paper="ISO_A1", Raster=true, PdfCombine="One file" });
             source.Papers.AddRange(new[]{"Default","ISO_A1"});
             source.Quality.Add("300");
-            source.Projects.Add("Studio");
             for(int i=1;i<=256;i++)
             {
                 var row=new TDItem { Id="sheet"+i, Sheet=true, Included=i<=4 };
@@ -210,7 +195,7 @@ class TDSheetTests
             }
             string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
-            CheckLinkedFiles(dir);
+            CheckHostOnly(dir);
             var p=new TDProfile { Folder=dir, Pattern="test", Split=false, Formats=new[]{"PDF","DWG"} };
             string config=Path.Combine(dir,"settings.json");
             p.Save(config);
@@ -280,7 +265,10 @@ class TDSheetTests
                 var search=Named<TextBox>(w,"Search sheets and views");
                 search.Text="missing"; Layout(w);
                 Check(grid.Items.Count==0 && !Named<CheckBox>(w,"Select all visible").IsEnabled,"No matches");
+                ResizeHeader(w,grid,grid.Columns[1]);
                 search.Text="A-101"; Layout(w);
+                Check(grid.Items.Count==1,"One matching sheet");
+                ResizeHeader(w,grid,grid.Columns[1]);
                 Toggle(w,"Select all visible");
                 Check(!source.Rows[0].Included && source.Rows[1].Included,"Visible only");
                 Toggle(w,"Select all visible");

@@ -62,7 +62,9 @@ namespace BimTd.Revit
             var config=ConfigType("IFCExportConfiguration");
             data.IfcMaterials=config!=null && config.GetProperty("ExportMaterialPsets")!=null;
             data.IfcGrids=config!=null && config.GetProperty("ExportCeilingGrids")!=null;
-            data.CanExportIfcLinks=LinkMethod()!=null && data.Projects.Count>1;
+            data.CanExportIfcLinks=LinkMethod()!=null && new FilteredElementCollector(doc)
+                .OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>()
+                .Any(link=>RevitLinkType.IsLoaded(doc,link.GetTypeId()));
             data.IfcVersions.AddRange(Enum.GetNames(typeof(IFCVersion)));
             var mapType=ConfigType("IFCExportConfigurationsMap");
             if (mapType==null) return;
@@ -148,7 +150,7 @@ namespace BimTd.Revit
             var result=new Dictionary<ElementId,string>();
             foreach(RevitLinkInstance link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)))
             {
-                if(link.GetLinkDocument()==null)continue;
+                if(!RevitLinkType.IsLoaded(doc,link.GetTypeId()))continue;
                 var param=link.get_Parameter(BuiltInParameter.IFC_GUID);
                 string name=param==null?null:param.AsString();
                 if (String.IsNullOrEmpty(name) || name.Length!=22 || name.Any(ch=>!Char.IsLetterOrDigit(ch) && ch!='_' && ch!='$'))
