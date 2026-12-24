@@ -20,12 +20,14 @@ partial class TDSheetTests
             window.Show(); Layout(window);
             var picker=Named<ComboBox>(window,"Scan scope");
             var scan=Named<Button>(window,"Scan");
-            Func<bool> warning=()=>Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text.Contains("slow") && t.Text.Contains("Sheet Set"));
-            Check(!requested.HasValue && !warning(),"No automatic project scan");
+            Func<bool> warning=()=>Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text=="Loading the entire project may take a while.");
+            Check(!requested.HasValue && warning() && scan.IsEnabled,"Warn about Entire Project without starting a scan");
             scan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(requested==AnnotationScanScope.CurrentView,"Default scan is Current View");
+            Check(requested==AnnotationScanScope.EntireProject,"Default scan is Entire Project");
+            picker.SelectedIndex=(int)AnnotationScanScope.CurrentView; Layout(window);
+            Check(!warning(),"No project warning for Current View");
             picker.SelectedIndex=(int)AnnotationScanScope.EntireProject; Layout(window);
-            Check(warning() && scan.IsEnabled,"Entire Project is optional and warns before a scan");
+            Check(warning() && scan.IsEnabled,"Return to Entire Project restores the warning");
             window.SetError("Test error");
             Check(warning(),"Scope tip remains alongside scan errors");
             picker.SelectedIndex=(int)AnnotationScanScope.CurrentSheet; Layout(window);

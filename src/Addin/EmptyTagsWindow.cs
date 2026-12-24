@@ -14,14 +14,6 @@ namespace BimTd.Revit
     {
         readonly DataGrid table;
         readonly ComboBox scope = AnnotationScanControls.ScopePicker(true);
-        readonly TextBlock projectNote = new TextBlock
-        {
-            Text = "A full scan may slow down Revit. Try a Sheet Set.",
-            Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontSize = 12,
-            TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
-            Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed
-        };
         readonly Button choose = ActionButton("Choose Sheets...");
         readonly Button saveSet = ActionButton("Save Set");
         readonly Button loadSet = ActionButton("Load Set");
@@ -68,7 +60,6 @@ namespace BimTd.Revit
             summary.VerticalAlignment = VerticalAlignment.Center;
             var scanControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(12, 0, 0, 0) };
-            scope.SelectedIndex = (int)AnnotationScanScope.CurrentView;
             scanControls.Children.Add(scope);
             choose.Margin=new Thickness(8,0,0,0);
             choose.Visibility=Visibility.Collapsed;
@@ -90,6 +81,13 @@ namespace BimTd.Revit
             toolbar.Children.Add(scanControls);
             DockPanel.SetDock(summary, Dock.Left);
             toolbar.Children.Add(summary);
+            var projectNote = new TextBlock
+            {
+                Text = "Loading the entire project may take a while.",
+                Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontSize = 12,
+                TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+                Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+            };
             toolbar.Children.Add(projectNote);
             header.Children.Add(toolbar);
             header.Children.Add(status);

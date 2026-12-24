@@ -100,7 +100,7 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Tags Check** mở ở chế độ **Current View**. Bấm **Scan** để kiểm tra tag, Material Tag và keynote trong view hiện tại. Chọn **Entire Project** để quét toàn dự án. Nếu dự án lớn, hãy dùng **Sheet Set** để giảm thời gian chờ.
+**Tags Check** mở ở chế độ **Entire Project**. Khi bạn bấm **Scan**, công cụ tải dữ liệu toàn dự án để kiểm tra tag, Material Tag và keynote. Quá trình này có thể mất thời gian.
 
 Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng rồi bấm **Go to View** hoặc **Go to Sheet**. Dòng đang xem vẫn được tô xanh để bạn dễ theo dõi.
 
