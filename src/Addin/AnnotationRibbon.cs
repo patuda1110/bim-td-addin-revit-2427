@@ -12,7 +12,7 @@ namespace BimTd.Revit
             {
                 AddButton("BimTd.EmptyTags", "Tags\nCheck", typeof(EmptyTagsCommand), typeof(SelectionCommandAvailability),
                     Icon(false, 16), Icon(false, 32), "Check tags, material tags and keynotes for missing labels, hosts and varying values.",
-                    "1. Choose a scope or load a sheet set, then click Scan.\n" +
+                    "1. Choose a scope or use Save Set or Load Set. Click Scan.\n" +
                     "2. Select a result in the list.\n" +
                     "3. Click Go to View or Go To Sheet to review the annotation in Revit.");
                 AddButton("BimTd.AnnotationOverlaps", "Annotation\nOverlaps", typeof(AnnotationOverlapCommand), typeof(SelectionCommandAvailability),

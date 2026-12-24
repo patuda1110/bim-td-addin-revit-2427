@@ -15,6 +15,8 @@ namespace BimTd.Revit
         readonly DataGrid table = CreateTable();
         readonly ComboBox scope = AnnotationScanControls.ScopePicker(true);
         readonly Button choose = ActionButton("Choose Sheets...");
+        readonly Button saveSet = ActionButton("Save Set");
+        readonly Button loadSet = ActionButton("Load Set");
         int sheetCount;
         readonly Button scanButton = AnnotationScanControls.ScanButton();
         readonly TextBlock summary = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
@@ -32,7 +34,7 @@ namespace BimTd.Revit
         internal EmptyTagFinding SelectedFinding { get { return table.SelectedItem as EmptyTagFinding; } }
 
         internal EmptyTagsWindow(Action<AnnotationScanScope> scan, Action<EmptyTagFinding, EmptyTagSheet> navigate,
-            Action<EmptyTagFinding> trackSelection, Action chooseSheets)
+            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets)
         {
             Title = "bimTD - Tags Check";
             Width = 995;
@@ -59,8 +61,19 @@ namespace BimTd.Revit
             scanControls.Children.Add(scope);
             choose.Margin=new Thickness(8,0,0,0);
             choose.Visibility=Visibility.Collapsed;
-            choose.Click+=(sender,args)=>chooseSheets();
+            choose.Click+=(sender,args)=>chooseSheets(TagSetAction.Choose);
             scanControls.Children.Add(choose);
+            saveSet.ToolTip="Choose sheets and save a set on this computer or in the Revit project.";
+            loadSet.ToolTip="Load a saved sheet set from this computer or the Revit project.";
+            saveSet.Click+=(sender,args)=>chooseSheets(TagSetAction.Save);
+            loadSet.Click+=(sender,args)=>chooseSheets(TagSetAction.Load);
+            foreach (var button in new[]{saveSet,loadSet})
+            {
+                button.Margin=new Thickness(8,0,0,0);
+                button.MinWidth=75;
+                button.Padding=new Thickness(10,6,10,6);
+                scanControls.Children.Add(button);
+            }
             scanControls.Children.Add(scanButton);
             DockPanel.SetDock(scanControls, Dock.Right);
             toolbar.Children.Add(scanControls);
@@ -108,7 +121,7 @@ namespace BimTd.Revit
                 bool useSet=(AnnotationScanScope)scope.SelectedIndex==AnnotationScanScope.SheetSet;
                 choose.Visibility=useSet ? Visibility.Visible : Visibility.Collapsed;
                 ResetResults();
-                if (useSet && sheetCount==0) chooseSheets();
+                if (useSet && sheetCount==0) chooseSheets(TagSetAction.Choose);
             };
             scanButton.Click += (sender, args) => scan((AnnotationScanScope)scope.SelectedIndex);
             openView.Click += (sender, args) =>
@@ -133,11 +146,20 @@ namespace BimTd.Revit
             SetBusy(busy);
         }
 
-        internal void SetSheetCount(int count)
+        internal void SetSheetCount(int count, string savedAs=null, bool sameSelection=false)
         {
             sheetCount=count;
             choose.Content="Sheets ("+count+")...";
-            ResetResults();
+            choose.ToolTip="Review or change the sheets to scan.";
+            if ((AnnotationScanScope)scope.SelectedIndex!=AnnotationScanScope.SheetSet)
+                scope.SelectedIndex=(int)AnnotationScanScope.SheetSet;
+            else if (!sameSelection) ResetResults();
+            if (!String.IsNullOrEmpty(savedAs))
+            {
+                status.Text="Saved " + savedAs + " (" + count + (count==1 ? " sheet)." : " sheets).");
+                status.Foreground=Brushes.DarkGreen;
+                status.Visibility=Visibility.Visible;
+            }
         }
 
         internal void ShowResults(EmptyTagScan result)
@@ -159,7 +181,7 @@ namespace BimTd.Revit
         internal void SetBusy(bool value)
         {
             busy = value;
-            scope.IsEnabled = choose.IsEnabled = !value;
+            scope.IsEnabled = choose.IsEnabled = saveSet.IsEnabled = loadSet.IsEnabled = !value;
             scanButton.IsEnabled = !value && ((AnnotationScanScope)scope.SelectedIndex!=AnnotationScanScope.SheetSet || sheetCount>0);
             UpdateActions();
         }

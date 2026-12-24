@@ -104,7 +104,14 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 ![Giao diện Tags Check](docs/ui/empty-tags.png)
 
-Chọn **Sheet Set** để quét một bộ bản vẽ. Dùng Ctrl hoặc Shift để chọn nhiều dòng rồi tích một ô. **Save Set** lưu bộ cá nhân trên máy theo dự án. **Load Set** nạp bộ cá nhân hoặc các sheet trong bộ in của Revit. Bấm **Use Sheets** rồi **Scan**. Nếu Revit không trả đủ dữ liệu nhãn, hãy kiểm tra các dòng có chữ **verify** trong view.
+**Save Set** nằm ngay trên thanh công cụ. Nhập tên bộ, chọn nơi lưu, tích các bản vẽ rồi bấm **Save Set**. Dùng Ctrl hoặc Shift để chọn nhiều dòng rồi tích một ô. Tags Check chuyển sang **Sheet Set** và sẵn sàng quét.
+
+- **This computer** lưu bộ cá nhân trên máy theo dự án. Bạn có thể cập nhật bộ cũ sau khi xác nhận.
+- **Revit project** tạo bộ View/Sheet Set trong dự án. Đặt tên mới để giữ nguyên các bộ đã có. Lưu hoặc đồng bộ dự án để đồng nghiệp cùng dùng.
+
+![Lưu bộ bản vẽ trong Tags Check](docs/ui/tags-save-set.png)
+
+Bấm **Load Set**, chọn bộ cá nhân hoặc bộ Revit, kiểm tra các sheet đã tích rồi chọn **Use Sheets → Scan**. Để thay đổi phạm vi quét, bấm **Sheets**. Nếu Revit không trả đủ dữ liệu nhãn, hãy kiểm tra các dòng có chữ **verify** trong view.
 
 ![Chọn bộ bản vẽ để quét tag](docs/ui/tags-sheet-set.png)
 

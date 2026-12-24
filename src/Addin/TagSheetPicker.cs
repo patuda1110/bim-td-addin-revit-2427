@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using DB=Autodesk.Revit.DB;
 using Document=Autodesk.Revit.DB.Document;
 using FilteredElementCollector=Autodesk.Revit.DB.FilteredElementCollector;
 using ViewSheet=Autodesk.Revit.DB.ViewSheet;
@@ -73,12 +74,18 @@ namespace BimTd.Revit
         }
     }
 
+    internal enum TagSetAction { Choose, Save, Load }
+
     internal sealed class TagSheetPicker : Window
     {
         readonly List<TagSheetRow> rows;
         readonly TagSheetSetStore store;
         readonly Dictionary<string,string[]> projectSets;
         readonly ComboBox sets=new ComboBox { MinWidth=140,Height=28,VerticalContentAlignment=VerticalAlignment.Center };
+        readonly ComboBox destination=new ComboBox { ItemsSource=new[]{"This computer","Revit project"}, SelectedIndex=0,
+            Margin=new Thickness(6,0,0,0), Width=132, Height=28,VerticalContentAlignment=VerticalAlignment.Center,
+            ToolTip="This computer saves a personal set. Revit project adds a named View/Sheet Set to the model." };
+        internal string SavedAs { get; private set; }
         readonly TextBox name=Input(), search=Input();
         readonly DataGrid grid=new DataGrid { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false,
             CanUserDeleteRows=false, HeadersVisibility=DataGridHeadersVisibility.Column,EnableRowVirtualization=true,
@@ -90,7 +97,7 @@ namespace BimTd.Revit
         int included;
         internal string[] SelectedIds { get {return rows.Where(r=>r.Included).Select(r=>r.Id).ToArray();} }
 
-        internal static TagSheetPicker FromDocument(Document doc,string[] selection)
+        internal static TagSheetPicker FromDocument(Document doc,string[] selection,TagSetAction action=TagSetAction.Choose)
         {
             var chosen=new HashSet<string>(selection);
             var sheets=new List<TagSheetRow>();
@@ -99,15 +106,48 @@ namespace BimTd.Revit
                     if (!sheet.IsPlaceholder && !sheet.IsTemplate)
                         sheets.Add(new TagSheetRow{Id=sheet.UniqueId,Number=sheet.SheetNumber,Name=sheet.Name,Included=chosen.Contains(sheet.UniqueId)});
             var native=new Dictionary<string,string[]>();
-            using (var all=new FilteredElementCollector(doc).OfClass(typeof(ViewSheetSet)))
-                foreach (ViewSheetSet set in all)
-                {
-                    var ids=set.Views.Cast<View>().OfType<ViewSheet>().Where(s=>!s.IsPlaceholder).Select(s=>s.UniqueId).ToArray();
-                    if (ids.Length>0) native[set.Name]=ids;
-                }
+            if (action!=TagSetAction.Save)
+            {
+                using (var all=new FilteredElementCollector(doc).OfClass(typeof(ViewSheetSet)))
+                    foreach (ViewSheetSet set in all)
+                    {
+                        var ids=set.Views.Cast<View>().OfType<ViewSheet>().Where(s=>!s.IsPlaceholder).Select(s=>s.UniqueId).ToArray();
+                        if (ids.Length>0) native[set.Name]=ids;
+                    }
+            }
             string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "bimTD","Tags Check",doc.ProjectInformation.UniqueId+".json");
-            return new TagSheetPicker(sheets,native,new TagSheetSetStore(path));
+            return new TagSheetPicker(sheets,native,new TagSheetSetStore(path),action,
+                (key,ids)=>SaveProjectSet(doc,key,ids));
+        }
+
+        // Runs inside the Tags Check external event. Never replace an existing print set.
+        internal static void SaveProjectSet(Document doc,string key,string[] ids)
+        {
+            if (doc.IsReadOnly) throw new InvalidOperationException("This project is read-only. Save on this computer instead.");
+            if (String.IsNullOrWhiteSpace(key) || ids.Length==0) throw new ArgumentException("Name the set and select sheets.");
+            using (var all=new FilteredElementCollector(doc).OfClass(typeof(ViewSheetSet)))
+                if (all.Cast<ViewSheetSet>().Any(set=>String.Equals(set.Name,key,StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("This Revit set already exists. Enter a different name.");
+            using (var selected=new DB.ViewSet())
+            using (var tx=new DB.Transaction(doc,"Tags Check - Save sheet set"))
+            {
+                foreach (string id in ids.Distinct())
+                {
+                    var sheet=doc.GetElement(id) as ViewSheet;
+                    if (sheet==null || sheet.IsPlaceholder || !sheet.CanBePrinted)
+                        throw new InvalidOperationException("A selected sheet cannot be printed. Save on this computer instead.");
+                    selected.Insert(sheet);
+                }
+                var print=doc.PrintManager;
+                print.PrintRange=DB.PrintRange.Select;
+                if (tx.Start()!=DB.TransactionStatus.Started) throw new InvalidOperationException("Unable to start saving the sheet set.");
+                var settings=print.ViewSheetSetting;
+                settings.CurrentViewSheetSet=settings.InSession;
+                settings.CurrentViewSheetSet.Views=selected;
+                if (!settings.SaveAs(key) || tx.Commit()!=DB.TransactionStatus.Committed)
+                    throw new InvalidOperationException("Revit could not save the sheet set.");
+            }
         }
 
         static Button ButtonFor(string label)
@@ -119,7 +159,7 @@ namespace BimTd.Revit
         {
             return new TextBox { Height=28, MinWidth=80, Padding=new Thickness(5,0,5,0),VerticalContentAlignment=VerticalAlignment.Center };
         }
-        static DockPanel Line(string title,Control input,params Button[] buttons)
+        static DockPanel Line(string title,Control input,params Control[] buttons)
         {
             var line=new DockPanel {Margin=new Thickness(0,0,0,8)};
             line.Children.Add(new TextBlock{Text=title,Width=82,VerticalAlignment=VerticalAlignment.Center});
@@ -127,7 +167,8 @@ namespace BimTd.Revit
             line.Children.Add(input);
             return line;
         }
-        internal TagSheetPicker(IEnumerable<TagSheetRow> sheets,Dictionary<string,string[]> native,TagSheetSetStore personal)
+        internal TagSheetPicker(IEnumerable<TagSheetRow> sheets,Dictionary<string,string[]> native,TagSheetSetStore personal,
+            TagSetAction action=TagSetAction.Choose,Action<string,string[]> saveProject=null)
         {
             Title="bimTD - Tags Check";
             Width=690; Height=535; MinWidth=510; MinHeight=360; ShowInTaskbar=false;
@@ -141,11 +182,16 @@ namespace BimTd.Revit
             var top=new StackPanel();
             DockPanel.SetDock(top,Dock.Top);
             root.Children.Add(top);
-            top.Children.Add(new TextBlock{Text="Choose sheets",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)});
-            top.Children.Add(Line("Saved sets",sets,load));
-            top.Children.Add(Line("Set name",name,save));
+            bool saving=action==TagSetAction.Save;
+            bool loading=action==TagSetAction.Load;
+            top.Children.Add(new TextBlock{Text=saving ? "Save sheet set" : loading ? "Load sheet set" : "Choose sheets",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)});
+            if (!saving) top.Children.Add(loading ? Line("Saved sets",sets) : Line("Saved sets",sets,load));
+            if (!loading) top.Children.Add(saving ? Line("Set name",name,destination) : Line("Set name",name,destination,save));
+            System.Windows.Automation.AutomationProperties.SetName(destination,"Save location");
+            destination.IsEnabled=saveProject!=null;
+            Loaded+=delegate { if (saving) name.Focus(); else if (loading && sets.IsEnabled) sets.Focus(); };
             name.MaxLength=128;
-            save.ToolTip="Save the checked sheets for this project on this computer.";
+            save.ToolTip="Enter a set name, choose a location and check the sheets to save.";
             load.ToolTip="Replace the current checks with this set. Revit sets include sheets only.";
             var select=ButtonFor("Select all"); var clear=ButtonFor("Clear");
             top.Children.Add(Line("Search",search,select,clear));
@@ -155,10 +201,11 @@ namespace BimTd.Revit
             var bottom=new DockPanel { Margin=new Thickness(0,10,0,0) };
             DockPanel.SetDock(bottom,Dock.Bottom); root.Children.Add(bottom);
             var cancel=ButtonFor("Cancel"); cancel.IsCancel=true;
-            accept.Background=new SolidColorBrush(System.Windows.Media.Color.FromRgb(198,90,17));
-            accept.Foreground=Brushes.White;
+            var primary=saving ? save : accept;
+            primary.Background=new SolidColorBrush(System.Windows.Media.Color.FromRgb(198,90,17));
+            primary.Foreground=Brushes.White;
             DockPanel.SetDock(cancel,Dock.Right); bottom.Children.Add(cancel);
-            DockPanel.SetDock(accept,Dock.Right); bottom.Children.Add(accept);
+            DockPanel.SetDock(primary,Dock.Right); bottom.Children.Add(primary);
             bottom.Children.Add(count);
             var factory=new FrameworkElementFactory(typeof(SheetSelectionUi.RowCheckBox));
             factory.SetValue(TagProperty,"Included");
@@ -187,32 +234,62 @@ namespace BimTd.Revit
             select.Click+=delegate {Change(grid.Items.Cast<TagSheetRow>(),r=>true);};
             clear.Click+=delegate {Change(grid.Items.Cast<TagSheetRow>(),r=>false);};
             name.TextChanged+=delegate {UpdateCount();};
-            sets.SelectionChanged+=delegate {load.IsEnabled=sets.SelectedItem!=null;};
+            sets.SelectionChanged+=delegate
+            {
+                load.IsEnabled=sets.SelectedItem!=null;
+                if (loading) LoadSelected();
+            };
             save.Click+=delegate
             {
                 try
                 {
                     string key=name.Text.Trim();
-                    if (store.Load().ContainsKey(key) && MessageBox.Show(this,"Replace the saved sheet set \""+key+"\"?",Title,
-                        MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
-                    store.Save(key,SelectedIds); RefreshSets("My sets / "+key);
-                    Notify("Set saved on this computer.");
+                    var selected=SelectedIds;
+                    bool project=destination.SelectedIndex==1;
+                    if (project)
+                    {
+                        saveProject(key,selected);
+                        projectSets[key]=selected;
+                    }
+                    else
+                    {
+                        if (store.Load().ContainsKey(key) && MessageBox.Show(this,"Replace the saved sheet set \""+key+"\"?",Title,
+                            MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
+                        store.Save(key,selected);
+                    }
+                    string entry=(project ? "Revit / " : "My sets / ")+key;
+                    if (saving)
+                    {
+                        SavedAs=entry;
+                        DialogResult=true;
+                        return;
+                    }
+                    RefreshSets(entry);
+                    Notify(project ? "Set saved in this Revit project." : "Set saved on this computer.");
                 }
                 catch(Exception ex) {Notify(ex.Message);}
             };
-            load.Click+=delegate
-            {
-                var entry=sets.SelectedItem as string;
-                if (entry==null) return;
-                var ids=new HashSet<string>(choices[entry]);
-                search.Clear();
-                Change(rows,r=>ids.Contains(r.Id));
-                name.Text=entry.Substring(entry.IndexOf(" / ",StringComparison.Ordinal)+3);
-                int missing=ids.Count-included;
-                Notify(missing==0 ? "" : missing+(missing==1 ? " sheet is" : " sheets are")+" no longer available in this project.");
-            };
+            load.Click+=delegate {LoadSelected();};
             accept.Click+=delegate {DialogResult=true;};
-            filter(); UpdateCount(); RefreshSets(null);
+            filter(); UpdateCount();
+            if (!saving) RefreshSets(null);
+            if (loading && choices.Count==0)
+            {
+                accept.IsEnabled=grid.IsEnabled=search.IsEnabled=select.IsEnabled=clear.IsEnabled=false;
+                if (info.Visibility!=Visibility.Visible) Notify("No saved sets yet. Use Save Set in Tags Check to create one.");
+            }
+        }
+
+        void LoadSelected()
+        {
+            var entry=sets.SelectedItem as string;
+            if (entry==null) return;
+            var ids=new HashSet<string>(choices[entry]);
+            search.Clear();
+            Change(rows,r=>ids.Contains(r.Id));
+            name.Text=entry.Substring(entry.IndexOf(" / ",StringComparison.Ordinal)+3);
+            int missing=ids.Count-included;
+            Notify(missing==0 ? "" : missing+(missing==1 ? " sheet is" : " sheets are")+" no longer available in this project.");
         }
 
         readonly Dictionary<string,string[]> choices=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);

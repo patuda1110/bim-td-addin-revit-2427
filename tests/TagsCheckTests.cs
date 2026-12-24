@@ -9,6 +9,68 @@ using BimTd.Revit;
 
 partial class TDSheetTests
 {
+    static void CheckSetActions(string dir,string images)
+    {
+        var path=Path.Combine(dir,"saved-sets.json");
+        var project=new Dictionary<string,string[]>();
+        Func<TagSheetRow[]> sheets=()=>Enumerable.Range(1,4).Select(i=>new TagSheetRow{
+            Id="q"+i, Number="A-10"+i, Name=new[]{"Site plan","Ground floor plan","First floor plan","Roof plan"}[i-1],
+            Included=i==1 || i==3
+        }).ToArray();
+        foreach (bool shared in new[]{false,true})
+        {
+            var save=new TagSheetPicker(sheets(),project,new TagSheetSetStore(path),TagSetAction.Save,
+                (key,ids)=>project.Add(key,ids)){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+            Exception failure=null;
+            save.ContentRendered+=delegate
+            {
+                try
+                {
+                    var button=Descendants<Button>(save).Single(b=>Equals(b.Content,"Save Set"));
+                    Check(!button.IsEnabled,"Empty set name");
+                    Descendants<TextBox>(save).First(b=>b.IsVisible).Text="QA 01";
+                    Named<ComboBox>(save,"Save location").SelectedIndex=shared ? 1 : 0;
+                    save.UpdateLayout();
+                    if(shared && images!=null) Capture(save,Path.Combine(images,"tags-save-set.png"));
+                    Check(button.IsEnabled,"Set name and checked sheets");
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(save.DialogResult==true,"Save and return to Tags Check");
+                }
+                catch(Exception ex){failure=ex;save.Close();}
+            };
+            Check(save.ShowDialog()==true && failure==null,"Save dialog "+failure);
+            Check(save.SavedAs==(shared?"Revit / ":"My sets / ")+"QA 01","Correct storage target");
+            Check(project.Count==(shared?1:0),"Only write to project when requested");
+        }
+        var fresh=sheets();
+        foreach (var s in fresh) s.Included=false;
+        fresh[2].Number="A-201";
+        project["Other"]=new[]{"q4"};
+        var reload=new TagSheetPicker(fresh,project,new TagSheetSetStore(path),TagSetAction.Load)
+            {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+        try
+        {
+            reload.Show();Layout(reload);
+            var sets=Descendants<ComboBox>(reload).Single(b=>b.IsVisible);
+            Check(sets.Items.Count==3 && reload.SelectedIds.SequenceEqual(new[]{"q1","q3"}),"Reopen personal set after renumber");
+            sets.SelectedItem="Revit / Other";
+            Check(reload.SelectedIds.SequenceEqual(new[]{"q4"}),"Preview another Revit set");
+            sets.SelectedItem="Revit / QA 01";
+            Check(reload.SelectedIds.SequenceEqual(new[]{"q1","q3"}),"Preview saved project set");
+        }
+        finally {reload.Close();}
+        var empty=new TagSheetPicker(sheets(),new Dictionary<string,string[]>(),
+            new TagSheetSetStore(Path.Combine(dir,"none.json")),TagSetAction.Load)
+            {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+        try
+        {
+            empty.Show();Layout(empty);
+            Check(!Descendants<Button>(empty).Single(b=>Equals(b.Content,"Use Sheets")).IsEnabled &&
+                Descendants<TextBlock>(empty).Any(t=>t.Text.StartsWith("No saved sets")),"No stale selection without sets");
+        }
+        finally {empty.Close();}
+    }
+
     static void CheckTags(string dir,string images)
     {
         Check(TagLabelCheck.Classify("A-123")==null && TagLabelCheck.Classify("Wall inside")==null,"Valid text");
@@ -29,7 +91,7 @@ partial class TDSheetTests
         }).ToArray();
         var store=new TagSheetSetStore(Path.Combine(dir,"sets.json"));
         var native=new Dictionary<string,string[]>{{"For review",new[]{"s1","s3","missing"}}};
-        var picker=new TagSheetPicker(rows,native,store){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
+        var picker=new TagSheetPicker(rows,native,store,TagSetAction.Choose,(key,ids)=>native.Add(key,ids)){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
         try
         {
             picker.Show(); Layout(picker);
@@ -66,6 +128,7 @@ partial class TDSheetTests
             picker.Width=555;Layout(picker);ResizeHeader(picker,grid,grid.Columns[1]);
         }
         finally {picker.Close();}
+        CheckSetActions(dir,images);
         Console.WriteLine("PASS Tags Check labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
     }
 }

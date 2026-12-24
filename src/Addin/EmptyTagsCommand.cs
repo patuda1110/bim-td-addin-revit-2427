@@ -50,19 +50,21 @@ namespace BimTd.Revit
                     ? EmptyTagService.ScanSheets(document,sheetIds)
                     : EmptyTagService.Scan(document,new AnnotationScanTarget(ui.ActiveGraphicalView ?? ui.ActiveView,scope)))),
                 (finding, sheet) => Queue(ui => Navigate(ui, finding, sheet)), TrackSelection,
-                () => Queue(ui => ChooseSheets()));
+                action => Queue(ui => ChooseSheets(action)));
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             externalEvent = ExternalEvent.Create(this);
             window.Closed += (sender, args) => Dispose();
         }
 
-        void ChooseSheets()
+        void ChooseSheets(TagSetAction action)
         {
-            var picker=TagSheetPicker.FromDocument(document,sheetIds);
+            var picker=TagSheetPicker.FromDocument(document,sheetIds,action);
             picker.Owner=window;
             if (picker.ShowDialog()!=true) return;
-            sheetIds=picker.SelectedIds;
-            window.SetSheetCount(sheetIds.Length);
+            var selected=picker.SelectedIds;
+            bool same=sheetIds.SequenceEqual(selected);
+            sheetIds=selected;
+            window.SetSheetCount(sheetIds.Length,picker.SavedAs,same);
         }
 
         internal static void Open(UIApplication app, Document document)
