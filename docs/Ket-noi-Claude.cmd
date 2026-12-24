@@ -19,7 +19,7 @@ powershell.exe -NoLogo -NoProfile -Command ^
   "$years=@($installs.Keys | Sort-Object); $year=$years[0]; if ($years.Count -gt 1) {$year=Read-Host ('Nhap nam Revit dang dung ('+($years -join ', ')+')'); if (!$installs.ContainsKey($year)) {throw 'Nam Revit khong nam trong danh sach.'}};" ^
   "$root=$installs[$year]; Write-Host ('Revit '+$year+' - '+$root); $node=Join-Path $root 'node\node.exe'; $helper=Join-Path $root 'scripts\Configure-Desktop.mjs';" ^
   "if (!(Test-Path -LiteralPath $node -PathType Leaf) -or !(Test-Path -LiteralPath $helper -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $root 'server\main.mjs') -PathType Leaf)) {throw 'Ban cai nay thieu cong cu MCP. Hay cai de bang bimTD-Revit-2024-2027.exe moi nhat, roi chay lai file nay.'};" ^
-  "& $node $helper Claude; if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}; Write-Host 'Mo du an Revit, bam bimTD > MCP > MCP Server > Start Server. Thoat han Claude Desktop (Quit), roi mo lai va hoi: Du an Revit nao dang mo?'; exit 0" ^
+  "& $node $helper Claude; if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}; Write-Host 'Mo du an Revit, bam bimTD > About > MCP Server > Start Server. Thoat han Claude Desktop (Quit), roi mo lai va hoi: Du an Revit nao dang mo?'; exit 0" ^
   "} catch {Write-Host $_.Exception.Message -ForegroundColor Red; exit 1}"
 set "result=%errorlevel%"
 pause

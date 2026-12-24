@@ -1,6 +1,6 @@
 # bimTD for Autodesk Revit
 
-**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → MCP → MCP Server**. Bảng hiển thị trạng thái riêng cho Claude Desktop và Codex Desktop. Bấm **Set Up** bên cạnh ứng dụng bạn dùng. **Installed** nghĩa là cấu hình đã đúng cho bản bimTD này. Sau khi cài, **File locations** hiển thị đường dẫn MCP server và file cấu hình của ứng dụng. Bạn có thể mở lại mục này để sao chép đường dẫn. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Update setup** trong phiên bản muốn dùng.
+**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → About → MCP Server**. Bảng hiển thị trạng thái riêng cho Claude Desktop và Codex Desktop. Bấm **Set Up** bên cạnh ứng dụng bạn dùng. **Installed** nghĩa là cấu hình đã đúng cho bản bimTD này. Sau khi cài, **File locations** hiển thị đường dẫn MCP server và file cấu hình của ứng dụng. Bạn có thể mở lại mục này để sao chép đường dẫn. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Update setup** trong phiên bản muốn dùng.
 
 
 [Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
@@ -12,8 +12,8 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 ## Cài đặt và cập nhật
 
 1. Đóng Revit, thoát Claude Desktop bằng **Quit**, chạy `bimTD-Revit-2024-2027.exe`, chọn đúng năm Revit và bấm **Install**. Máy đã có bimTD có thể cài đè bằng cùng file này. Bạn có thể giữ thư mục mặc định, kể cả khi lần trước cài ở chỗ khác.
-2. Trong Revit, mở **bimTD → MCP → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
-3. Khi muốn nạp bản mới, chọn **bimTD → MCP → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
+2. Trong Revit, mở **bimTD → About → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
+3. Khi muốn nạp bản mới, chọn **bimTD → About → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
 
 Để gỡ, đóng Revit, chạy `uninstall.exe`, chọn năm Revit rồi bấm **Uninstall → Yes**.
 
@@ -25,7 +25,7 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TDSheet</summary>
 
-**TDSheet** · **Selection** chỉ liệt kê các sheet có thể in của dự án đang mở. Chọn **Views** để tải view của chính dự án đó. Profile cũ và lịch xuất bỏ qua sheet và view liên kết. Muốn xuất bản vẽ của file liên kết, hãy mở file đó làm dự án chính rồi chạy TDSheet.
+**TDSheet** · **Selection** chỉ liệt kê sheet của dự án đang mở. Mở **Columns** khi cần xem **Size** hoặc **Revision**. TDSheet kiểm tra khả năng in khi xuất. Chọn **Views** để tải view của chính dự án đó. Profile cũ và lịch xuất bỏ qua sheet và view liên kết. Muốn xuất bản vẽ của file liên kết, hãy mở file đó làm dự án chính rồi chạy TDSheet.
 
 Lọc theo **View/Sheet Set**. Bấm **Custom file name** ngay trên tiêu đề cột để đặt tên theo tham số, thêm tiền tố và hậu tố. Bấm đúp vào một ô để sửa riêng.
 
@@ -98,11 +98,15 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <details>
 
-<summary><strong>Annotation</strong> · Empty Tags, Annotation Overlaps, Auto Tag Elevation</summary>
+<summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Empty Tags** · Quét tag và keynote bị trống hoặc hiển thị dấu hỏi. Chọn một kết quả để mở view hoặc sheet chứa nó.
+**Tags Check** · Quét tag, Material Tag và keynote. Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng để mở view hoặc sheet chứa tag.
 
-![Giao diện Empty Tags](docs/ui/empty-tags.png)
+![Giao diện Tags Check](docs/ui/empty-tags.png)
+
+Chọn **Sheet Set** để quét một bộ bản vẽ. Dùng Ctrl hoặc Shift để chọn nhiều dòng rồi tích một ô. **Save Set** lưu bộ cá nhân trên máy theo dự án. **Load Set** nạp bộ cá nhân hoặc các sheet trong bộ in của Revit. Bấm **Use Sheets** rồi **Scan**. Nếu Revit không trả đủ dữ liệu nhãn, hãy kiểm tra các dòng có chữ **verify** trong view.
+
+![Chọn bộ bản vẽ để quét tag](docs/ui/tags-sheet-set.png)
 
 **Annotation Overlaps** · Chọn phạm vi và cặp loại chú thích cần kiểm tra. Bấm **Scan** để tìm các chú thích chồng lên nhau.
 
@@ -181,7 +185,7 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 <details>
 
-<summary><strong>MCP</strong> · MCP Server, Update, Information</summary>
+<summary><strong>About</strong> · MCP Server, Update, Information</summary>
 
 **MCP Server** · Mở bảng để xem thiết lập của từng ứng dụng, hoặc chọn **Start Server** / **Stop Server**. Thanh trạng thái Revit hiện **Connected** khi ứng dụng đã kết nối.
 
@@ -197,7 +201,7 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 ![Thông báo sau khi nạp thành công](docs/ui/update-success.png)
 
-**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → MCP → Update.
+**Information** · Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → About → Update.
 
 ![Giao diện Information](docs/ui/information.png)
 
@@ -225,6 +229,6 @@ Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi 
 
 Sau mỗi cập nhật tính năng, chạy `scripts/Complete-ProductRelease.ps1 -CommitUpdate` từ commit trên `main`. Lệnh build, kiểm thử và ký gói rồi đẩy mã nguồn cùng bản build lên hai nhánh `main` và `commit-builds` trong cùng một lần. Chỉ tạo GitHub Release khi chủ dự án yêu cầu **Release**.
 
-Máy công ty đã dùng bộ cài từ phiên bản 0.3.25 chỉ cần bấm **bimTD → MCP → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn cần chạy bộ cài mới một lần cho mỗi năm Revit đang sử dụng.
+Máy công ty đã dùng bộ cài từ phiên bản 0.3.25 chỉ cần bấm **bimTD → About → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn cần chạy bộ cài mới một lần cho mỗi năm Revit đang sử dụng.
 
 Máy phát hành dùng `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`. Có thể truyền đường dẫn khác bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được lưu theo commit để tiếp tục khi kết nối mạng trở lại.

@@ -19,6 +19,8 @@ namespace BimTd.Revit
         {
             try
             {
+                // Preserve the loader panel name and command bindings across engine updates.
+                SetPanelTitle("About");
                 if (!legacyReload)
                 {
                     HideButton("BimTd.CheckForUpdates");

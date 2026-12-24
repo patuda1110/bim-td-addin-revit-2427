@@ -20,6 +20,7 @@ $references += '/reference:' + (Join-Path $RevitPath 'RevitAPIUI.dll')
 $source = @(Get-ChildItem -LiteralPath "$project\src\Addin","$project\src\Core" -Filter '*.cs' | ForEach-Object FullName)
 $source += Join-Path $project 'src\Loader\McpServerIcon.cs'
 $source += Join-Path $PSScriptRoot 'TDSheetTests.cs'
+$source += Join-Path $PSScriptRoot 'TagsCheckTests.cs'
 $previousPath = $env:PATH
 try {
     & $compiler /nologo /noconfig /nostdlib+ /platform:x64 /target:exe /main:TDSheetTests '/define:NETFRAMEWORK;REVIT2023' "/out:$output" @references @source

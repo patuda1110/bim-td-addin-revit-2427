@@ -83,7 +83,7 @@ export async function callBridge(operation, args = {}, options = {}) {
     const timer = setTimeout(() => finish(transportError(mayMutate ? 'Hết thời hạn chờ Revit.' : 'Hết thời hạn chờ Revit. Đóng hộp thoại đang chặn rồi thử lại.')), timeoutMs);
     if (options.signal?.aborted) { abort(); return; }
     options.signal?.addEventListener('abort', abort, { once: true });
-    socket.on('error', () => finish(transportError('Không liên lạc được Revit. Kiểm tra trạng thái server trong bimTD > MCP > MCP Server.')));
+    socket.on('error', () => finish(transportError('Không liên lạc được Revit. Kiểm tra trạng thái server trong bimTD > About > MCP Server.')));
     socket.on('end', () => { if (!settled) finish(transportError('Revit đóng kết nối trước khi trả kết quả.')); });
     socket.on('data', chunk => {
       size += chunk.length;

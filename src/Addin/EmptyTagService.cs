@@ -9,81 +9,133 @@ namespace BimTd.Revit
     {
         internal static EmptyTagScan Scan(Document document, AnnotationScanTarget target)
         {
-            var findings = new List<EmptyTagFinding>();
-            int unreadable = 0;
-            using (var tagFilter = new ElementMulticlassFilter(new[] { typeof(IndependentTag), typeof(SpatialElementTag) }))
+            if (target.Sheet!=null) return ScanSheets(document,new[]{target.Sheet.UniqueId});
+            return ScanCore(document,target.Scope==AnnotationScanScope.EntireProject ? null : target.ViewIds(),null);
+        }
+
+        internal static EmptyTagScan ScanSheets(Document document,IEnumerable<string> ids)
+        {
+            var placements=new Dictionary<ElementId,List<EmptyTagSheet>>();
+            foreach (string id in ids.Distinct())
             {
-                if (target.Scope == AnnotationScanScope.EntireProject)
+                var sheet=document.GetElement(id) as ViewSheet;
+                if (sheet==null || sheet.IsPlaceholder)
+                    throw new InvalidOperationException("A selected sheet is no longer available. Choose sheets again.");
+                var item=new EmptyTagSheet(sheet);
+                foreach (var viewId in sheet.GetAllPlacedViews().Concat(new[]{sheet.Id}))
                 {
-                    using (var tags = new FilteredElementCollector(document).WherePasses(tagFilter).WhereElementIsNotElementType())
-                        foreach (var element in tags)
-                            ReadTag(document, element, null, findings, ref unreadable);
+                    List<EmptyTagSheet> list;
+                    if (!placements.TryGetValue(viewId,out list)) placements[viewId]=list=new List<EmptyTagSheet>();
+                    list.Add(item);
+                }
+            }
+            if (placements.Count==0) throw new InvalidOperationException("Choose at least one sheet.");
+            return ScanCore(document,placements.Keys,placements);
+        }
+
+        sealed class Candidate
+        {
+            internal Element Tag;
+            internal View View;
+            internal string Kind,Category;
+            internal bool Orphaned,Material;
+            internal string Text;
+            internal readonly HashSet<EmptyTagSheet> Sheets=new HashSet<EmptyTagSheet>();
+        }
+
+        static EmptyTagScan ScanCore(Document document,IEnumerable<ElementId> views,Dictionary<ElementId,List<EmptyTagSheet>> placements)
+        {
+            var findings=new List<EmptyTagFinding>();
+            var tags=new Dictionary<ElementId,Candidate>();
+            int unreadable=0;
+            using (var filter=new ElementMulticlassFilter(new[]{typeof(IndependentTag),typeof(SpatialElementTag)}))
+            {
+                if (views==null)
+                {
+                    using (var collector=new FilteredElementCollector(document).WherePasses(filter).WhereElementIsNotElementType())
+                        foreach (var tag in collector) Add(tags,tag,null,null,ref unreadable);
                 }
                 else
                 {
-                    var seen = new HashSet<ElementId>();
-                    foreach (var viewId in target.ViewIds())
+                    foreach (var id in views)
                     {
-                        var view = document.GetElement(viewId) as View;
-                        if (view == null || view.IsTemplate || !FilteredElementCollector.IsViewValidForElementIteration(document, viewId))
-                            continue;
-
-                        using (var tags = new FilteredElementCollector(document, viewId).WherePasses(tagFilter).WhereElementIsNotElementType())
-                            foreach (var element in tags)
-                                if (seen.Add(element.Id))
-                                    ReadTag(document, element, view, findings, ref unreadable);
+                        var view=document.GetElement(id) as View;
+                        if (view==null || view.IsTemplate || !FilteredElementCollector.IsViewValidForElementIteration(document,id)) continue;
+                        using (var collector=new FilteredElementCollector(document,id).WherePasses(filter).WhereElementIsNotElementType())
+                            foreach (var tag in collector) Add(tags,tag,view,placements==null ? null : placements[id],ref unreadable);
                     }
                 }
 
-                if (target.Sheet != null)
+                // TagText can be empty for material tags even when a label is drawn.
+                // Read the visible annotation strings once per relevant view, only during Scan.
+                var labels=new Dictionary<ElementId,List<string>>();
+                foreach (var group in tags.Values.Where(c=>c.Material && !c.Orphaned)
+                    .GroupBy(c=>c.View==null ? c.Tag.OwnerViewId : c.View.Id))
                 {
-                    var sheet = new EmptyTagSheet(target.Sheet);
-                    foreach (var finding in findings) finding.SetSheets(new[] { sheet });
+                    var view=document.GetElement(group.Key) as View;
+                    if (view!=null && !view.IsTemplate) MaterialLabelReader.Read(document,view,group.Select(c=>c.Tag.Id),labels);
                 }
-                else if (findings.Count > 0)
-                    ResolveSheets(document, tagFilter, findings);
+                var expected=tags.Values.Where(c=>c.Material && !c.Orphaned && labels.ContainsKey(c.Tag.Id))
+                    .GroupBy(c=>c.Tag.GetTypeId()).ToDictionary(g=>g.Key,g=>g.Max(c=>labels[c.Tag.Id].Count));
+                foreach (var item in tags.Values)
+                {
+                    var tag=item.Tag;
+                    string reason;
+                    if (!item.Material || item.Orphaned) reason=Classify(item.Orphaned,item.Text);
+                    else
+                    {
+                        List<string> visible;
+                        labels.TryGetValue(tag.Id,out visible);
+                        int count;
+                        expected.TryGetValue(tag.GetTypeId(),out count);
+                        reason=MaterialTagCheck.Inspect((IndependentTag)tag,item.Text,visible,count);
+                    }
+                    if (reason==null) continue;
+                    var view=item.View ?? (document.GetElement(tag.OwnerViewId) as View);
+                    var row=new EmptyTagFinding(tag.Id,item.Kind,item.Category,reason,view);
+                    if (placements!=null) row.SetSheets(item.Sheets.OrderBy(s=>s.Number).ToList());
+                    findings.Add(row);
+                }
+                if (placements==null && findings.Count!=0) ResolveSheets(document,filter,findings);
             }
-            return new EmptyTagScan(findings.OrderBy(item => item.Category, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(item => item.SourceView, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.ElementId)
-                .ToList(), unreadable);
+            return new EmptyTagScan(findings.OrderBy(item=>item.Category,StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(item=>item.SourceView,StringComparer.CurrentCultureIgnoreCase).ThenBy(item=>item.ElementId).ToList(),unreadable);
         }
 
-        static void ReadTag(Document document, Element element, View visibleView, IList<EmptyTagFinding> findings, ref int unreadable)
+        static void Add(Dictionary<ElementId,Candidate> tags,Element element,View view,List<EmptyTagSheet> sheets,ref int unreadable)
         {
-            var independent = element as IndependentTag;
-            var spatial = element as SpatialElementTag;
-            var category = element.Category;
-            bool keynote = category != null && RevitDispatcher.Id(category.Id) == (long)BuiltInCategory.OST_KeynoteTags;
-            // IndependentTag also represents annotation symbols that have no tag text.
-            if (spatial == null && (independent == null || (!keynote && (category == null || !category.IsTagCategory)))) return;
-
-            string reason;
-            try
+            Candidate row;
+            if (!tags.TryGetValue(element.Id,out row))
             {
-                bool orphaned = independent != null ? independent.IsOrphaned : spatial.IsOrphaned;
-                string text = orphaned ? null : independent != null ? independent.TagText : spatial.TagText;
-                reason = Classify(orphaned, text);
+                var independent=element as IndependentTag;
+                var spatial=element as SpatialElementTag;
+                var category=element.Category;
+                long categoryId=category==null ? 0 : RevitDispatcher.Id(category.Id);
+                bool keynote=categoryId==(long)BuiltInCategory.OST_KeynoteTags;
+                bool material=independent!=null && (categoryId==(long)BuiltInCategory.OST_MaterialTags || independent.IsMaterialTag);
+                if (spatial==null && (independent==null || (!keynote && !material && (category==null || !category.IsTagCategory)))) return;
+                string kind=material ? "Material Tag" : keynote ? "Keynote" : "Tag";
+                row=new Candidate {Tag=element,View=view,Material=material,Kind=kind,Category=category==null?kind:category.Name};
+                try
+                {
+                    row.Orphaned=independent!=null ? independent.IsOrphaned : spatial.IsOrphaned;
+                    if (!row.Orphaned) row.Text=independent!=null ? independent.TagText : spatial.TagText;
+                }
+                catch (Autodesk.Revit.Exceptions.ApplicationException)
+                {
+                    if (!material) { unreadable++; return; }
+                }
+                // Keep only potential issues in memory for ordinary tags.
+                if (!material && Classify(row.Orphaned,row.Text)==null) return;
+                tags.Add(element.Id,row);
             }
-            catch (Autodesk.Revit.Exceptions.ApplicationException)
-            {
-                unreadable++;
-                return;
-            }
-
-            if (reason == null) return;
-
-            var ownerId = element.OwnerViewId;
-            var view = visibleView ?? (ownerId == ElementId.InvalidElementId ? null : document.GetElement(ownerId) as View);
-            string kind = keynote ? "Keynote" : "Tag";
-            findings.Add(new EmptyTagFinding(element.Id, kind, category == null ? kind : category.Name, reason, view));
+            if (sheets!=null) row.Sheets.UnionWith(sheets);
         }
 
-        internal static string Classify(bool orphaned, string text)
+        internal static string Classify(bool orphaned,string text)
         {
             if (orphaned) return "Missing host";
-            if (string.IsNullOrWhiteSpace(text)) return "Blank text";
-            if (text.All(character => character == '?' || char.IsWhiteSpace(character))) return "Question mark";
-            return null;
+            return TagLabelCheck.Classify(text);
         }
 
         static void ResolveSheets(Document document, ElementFilter tagFilter, IList<EmptyTagFinding> findings)

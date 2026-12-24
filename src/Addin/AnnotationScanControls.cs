@@ -13,7 +13,8 @@ namespace BimTd.Revit
     {
         EntireProject,
         CurrentView,
-        CurrentSheet
+        CurrentSheet,
+        SheetSet
     }
 
     internal sealed class AnnotationScanTarget
@@ -26,6 +27,7 @@ namespace BimTd.Revit
         {
             Scope = scope;
             ActiveView = activeView;
+            if (scope == AnnotationScanScope.SheetSet) throw new ArgumentException("Choose the sheets to check.");
             if (scope == AnnotationScanScope.EntireProject) return;
             if (scope == AnnotationScanScope.CurrentSheet)
             {
@@ -45,11 +47,12 @@ namespace BimTd.Revit
 
     internal static class AnnotationScanControls
     {
-        internal static ComboBox ScopePicker()
+        internal static ComboBox ScopePicker(bool allowSheetSets = false)
         {
             var picker = new ComboBox
             {
-                ItemsSource = new[] { "Entire Project", "Current View", "Current Sheet" },
+                ItemsSource = allowSheetSets ? new[] { "Entire Project", "Current View", "Current Sheet", "Sheet Set" }
+                    : new[] { "Entire Project", "Current View", "Current Sheet" },
                 SelectedIndex = 0, MinWidth = 126, Padding = new Thickness(6, 3, 6, 3),
                 VerticalContentAlignment = VerticalAlignment.Center
             };

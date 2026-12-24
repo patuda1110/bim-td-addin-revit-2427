@@ -27,6 +27,12 @@ namespace BimTd.Revit
         FrameworkElement root;
         DateTime lastAttempt;
         bool orderPending = true;
+        static bool IsAboutPanel(object source)
+        {
+            var title=Read(source, "Title");
+            return Equals(title,"About") || Equals(title,"MCP");
+        }
+
         internal void OrderMcpButtons()
         {
             if (!orderPending || root == null) return;
@@ -35,7 +41,7 @@ namespace BimTd.Revit
             foreach (var panel in Items(Read(tab, "Panels")))
             {
                 var source = Read(panel, "Source");
-                if (!Equals(Read(source, "Title"), "MCP")) continue;
+                if (!IsAboutPanel(source)) continue;
                 foreach (var row in Items(Read(source, "Items")))
                 {
                     var items = Read(row, "Items") as IList;
@@ -146,7 +152,7 @@ namespace BimTd.Revit
             var selection = Items(panels).FirstOrDefault(panel => Equals(Read(Read(panel, "Source"), "Title"), "Selection"));
             var detection = Items(panels).FirstOrDefault(panel => Equals(Read(Read(panel, "Source"), "Title"), "Detection"));
             var help = Items(panels).FirstOrDefault(panel => Equals(Read(Read(panel, "Source"), "Title"), "Help"));
-            var mcp = Items(panels).FirstOrDefault(panel => Equals(Read(Read(panel, "Source"), "Title"), "MCP"));
+            var mcp = Items(panels).FirstOrDefault(panel => IsAboutPanel(Read(panel, "Source")));
             if (help != null && mcp != null) MoveBefore(panels, help, mcp);
             if (selection == null) return;
             if (mcp != null)

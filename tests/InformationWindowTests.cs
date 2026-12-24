@@ -95,7 +95,7 @@ class InformationWindowTests
         Check(!HasText(window, "To install it"), "No update notice before a verified result");
         release.Set();
         WaitFor(() => HasText(window, "bimTD 0.3.2 is available."));
-        Check(HasText(window, "bimTD → MCP → Update") && HasText(window, "keep using this version"), "Notice gives the ribbon location and makes installation optional");
+        Check(HasText(window, "bimTD → About → Update") && HasText(window, "keep using this version"), "Notice gives the ribbon location and makes installation optional");
         if (args.Length > 0) Capture(window, args[0]);
         window.Close();
 

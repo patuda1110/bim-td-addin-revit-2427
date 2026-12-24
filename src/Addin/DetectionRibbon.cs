@@ -58,6 +58,14 @@ namespace BimTd.Revit
             priorPanelVisible = panel.Visible;
         }
 
+        protected void SetPanelTitle(string title)
+        {
+            string previous=panel.Title;
+            if (previous==title) return;
+            panel.Title=title;
+            restoreButtons.Push(()=>panel.Title=String.IsNullOrEmpty(previous) ? panel.Name : previous);
+        }
+
         protected void ShowPanel()
         {
             panel.Visible = true;

@@ -1,6 +1,6 @@
 # bimTD engine updates
 
-Open **bimTD > MCP > Update** to check the official release for the running Revit version. The command loads a verified newer version when available. **Information** displays the installed version and optionally points to Update. Install the current full setup once and restart Revit on machines that still show **Reload**. The stable command ID remains `BimTd.Reload`.
+Open **bimTD > About > Update** to check the latest signed build for the running Revit version. The command loads a verified newer version when available. **Information** displays the installed version and optionally points to Update. Install the current full setup once and restart Revit on machines that still show **Reload**. The stable command ID remains `BimTd.Reload`.
 
 ## Legacy loader and historical test notes
 

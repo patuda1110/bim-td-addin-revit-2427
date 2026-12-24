@@ -24,7 +24,7 @@ namespace BimTd.Revit
             catch (Exception ex)
             {
                 message = ex.Message;
-                ButtonDialog.Show("Empty Tags", "Empty Tags could not complete the operation.\n\n" + ex.Message);
+                ButtonDialog.Show("Tags Check", "Tags Check could not complete the operation.\n\n" + ex.Message);
                 return Result.Failed;
             }
         }
@@ -39,18 +39,30 @@ namespace BimTd.Revit
         readonly AnnotationReviewSelection selection = new AnnotationReviewSelection();
         Action<UIDocument> pending;
         EmptyTagFinding trackedFinding;
+        string[] sheetIds=new string[0];
         bool closed;
 
         EmptyTagsSession(UIApplication app, Document document)
         {
             this.document = document;
             window = new EmptyTagsWindow(
-                scope => Queue(ui => window.ShowResults(EmptyTagService.Scan(document,
-                    new AnnotationScanTarget(ui.ActiveGraphicalView ?? ui.ActiveView, scope)))),
-                (finding, sheet) => Queue(ui => Navigate(ui, finding, sheet)), TrackSelection);
+                scope => Queue(ui => window.ShowResults(scope==AnnotationScanScope.SheetSet
+                    ? EmptyTagService.ScanSheets(document,sheetIds)
+                    : EmptyTagService.Scan(document,new AnnotationScanTarget(ui.ActiveGraphicalView ?? ui.ActiveView,scope)))),
+                (finding, sheet) => Queue(ui => Navigate(ui, finding, sheet)), TrackSelection,
+                () => Queue(ui => ChooseSheets()));
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             externalEvent = ExternalEvent.Create(this);
             window.Closed += (sender, args) => Dispose();
+        }
+
+        void ChooseSheets()
+        {
+            var picker=TagSheetPicker.FromDocument(document,sheetIds);
+            picker.Owner=window;
+            if (picker.ShowDialog()!=true) return;
+            sheetIds=picker.SelectedIds;
+            window.SetSheetCount(sheetIds.Length);
         }
 
         internal static void Open(UIApplication app, Document document)
@@ -134,7 +146,7 @@ namespace BimTd.Revit
             }
         }
 
-        public string GetName() { return "bimTD - Empty Tags"; }
+        public string GetName() { return "bimTD - Tags Check"; }
 
         void TrackSelection(EmptyTagFinding finding)
         {
@@ -142,7 +154,7 @@ namespace BimTd.Revit
             trackedFinding = IsAtFinding(finding, window.ActiveViewId) ? finding : null;
             if (pending != null || (trackedFinding == null && (finding != null || !selection.HasSelection))) return;
             try { if (TryRaise()) return; }
-            catch (Exception error) { System.Diagnostics.Debug.WriteLine("bimTD Empty Tags: " + error.Message); }
+            catch (Exception error) { System.Diagnostics.Debug.WriteLine("bimTD Tags Check: " + error.Message); }
             trackedFinding = null;
         }
 

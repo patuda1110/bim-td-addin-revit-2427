@@ -13,11 +13,13 @@ namespace BimTd.Revit
     internal sealed class EmptyTagsWindow : RevitToolWindow
     {
         readonly DataGrid table = CreateTable();
-        readonly ComboBox scope = AnnotationScanControls.ScopePicker();
+        readonly ComboBox scope = AnnotationScanControls.ScopePicker(true);
+        readonly Button choose = ActionButton("Choose Sheets...");
+        int sheetCount;
         readonly Button scanButton = AnnotationScanControls.ScanButton();
         readonly TextBlock summary = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-        readonly TextBlock emptyText = new TextBlock { Text = "Select Scan to find empty tags and keynotes.",
+        readonly TextBlock emptyText = new TextBlock { Text = "Click Scan to check tags, material tags and keynotes.",
             Foreground = Brushes.DimGray, VerticalAlignment = VerticalAlignment.Center };
         readonly StackPanel empty = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
@@ -30,10 +32,10 @@ namespace BimTd.Revit
         internal EmptyTagFinding SelectedFinding { get { return table.SelectedItem as EmptyTagFinding; } }
 
         internal EmptyTagsWindow(Action<AnnotationScanScope> scan, Action<EmptyTagFinding, EmptyTagSheet> navigate,
-            Action<EmptyTagFinding> trackSelection)
+            Action<EmptyTagFinding> trackSelection, Action chooseSheets)
         {
-            Title = "bimTD - Empty Tags";
-            Width = 900;
+            Title = "bimTD - Tags Check";
+            Width = 995;
             Height = 510;
             MinWidth = 700;
             MinHeight = 390;
@@ -51,10 +53,14 @@ namespace BimTd.Revit
 
             var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             var toolbar = new DockPanel();
-            summary.Text = "Empty Tags";
+            summary.Text = "Tags Check";
             summary.VerticalAlignment = VerticalAlignment.Center;
             var scanControls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
             scanControls.Children.Add(scope);
+            choose.Margin=new Thickness(8,0,0,0);
+            choose.Visibility=Visibility.Collapsed;
+            choose.Click+=(sender,args)=>chooseSheets();
+            scanControls.Children.Add(choose);
             scanControls.Children.Add(scanButton);
             DockPanel.SetDock(scanControls, Dock.Right);
             toolbar.Children.Add(scanControls);
@@ -97,6 +103,13 @@ namespace BimTd.Revit
             };
             table.SelectionChanged += (sender, args) => UpdateActions();
             RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding));
+            scope.SelectionChanged+=(sender,args)=>
+            {
+                bool useSet=(AnnotationScanScope)scope.SelectedIndex==AnnotationScanScope.SheetSet;
+                choose.Visibility=useSet ? Visibility.Visible : Visibility.Collapsed;
+                ResetResults();
+                if (useSet && sheetCount==0) chooseSheets();
+            };
             scanButton.Click += (sender, args) => scan((AnnotationScanScope)scope.SelectedIndex);
             openView.Click += (sender, args) =>
             {
@@ -108,16 +121,35 @@ namespace BimTd.Revit
             UpdateActions();
         }
 
+        void ResetResults()
+        {
+            table.ItemsSource=null;
+            scanWarning=null;
+            SetError(null);
+            empty.Visibility=Visibility.Visible;
+            bool needsSheets=(AnnotationScanScope)scope.SelectedIndex==AnnotationScanScope.SheetSet && sheetCount==0;
+            emptyText.Text=needsSheets ? "Choose sheets or load a saved set." : "Click Scan to check tags, material tags and keynotes.";
+            summary.Text="Tags Check";
+            SetBusy(busy);
+        }
+
+        internal void SetSheetCount(int count)
+        {
+            sheetCount=count;
+            choose.Content="Sheets ("+count+")...";
+            ResetResults();
+        }
+
         internal void ShowResults(EmptyTagScan result)
         {
             int count = result.Findings.Count;
             for (int i = 0; i < count; i++) result.Findings[i].Number = i + 1;
-            summary.Text = "Empty tags and keynotes found: " + count.ToString("N0");
+            summary.Text = "Tag issues: " + count.ToString("N0");
             scanWarning = result.UnreadableTagCount > 0
                 ? string.Format("Revit could not read {0:N0} {1}.", result.UnreadableTagCount,
                     result.UnreadableTagCount == 1 ? "tag" : "tags") : "";
             SetError(null);
-            emptyText.Text = "No empty tags or keynotes were found.";
+            emptyText.Text = result.UnreadableTagCount>0 ? "No other issues found. Review the warning above." : "No tag issues found.";
             empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             table.ItemsSource = result.Findings;
             RevitTableLayout.ClearSelection(table);
@@ -127,7 +159,8 @@ namespace BimTd.Revit
         internal void SetBusy(bool value)
         {
             busy = value;
-            scope.IsEnabled = scanButton.IsEnabled = !value;
+            scope.IsEnabled = choose.IsEnabled = !value;
+            scanButton.IsEnabled = !value && ((AnnotationScanScope)scope.SelectedIndex!=AnnotationScanScope.SheetSet || sheetCount>0);
             UpdateActions();
         }
 
@@ -190,7 +223,7 @@ namespace BimTd.Revit
                 EnableRowVirtualization = true };
             grid.Columns.Add(TextColumn("No.", "Number", 48));
             grid.Columns.Add(TextColumn("Category", "Category", 145));
-            grid.Columns.Add(TextColumn("Issue", "Reason", 110));
+            grid.Columns.Add(TextColumn("Issue", "Reason", 210));
             grid.Columns.Add(TextColumn("Source View", "SourceView", 150));
             var sheetColumn = TextColumn("Sheets", "SheetLocations", 103);
             grid.Columns.Add(sheetColumn);

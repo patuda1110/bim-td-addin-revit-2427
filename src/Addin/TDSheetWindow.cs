@@ -30,7 +30,14 @@ namespace BimTd.Revit
         internal Action<TDProfile,DateTime,int> Schedule;
         internal Func<string> Due;
 
-        internal Action ReadViews, ReadFormats;
+        internal Action ReadViews, ReadFormats, ReadFields;
+
+        internal void EnsureFields()
+        {
+            if (ReadFields==null) return;
+            ReadFields();
+            ReadFields=null;
+        }
 
         internal void EnsureViews()
         {
@@ -211,6 +218,7 @@ namespace BimTd.Revit
         // Revit discovery and WPF creation run on the command thread on first use.
         void EnsureExportPages()
         {
+            if (data.ReadFields!=null) LoadRows(data.EnsureFields);
             var format=(TabItem)pages.Items[1];
             if (format.Content!=null) return;
             if (data.ReadFormats!=null)
@@ -328,6 +336,11 @@ namespace BimTd.Revit
             var saveButton=Disclosure("Save set",saveStrip,naming);
             saveButton.Visibility=data.SaveSet!=null ? Visibility.Visible : Visibility.Collapsed;
             var fileName=fileNameHeader=Disclosure("Custom file name",naming,saveStrip);
+            fileName.Click+=delegate
+            {
+                try { LoadRows(data.EnsureFields); }
+                catch (Exception ex) { note.Text=ex.Message; }
+            };
             fileName.Height=26;
             fileName.HorizontalAlignment=HorizontalAlignment.Stretch;
             setFilter=MultipleFilter(selectedSets,()=>data.Rows.SelectMany(r=>r.Sets).Distinct().OrderBy(k=>k),"Filter by view/sheet sets");
@@ -453,6 +466,8 @@ namespace BimTd.Revit
         }
         void ShowColumns(FrameworkElement anchor,PlacementMode placement)
         {
+            try { LoadRows(data.EnsureFields); }
+            catch (Exception ex) { note.Text=ex.Message; return; }
             var menu=new ContextMenu { PlacementTarget=anchor, Placement=placement, MaxHeight=330 };
             foreach (var name in data.Keys.Where(CanAddColumn).OrderBy(n=>n))
             {
@@ -467,7 +482,7 @@ namespace BimTd.Revit
         bool CanAddColumn(string name)
         {
             if (name=="Name") return false;
-            return sheets.IsChecked==true ? name!="Number" && name!="Size" && name!="Revision" && name!="Sheet Number" && name!="Sheet Name" :
+            return sheets.IsChecked==true ? name!="Number" && name!="Sheet Number" && name!="Sheet Name" :
                 name!="Type" && name!="View Name" && name!="Number" && name!="Size" && name!="Revision";
         }
         void ToggleColumn(string name)
@@ -494,11 +509,6 @@ namespace BimTd.Revit
             bool sheet=sheets.IsChecked==true;
             grid.Columns.Add(Column(sheet?"Sheet Number":"View Type",sheet?"Number":"Kind",142));
             grid.Columns.Add(Column(sheet?"Sheet Name":"View Name","Name",316));
-            if (sheet)
-            {
-                grid.Columns.Add(Column("Revision","Revision",100));
-                grid.Columns.Add(Column("Size","Size",108));
-            }
             foreach (var name in extra.Where(CanAddColumn))
             {
                 var col=Column(name,"["+name.Replace("^","^^").Replace("]","^]").Replace(",","^,")+"]",158);
@@ -522,9 +532,8 @@ namespace BimTd.Revit
         bool Matches(TDItem row,string query)
         {
             return ContainsText(row.Number,query) || ContainsText(row.Name,query) || ContainsText(row.Kind,query) ||
-                ContainsText(row.Project,query) || ContainsText(row.FileName,query) ||
-                (row.Sheet && (ContainsText(row.Size,query) || ContainsText(row.Revision,query))) ||
-                extra.Any(field=>ContainsText(row.Get(field),query));
+                ContainsText(row.FileName,query) ||
+                extra.Any(field=>CanAddColumn(field) && ContainsText(row.Get(field),query));
         }
 
         void Filter()

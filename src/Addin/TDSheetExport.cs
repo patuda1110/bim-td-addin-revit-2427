@@ -41,6 +41,7 @@ namespace BimTd.Revit
         internal readonly TDData Data = new TDData();
         readonly Dictionary<TDItem, View> views = new Dictionary<TDItem, View>();
         readonly Lazy<Dictionary<ElementId,List<string>>> sets;
+        readonly List<View> samples=new List<View>();
         readonly Dictionary<string,string> common = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         internal TDSheetExport(UIDocument ui)
             : this(ui.Document,new HashSet<ElementId>(ui.GetOpenUIViews().Select(v=>v.ViewId)),ui.ActiveView.Id) { }
@@ -58,11 +59,16 @@ namespace BimTd.Revit
             common["Year"]=now.ToString("yyyy");
             common["Hour"]=now.ToString("HH");
             common["Minute"]=now.ToString("mm");
-            var project=doc.ProjectInformation;
-            if (project!=null)
-                foreach (Parameter p in project.Parameters)
-                    if (p.Definition!=null) common["Project."+p.Definition.Name]=Value(p);
-            Data.Keys.UnionWith(common.Keys);
+            Data.ReadFields=delegate
+            {
+                var project=doc.ProjectInformation;
+                if (project!=null)
+                    foreach (Parameter p in project.Parameters)
+                        if (p.Definition!=null) common["Project."+p.Definition.Name]=Value(p);
+                Data.Keys.UnionWith(common.Keys);
+                foreach (var sample in samples) ReadParameters(sample);
+                samples.Clear();
+            };
             Read(doc,open,current,true);
             Data.ReadViews=()=>Read(doc,open,current,false);
             Data.ReadFormats=delegate
@@ -116,10 +122,21 @@ namespace BimTd.Revit
             return sets;
         }
 
+        void ReadParameters(View view)
+        {
+            foreach (Parameter p in view.Parameters)
+                if (p.Definition!=null) Data.Keys.Add(p.Definition.Name);
+        }
+
         string Lookup(View view, ViewSheet sheet, string key)
         {
             string value;
             if (common.TryGetValue(key,out value)) return value;
+            if (key.StartsWith("Project.",StringComparison.OrdinalIgnoreCase))
+            {
+                Data.EnsureFields();
+                return common.TryGetValue(key,out value) ? value : "";
+            }
             if (sheet!=null)
             {
                 if (String.Equals(key,"Revision",StringComparison.OrdinalIgnoreCase))
@@ -137,17 +154,16 @@ namespace BimTd.Revit
         {
             if (!doc.IsValidObject) throw new InvalidOperationException("The project is no longer available.");
             var pending=new List<KeyValuePair<TDItem,View>>();
-            var keys=new HashSet<string>();
+            var newSamples=new List<View>();
             var sampled=new HashSet<ViewType>();
             var candidates=new FilteredElementCollector(doc).OfClass(sheetMode ? typeof(ViewSheet) : typeof(View));
             if (!sheetMode) candidates.WherePasses(new ElementClassFilter(typeof(ViewSheet),true));
             foreach (View v in candidates)
             {
                 var sheet = v as ViewSheet;
-                if (v.IsTemplate || (sheet != null && sheet.IsPlaceholder) || !v.CanBePrinted) continue;
-                if (sampled.Add(v.ViewType))
-                    foreach (Parameter p in v.Parameters)
-                        if (p.Definition != null) keys.Add(p.Definition.Name);
+                // Never ask Revit to prepare printable graphics while listing drawing sheets.
+                if (sheet!=null ? sheet.IsPlaceholder || sheet.IsTemplate : v.IsTemplate || !v.CanBePrinted) continue;
+                if (sampled.Add(v.ViewType)) newSamples.Add(v);
                 var id=v.Id;
                 var row = new TDItem { Id=v.UniqueId, Sheet=sheet!=null, ThreeD=v is View3D,
                     Active=current==id, Open=open.Contains(id) };
@@ -171,7 +187,8 @@ namespace BimTd.Revit
             }
 
             // Publish the whole batch together so a failed view read can be retried without duplicates.
-            Data.Keys.UnionWith(keys);
+            if (Data.ReadFields!=null) samples.AddRange(newSamples);
+            else foreach (var sample in newSamples) ReadParameters(sample);
             foreach (var item in pending)
             {
                 views.Add(item.Key,item.Value);
@@ -181,6 +198,9 @@ namespace BimTd.Revit
 
         internal void Run(TDJob job, TDProfile p)
         {
+            foreach (var item in job.Items)
+                if (item.Sheet && !views[item].CanBePrinted)
+                    throw new InvalidOperationException("Revit cannot print sheet "+item.Number+".");
             p=p.ForJob(job);
             var target = Path.GetFullPath(Path.Combine(p.Folder,job.Target));
             if (job.Format=="PDF" && TDSheetPdf.Interactive(p))

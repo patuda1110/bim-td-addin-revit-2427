@@ -30,7 +30,7 @@ class RibbonAlignmentTests
         Check(ReferenceEquals(rowItems[2],bottom)&&ReferenceEquals(rowItems[4],middle)&&rowItems[1] is RibbonRowBreak&&rowItems[3] is RibbonRowBreak,"Reload moves above Information without changing button identity");
         RibbonColumnAlignment.SwapRows((System.Collections.IList)rowItems);
         Check(ReferenceEquals(rowItems[2],middle)&&ReferenceEquals(rowItems[4],bottom),"row order restores on engine stop");
-        var mcpPanel=Make(Button());mcpPanel.Source.Title="MCP";
+        var mcpPanel=Make(Button());mcpPanel.Source.Title="About";
         var selectionPanel=Make(Button());selectionPanel.Source.Title="Selection";
         var unrelatedPanel=Make(Button());unrelatedPanel.Source.Title="Other";
         var panels=new List<object>{mcpPanel,unrelatedPanel,selectionPanel};
@@ -38,7 +38,7 @@ class RibbonAlignmentTests
         using(var alignment=new RibbonColumnAlignment())
         {
             alignment.Apply(panelRoot);
-            Check(ReferenceEquals(panels[0],selectionPanel)&&ReferenceEquals(panels[1],mcpPanel)&&ReferenceEquals(panels[2],unrelatedPanel),"Selection panel moves immediately before MCP using the same objects");
+            Check(ReferenceEquals(panels[0],selectionPanel)&&ReferenceEquals(panels[1],mcpPanel)&&ReferenceEquals(panels[2],unrelatedPanel),"Selection panel moves immediately before About using the same objects");
             alignment.Apply(panelRoot);
             Check(panels.Count==3&&ReferenceEquals(panels[0],selectionPanel),"panel ordering is idempotent");
         }
@@ -52,7 +52,7 @@ class RibbonAlignmentTests
             alignment.Apply(panelRoot);
             Check(ReferenceEquals(panels[0],selectionPanel)&&ReferenceEquals(panels[1],detectionPanel)
                 && ReferenceEquals(panels[2],mcpPanel)&&ReferenceEquals(panels[3],unrelatedPanel),
-                "Detection appears immediately to the right of Selection and before MCP");
+                "Detection appears immediately to the right of Selection and before About");
             Check(clash.ShowText&&tags.ShowText&&clash.Orientation==Orientation.Vertical&&tags.Orientation==Orientation.Vertical,
                 "Detection captions appear below their icons");
             alignment.Apply(panelRoot);
@@ -169,7 +169,7 @@ class RibbonAlignmentTests
         {
             alignment.Apply(spacingRoot);
             Check(ReferenceEquals(annotationButtons[0], emptyTags) && ReferenceEquals(annotationButtons[1], overlaps)
-                && ReferenceEquals(annotationButtons[2], autoTag), "Annotation overlaps follows Empty Tags using the same button objects");
+                && ReferenceEquals(annotationButtons[2], autoTag), "Annotation overlaps follows Tags Check using the same button objects");
             alignment.Apply(spacingRoot);
             Check(sheetButtons.Count == 3 && ReferenceEquals(sheetButtons[0], modifySheets)
                 && ReferenceEquals(sheetButtons[1], fastSheets) && ReferenceEquals(sheetButtons[2], fastViews),

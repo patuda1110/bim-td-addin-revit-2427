@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BimTd.Revit;
 
-class TDSheetTests
+partial class TDSheetTests
 {
     static void Check(bool ok,string message) { if (!ok) throw new Exception(message); }
     static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
@@ -87,7 +87,8 @@ class TDSheetTests
     static void CheckHostOnly(string dir)
     {
         var data=new TDData();
-        int reads=0, formats=0, lookups=0, sets=0;
+        int reads=0, formats=0, lookups=0, sets=0, fields=0;
+        data.ReadFields=delegate { fields++; data.Keys.Add("Office parameter"); };
         data.ReadFormats=delegate { formats++; data.Papers.Add("Default"); data.Quality.Add("300"); };
         for (int i=0;i<2500;i++)
         {
@@ -111,14 +112,20 @@ class TDSheetTests
             Check(grid.Items.Count==2500 && reads==0 && formats==0 && sets==0,"Opening Selection reads only host sheets");
             Check(!Descendants<Button>(w).Any(b=>AutomationProperties.GetName(b)=="Linked files") &&
                 !grid.Columns.Any(c=>Equals(c.Header,"File")),"No linked files menu or extra file column");
-            Check(lookups>0 && lookups<200,"Read only displayed sheet details, got "+lookups);
+            var search=Named<TextBox>(w,"Search sheets and views");
+            search.Text="not-present"; Layout(w); search.Clear(); Layout(w);
+            Check(fields==0 && lookups==0 && grid.Columns.Count==4,"Selection and search must not read outlines, revisions or parameters");
+            Click(w,"Custom file name"); Click(w,"Custom file name");
+            Check(fields==1 && lookups==0,"Load parameter choices only on demand");
             Console.WriteLine("Initial sheet detail reads: "+lookups+" out of 5000");
             ResizeHeader(w,grid,grid.Columns[1]);
-            var p=new TDProfile{Selection=new[]{"s0","Link A|s1","Link B|v0"},Folder=dir,
+            var p=new TDProfile{Selection=new[]{"s0","Link A|s1","Link B|v0"},Folder=dir,Columns=new[]{"Size","Revision"},
                 Overrides=new[]{"Link A|s1","Wrong","s0","Custom plan"}};
             typeof(TDSheetWindow).GetMethod("Apply",flags).Invoke(w,new object[]{p});
             Layout(w);
             var saved=(TDProfile)typeof(TDSheetWindow).GetMethod("Settings",flags).Invoke(w,null);
+            Check(lookups>0 && lookups<200 && fields==1 && grid.Columns.Any(c=>Equals(c.Header,"Size")) &&
+                grid.Columns.Any(c=>Equals(c.Header,"Revision")),"Optional sheet metadata on demand");
             Check(reads==0 && formats==1 && data.Rows[0].FileName=="Custom plan" &&
                 saved.Selection.SequenceEqual(new[]{"s0"}) && data.Rows[1].Override==null,"Ignore linked IDs and overrides in older profiles");
             var views=Descendants<RadioButton>(w).Single(r=>Equals(r.Content,"Views"));
@@ -196,6 +203,7 @@ class TDSheetTests
             string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             CheckHostOnly(dir);
+            CheckTags(dir,args.Length>1 ? Path.GetDirectoryName(args[1]) : null);
             var p=new TDProfile { Folder=dir, Pattern="test", Split=false, Formats=new[]{"PDF","DWG"} };
             string config=Path.Combine(dir,"settings.json");
             p.Save(config);

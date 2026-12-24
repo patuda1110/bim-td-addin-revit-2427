@@ -4,7 +4,7 @@ KẾT NỐI bimTD VỚI CLAUDE DESKTOP HOẶC CODEX DESKTOP
    Khi thiết lập xong, dòng MCP Status hiện Waiting for client trong khi chờ.
    Dòng này chuyển sang Connected khi Claude hoặc Codex kết nối.
 
-2. Trong bimTD > MCP > MCP Server, xem trạng thái bên cạnh ứng dụng.
+2. Trong bimTD > About > MCP Server, xem trạng thái bên cạnh ứng dụng.
    Installed nghĩa là đã thiết lập. Nếu chưa, bấm Set Up hoặc Update setup. bimTD tự ghi đường dẫn của máy đang dùng và bật server.
    Mục File locations cho biết đường dẫn server và file cấu hình để bạn sao chép.
    Nếu dùng cả hai ứng dụng, thiết lập cả hai dòng.

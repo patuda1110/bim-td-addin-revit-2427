@@ -36,7 +36,7 @@ namespace BimTd.Revit
             System.Windows.Documents.TextElement.SetForeground(message, Brushes.Black);
             message.Children.Add(noticeHeading);
             message.Children.Add(new TextBlock {
-                Text = "To install it, go to " + tabName + " → MCP → Update. You can keep using this version.",
+                Text = "To install it, go to " + tabName + " → About → Update. You can keep using this version.",
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0)
             });
             notice = new Border {
