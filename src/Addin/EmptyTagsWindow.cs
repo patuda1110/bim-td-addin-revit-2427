@@ -14,6 +14,14 @@ namespace BimTd.Revit
     {
         readonly DataGrid table;
         readonly ComboBox scope = AnnotationScanControls.ScopePicker(true);
+        readonly TextBlock projectNote = new TextBlock
+        {
+            Text = "A full scan may slow down Revit. Try a Sheet Set.",
+            Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontSize = 12,
+            TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+            Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed
+        };
         readonly Button choose = ActionButton("Choose Sheets...");
         readonly Button saveSet = ActionButton("Save Set");
         readonly Button loadSet = ActionButton("Load Set");
@@ -26,7 +34,7 @@ namespace BimTd.Revit
         readonly StackPanel empty = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         readonly Button openView = ActionButton("Go to View");
-        readonly Button openSheet = ActionButton("Go To Sheet");
+        readonly Button openSheet = ActionButton("Go to Sheet");
         string scanWarning;
         bool busy;
 
@@ -58,7 +66,9 @@ namespace BimTd.Revit
             var toolbar = new DockPanel();
             summary.Text = "Tags Check";
             summary.VerticalAlignment = VerticalAlignment.Center;
-            var scanControls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
+            var scanControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0) };
+            scope.SelectedIndex = (int)AnnotationScanScope.CurrentView;
             scanControls.Children.Add(scope);
             choose.Margin=new Thickness(8,0,0,0);
             choose.Visibility=Visibility.Collapsed;
@@ -78,7 +88,9 @@ namespace BimTd.Revit
             scanControls.Children.Add(scanButton);
             DockPanel.SetDock(scanControls, Dock.Right);
             toolbar.Children.Add(scanControls);
+            DockPanel.SetDock(summary, Dock.Left);
             toolbar.Children.Add(summary);
+            toolbar.Children.Add(projectNote);
             header.Children.Add(toolbar);
             header.Children.Add(status);
             layout.Children.Add(header);
@@ -116,10 +128,12 @@ namespace BimTd.Revit
                 Close();
             };
             table.SelectionChanged += (sender, args) => UpdateActions();
-            RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding));
+            RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding), openView, openSheet);
             scope.SelectionChanged+=(sender,args)=>
             {
-                bool useSet=(AnnotationScanScope)scope.SelectedIndex==AnnotationScanScope.SheetSet;
+                var selectedScope=(AnnotationScanScope)scope.SelectedIndex;
+                projectNote.Visibility=selectedScope==AnnotationScanScope.EntireProject ? Visibility.Visible : Visibility.Collapsed;
+                bool useSet=selectedScope==AnnotationScanScope.SheetSet;
                 choose.Visibility=useSet ? Visibility.Visible : Visibility.Collapsed;
                 ResetResults();
                 if (useSet && sheetCount==0) chooseSheets(TagSetAction.Choose);

@@ -203,7 +203,11 @@ partial class TDSheetTests
             string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             CheckHostOnly(dir);
-            CheckTags(dir,args.Length>1 ? Path.GetDirectoryName(args[1]) : null);
+            ResolveEventHandler resolveRevit=(sender,e)=>new System.Reflection.AssemblyName(e.Name).Name=="RevitAPI"
+                ? System.Reflection.Assembly.LoadFrom(Path.Combine(args[0],"RevitAPI.dll")) : null;
+            AppDomain.CurrentDomain.AssemblyResolve+=resolveRevit;
+            try { CheckTags(dir,args.Length>1 ? Path.GetDirectoryName(args[1]) : null); }
+            finally { AppDomain.CurrentDomain.AssemblyResolve-=resolveRevit; }
             var p=new TDProfile { Folder=dir, Pattern="test", Split=false, Formats=new[]{"PDF","DWG"} };
             string config=Path.Combine(dir,"settings.json");
             p.Save(config);

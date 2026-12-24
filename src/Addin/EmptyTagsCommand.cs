@@ -129,8 +129,7 @@ namespace BimTd.Revit
                     if (operation != null) window.SetError("Activate " + document.Title + " in Revit to continue.");
                     return;
                 }
-                // Button mouse-up clears the grid selection before this external event runs.
-                // Release any previous highlight before navigating, never the new one afterwards.
+                // Clear the previous Revit highlight independently of the selected result row.
                 if (clearSelection || operation != null) selection.Clear(ui);
                 if (operation != null)
                     operation(ui);

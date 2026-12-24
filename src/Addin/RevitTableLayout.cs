@@ -82,7 +82,8 @@ namespace BimTd.Revit
             return null;
         }
 
-        internal static void EnableClickAwaySelection(Window window, DataGrid grid, Action trackSelection = null)
+        internal static void EnableClickAwaySelection(Window window, DataGrid grid, Action trackSelection = null,
+            params Button[] keepSelectionOn)
         {
             grid.IsSynchronizedWithCurrentItem = false;
             if (trackSelection != null) grid.SelectionChanged += (sender, args) =>
@@ -102,6 +103,8 @@ namespace BimTd.Revit
                 for (var element = source; element != null;
                     element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
                 {
+                    // Navigation buttons can be disabled by their click handler before mouse-up reaches the window.
+                    if (element is Button && keepSelectionOn.Contains((Button)element)) return;
                     var cell = element as DataGridCell;
                     if (cell == null || !(ItemsControl.ContainerFromElement(grid, cell) is DataGridRow)) continue;
                     if (trackSelection != null && args.ChangedButton == MouseButton.Left) trackSelection();

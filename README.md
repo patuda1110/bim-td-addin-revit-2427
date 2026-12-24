@@ -100,7 +100,9 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Tags Check** · Quét tag, Material Tag và keynote. Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng rồi bấm **Go to View** hoặc **Go To Sheet** để xem vị trí tag.
+**Tags Check** mở ở chế độ **Current View**. Bấm **Scan** để kiểm tra tag, Material Tag và keynote trong view hiện tại. Chọn **Entire Project** để quét toàn dự án. Nếu dự án lớn, hãy dùng **Sheet Set** để giảm thời gian chờ.
+
+Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng rồi bấm **Go to View** hoặc **Go to Sheet**. Dòng đang xem vẫn được tô xanh để bạn dễ theo dõi.
 
 - **Element ID** là mã của chính tag trong dự án. Bấm vào ô rồi nhấn **Ctrl+C** hoặc nhấp phải và chọn **Copy Element ID** để lấy riêng mã số.
 - **Annotation Crop** cho biết điểm đặt chữ của tag nằm ở đâu so với khung cắt chú thích của **Source View**. **Inside** gồm cả điểm trên mép khung. **Outside** màu cam chỉ điểm ngoài khung. **Not cropped** nghĩa là view không áp dụng khung cắt chú thích. **Unknown** xuất hiện khi thiếu dữ liệu. Khi quét theo view hoặc sheet, Tags Check cũng tìm tag lỗi thuộc view đó ở ngoài khung chú thích. Công cụ giữ nguyên khung cắt. Trạng thái này chỉ xét điểm đặt chữ, không xác nhận toàn bộ tag có hiển thị trong Revit.

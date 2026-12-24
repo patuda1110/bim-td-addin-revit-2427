@@ -5,10 +5,60 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using BimTd.Revit;
 
 partial class TDSheetTests
 {
+    static void CheckTagNavigation()
+    {
+        AnnotationScanScope? requested=null;
+        var window=new EmptyTagsWindow(scope=>requested=scope,(row,sheet)=>{},row=>{},action=>{})
+            {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000,ShowActivated=false};
+        try
+        {
+            window.Show(); Layout(window);
+            var picker=Named<ComboBox>(window,"Scan scope");
+            var scan=Named<Button>(window,"Scan");
+            Func<bool> warning=()=>Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text.Contains("slow") && t.Text.Contains("Sheet Set"));
+            Check(!requested.HasValue && !warning(),"No automatic project scan");
+            scan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(requested==AnnotationScanScope.CurrentView,"Default scan is Current View");
+            picker.SelectedIndex=(int)AnnotationScanScope.EntireProject; Layout(window);
+            Check(warning() && scan.IsEnabled,"Entire Project is optional and warns before a scan");
+            window.SetError("Test error");
+            Check(warning(),"Scope tip remains alongside scan errors");
+            picker.SelectedIndex=(int)AnnotationScanScope.CurrentSheet; Layout(window);
+            Check(!warning(),"No warning for a single sheet");
+            window.SetSheetCount(1); Layout(window);
+            Check(!warning() && scan.IsEnabled,"No warning for a sheet set");
+
+            // Supply a result without constructing Revit model elements in a standalone WPF test.
+            var rowData=(EmptyTagFinding)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(EmptyTagFinding));
+            rowData.SetSheets(new EmptyTagSheet[0]);
+            window.ShowResults(new EmptyTagScan(new[]{rowData},0)); Layout(window);
+            var grid=Descendants<DataGrid>(window).Single();
+            grid.SelectedItem=rowData;
+            grid.CurrentCell=new DataGridCellInfo(rowData,grid.Columns[0]); Layout(window);
+            Action<UIElement> release=target=>target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left)
+                {RoutedEvent=Mouse.MouseUpEvent,Handled=true});
+            foreach (var caption in new[]{"Go to View","Go to Sheet"})
+            {
+                var button=Descendants<Button>(window).Single(b=>Equals(b.Content,caption));
+                window.SetBusy(true);
+                release(Descendants<TextBlock>(button).First());
+                window.SetBusy(false); Layout(window);
+                var cell=RevitTableLayout.FindCell(grid.Columns[0].GetCellContent(rowData));
+                Check(window.SelectedFinding==rowData && grid.CurrentCell.IsValid && cell.IsSelected,caption+" retains selection");
+                var brush=cell.Background as System.Windows.Media.SolidColorBrush;
+                Check(brush!=null && brush.Color==System.Windows.Media.Color.FromRgb(222,239,252),caption+" keeps the blue highlight");
+            }
+            release(grid);
+            Check(window.SelectedFinding==null && !grid.CurrentCell.IsValid,"Blank space clears the selection");
+        }
+        finally { window.Close(); }
+    }
+
     static void CheckSetActions(string dir,string images)
     {
         var path=Path.Combine(dir,"saved-sets.json");
@@ -135,7 +185,8 @@ partial class TDSheetTests
         foreach (var head in new[]{new Point(-4,2),new Point(10,1),new Point(0,-3),new Point(0,9)})
             Check(TagAnnotationCrop.Position(annotation,head)=="Outside", "Outside annotation crop");
         Check(TagAnnotationCrop.Position(Rect.Empty,new Point())=="Unknown", "Missing annotation boundary");
+        CheckTagNavigation();
         CheckSetActions(dir,images);
-        Console.WriteLine("PASS Tags Check annotation crop edges and margins, labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
+        Console.WriteLine("PASS Tags Check scan defaults, project warning, navigation selection, annotation crop edges and margins, labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
     }
 }
