@@ -77,6 +77,7 @@ namespace BimTd.Revit
                 }
                 var expected=tags.Values.Where(c=>c.Material && !c.Orphaned && labels.ContainsKey(c.Tag.Id))
                     .GroupBy(c=>c.Tag.GetTypeId()).ToDictionary(g=>g.Key,g=>g.Max(c=>labels[c.Tag.Id].Count));
+                var crops = new TagViewCrop();
                 foreach (var item in tags.Values)
                 {
                     var tag=item.Tag;
@@ -92,7 +93,7 @@ namespace BimTd.Revit
                     }
                     if (reason==null) continue;
                     var view=item.View ?? (document.GetElement(tag.OwnerViewId) as View);
-                    var row=new EmptyTagFinding(tag.Id,item.Kind,item.Category,reason,view);
+                    var row=new EmptyTagFinding(tag.Id,item.Kind,item.Category,reason,view,crops.Classify(view,tag));
                     if (placements!=null) row.SetSheets(item.Sheets.OrderBy(s=>s.Number).ToList());
                     findings.Add(row);
                 }
@@ -223,13 +224,14 @@ namespace BimTd.Revit
 
     internal sealed class EmptyTagFinding
     {
-        internal EmptyTagFinding(ElementId tagId, string kind, string category, string reason, View view)
+        internal EmptyTagFinding(ElementId tagId, string kind, string category, string reason, View view, string cropView)
         {
             TagId = tagId;
             ElementId = RevitDispatcher.Id(tagId);
             Kind = kind;
             Category = category;
             Reason = reason;
+            CropView = cropView;
             ViewId = view == null ? Autodesk.Revit.DB.ElementId.InvalidElementId : view.Id;
             SourceView = view == null ? "Unavailable" : view.Name;
             CanOpenSource = view != null && !view.IsTemplate;
@@ -241,6 +243,7 @@ namespace BimTd.Revit
         public long ElementId { get; private set; }
         public string Kind { get; private set; }
         public string Category { get; private set; }
+        public string CropView { get; private set; }
         public string Reason { get; private set; }
         public ElementId ViewId { get; private set; }
         public string SourceView { get; private set; }

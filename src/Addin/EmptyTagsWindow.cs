@@ -12,7 +12,7 @@ namespace BimTd.Revit
 {
     internal sealed class EmptyTagsWindow : RevitToolWindow
     {
-        readonly DataGrid table = CreateTable();
+        readonly DataGrid table;
         readonly ComboBox scope = AnnotationScanControls.ScopePicker(true);
         readonly Button choose = ActionButton("Choose Sheets...");
         readonly Button saveSet = ActionButton("Save Set");
@@ -34,8 +34,9 @@ namespace BimTd.Revit
         internal EmptyTagFinding SelectedFinding { get { return table.SelectedItem as EmptyTagFinding; } }
 
         internal EmptyTagsWindow(Action<AnnotationScanScope> scan, Action<EmptyTagFinding, EmptyTagSheet> navigate,
-            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets)
+            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets, Action<string> copyId = null)
         {
+            table = CreateTable(copyId ?? CopyId);
             Title = "bimTD - Tags Check";
             Width = 995;
             Height = 510;
@@ -101,7 +102,7 @@ namespace BimTd.Revit
 
             var navigation = new StackPanel { Orientation = Orientation.Horizontal };
             openView.Margin = new Thickness(0, 0, 8, 0);
-            openView.ToolTip = "Go to the source view and select the tag.";
+            openView.ToolTip = "Locate the tag in its source view without changing the crop.";
             navigation.Children.Add(openView);
             navigation.Children.Add(openSheet);
             actions.Children.Add(navigation);
@@ -204,7 +205,7 @@ namespace BimTd.Revit
         {
             var finding = SelectedFinding;
             var canOpenSheet = finding != null && finding.Sheets.Any(sheet => sheet.Id != ActiveViewId);
-            openView.IsEnabled = !busy && finding != null && finding.CanOpenSource && finding.ViewId != ActiveViewId;
+            openView.IsEnabled = !busy && finding != null && finding.CanOpenSource;
             openSheet.IsEnabled = !busy && canOpenSheet;
             openSheet.ToolTip = finding == null || !finding.HasSheets ? "No sheet is available."
                 : !canOpenSheet ? "The destination sheet is already active."
@@ -237,7 +238,16 @@ namespace BimTd.Revit
             return RevitButtonLayout.Center(new Button { Content = label, MinWidth = 88, Padding = new Thickness(13, 7, 13, 7) });
         }
 
-        static DataGrid CreateTable()
+        void CopyId(string text)
+        {
+            try { Clipboard.SetText(text); }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                SetError("Clipboard is busy. Try copying the tag ID again.");
+            }
+        }
+
+        static DataGrid CreateTable(Action<string> copyId)
         {
             var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
                 CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Single, SelectionUnit = DataGridSelectionUnit.FullRow,
@@ -247,10 +257,23 @@ namespace BimTd.Revit
             grid.Columns.Add(TextColumn("Category", "Category", 145));
             grid.Columns.Add(TextColumn("Issue", "Reason", 210));
             grid.Columns.Add(TextColumn("Source View", "SourceView", 150));
+            var cropColumn = TextColumn("Crop View", "CropView", 105);
+            grid.Columns.Add(cropColumn);
             var sheetColumn = TextColumn("Sheets", "SheetLocations", 103);
             grid.Columns.Add(sheetColumn);
-            grid.Columns.Add(TextColumn("Element ID", "ElementId", 105));
+            var idColumn = TextColumn("Element ID", "ElementId", 105);
+            grid.Columns.Add(idColumn);
             RevitTableLayout.Apply(grid);
+            EnableIdCopy(grid, idColumn, copyId);
+
+            var cropStyle = new Style(typeof(DataGridCell), grid.CellStyle);
+            cropStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
+                "Tag head relative to the source view's model crop. Annotation Crop and visibility may differ."));
+            var outside = new DataTrigger { Binding = new Binding("CropView"), Value = "Outside" };
+            outside.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(185, 76, 6))));
+            outside.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+            cropStyle.Triggers.Add(outside);
+            cropColumn.CellStyle = cropStyle;
 
             var cellStyle = new Style(typeof(DataGridCell), grid.CellStyle);
             var unplaced = new MultiDataTrigger();
@@ -261,6 +284,35 @@ namespace BimTd.Revit
             cellStyle.Triggers.Add(unplaced);
             sheetColumn.CellStyle = cellStyle;
             return grid;
+        }
+
+        static void EnableIdCopy(DataGrid grid, DataGridColumn column, Action<string> write)
+        {
+            Action<EmptyTagFinding> copy = row =>
+            {
+                if (row != null) write(row.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            };
+            // Keep full-row selection for tracking. Override WPF's row copy only in the ID column.
+            CommandManager.AddPreviewExecutedHandler(grid, (sender, e) =>
+            {
+                if (e.Command != ApplicationCommands.Copy || grid.CurrentCell.Column != column ||
+                    grid.SelectedItem == null || !ReferenceEquals(grid.SelectedItem, grid.CurrentCell.Item)) return;
+                e.Handled = true;
+                copy(grid.CurrentCell.Item as EmptyTagFinding);
+            });
+            var menu = new ContextMenu();
+            var item = new MenuItem { Header = "Copy Element ID", InputGestureText = "Ctrl+C" };
+            item.Click += delegate
+            {
+                var cell = menu.PlacementTarget as DataGridCell;
+                if (cell != null) copy(cell.DataContext as EmptyTagFinding);
+            };
+            menu.Items.Add(item);
+            var style = new Style(typeof(DataGridCell), grid.CellStyle);
+            style.Setters.Add(new Setter(FrameworkElement.ContextMenuProperty, menu));
+            style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
+                "Tag ID in this project. Press Ctrl+C or right-click to copy just the number."));
+            column.CellStyle = style;
         }
 
         static DataGridTextColumn TextColumn(string title, string binding, double width)

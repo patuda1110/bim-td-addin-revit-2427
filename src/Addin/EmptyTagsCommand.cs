@@ -129,7 +129,9 @@ namespace BimTd.Revit
                     if (operation != null) window.SetError("Activate " + document.Title + " in Revit to continue.");
                     return;
                 }
-                if (clearSelection) selection.Clear(ui);
+                // Button mouse-up clears the grid selection before this external event runs.
+                // Release any previous highlight before navigating, never the new one afterwards.
+                if (clearSelection || operation != null) selection.Clear(ui);
                 if (operation != null)
                     operation(ui);
                 else if (finding != null && ReferenceEquals(finding, window.SelectedFinding))
@@ -138,7 +140,6 @@ namespace BimTd.Revit
                     if (view != null && IsAtFinding(finding, view.Id) && document.GetElement(finding.TagId) != null)
                         selection.Select(ui, finding.TagId);
                 }
-                if (window.SelectedFinding == null) selection.Clear(ui);
             }
             catch (Exception error) { window.SetError(error.Message); }
             finally
@@ -169,13 +170,24 @@ namespace BimTd.Revit
         void Navigate(UIDocument ui, EmptyTagFinding finding, EmptyTagSheet sheet)
         {
             var target = document.GetElement(sheet == null ? finding.ViewId : sheet.Id) as View;
-            if (target == null || document.GetElement(finding.TagId) == null)
+            var tag = document.GetElement(finding.TagId);
+            if (target == null || tag == null)
                 throw new InvalidOperationException("This result has changed. Click Scan to refresh the list.");
 
             if (ui.ActiveView == null || ui.ActiveView.Id != target.Id) ui.ActiveView = target;
             UpdateActiveView(ui.ActiveView);
-            if (ReferenceEquals(finding, window.SelectedFinding))
-                selection.Select(ui, finding.TagId);
+            if (ui.ActiveView == null || ui.ActiveView.Id != target.Id)
+                throw new InvalidOperationException("Revit could not open the requested view.");
+            selection.Select(ui, finding.TagId);
+            if (sheet != null) return;
+            if (new TagViewCrop().Classify(target, tag) == "Outside")
+            {
+                window.SetError("The tag head is outside Crop View. Check the crop settings in the source view.");
+                return;
+            }
+            if (target is View3D) return;
+            var head = TagViewCrop.Head(tag);
+            if (head != null) AnnotationOverlapSession.Zoom(ui, target, new[] { head, head });
         }
 
         void Dispose()

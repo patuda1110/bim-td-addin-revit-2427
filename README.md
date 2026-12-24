@@ -100,7 +100,10 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Tags Check** · Quét tag, Material Tag và keynote. Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng để mở view hoặc sheet chứa tag.
+**Tags Check** · Quét tag, Material Tag và keynote. Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng rồi bấm **Go to View** hoặc **Go To Sheet** để xem vị trí tag.
+
+- **Element ID** là mã của chính tag trong dự án. Bấm vào ô rồi nhấn **Ctrl+C** hoặc nhấp phải và chọn **Copy Element ID** để lấy riêng mã số.
+- **Crop View** so vị trí đầu chữ của tag với khung cắt mô hình trong **Source View**. **Inside** gồm cả mép khung, **Outside** màu cam chỉ vị trí ngoài khung, **Not cropped** nghĩa là view đang tắt crop. **Unknown** xuất hiện khi thiếu dữ liệu. Annotation Crop và các thiết lập ẩn hiện vẫn có thể ảnh hưởng tới việc nhìn thấy tag. Công cụ giữ nguyên khung cắt.
 
 ![Giao diện Tags Check](docs/ui/empty-tags.png)
 

@@ -128,7 +128,15 @@ partial class TDSheetTests
             picker.Width=555;Layout(picker);ResizeHeader(picker,grid,grid.Columns[1]);
         }
         finally {picker.Close();}
+        var crop=new[] { new Point(-2,-1), new Point(8,-1), new Point(8,2), new Point(4,2), new Point(4,7), new Point(-2,7) };
+        Check(TagCropPolygon.Contains(crop,new Point(1,3)), "Inside model crop");
+        Check(TagCropPolygon.Contains(crop,new Point(4,6)), "On crop edge");
+        Check(TagCropPolygon.Contains(crop,new Point(8,2)), "On crop corner");
+        Check(!TagCropPolygon.Contains(crop,new Point(7,5)), "Outside concave crop but within bounds");
+        Check(!TagCropPolygon.Contains(crop,new Point(10,1)), "Outside model crop");
+        Array.Reverse(crop);
+        Check(TagCropPolygon.Contains(crop,new Point(0,2)), "Reversed crop winding");
         CheckSetActions(dir,images);
-        Console.WriteLine("PASS Tags Check labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
+        Console.WriteLine("PASS Tags Check crop edges, concave crop, labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
     }
 }
