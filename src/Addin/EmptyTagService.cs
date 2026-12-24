@@ -47,6 +47,7 @@ namespace BimTd.Revit
         {
             var findings=new List<EmptyTagFinding>();
             var tags=new Dictionary<ElementId,Candidate>();
+            var crops=new TagAnnotationCrop();
             int unreadable=0;
             using (var filter=new ElementMulticlassFilter(new[]{typeof(IndependentTag),typeof(SpatialElementTag)}))
             {
@@ -57,12 +58,34 @@ namespace BimTd.Revit
                 }
                 else
                 {
+                    var croppedViews=new Dictionary<ElementId,View>();
+                    var collected=new HashSet<ElementId>();
                     foreach (var id in views)
                     {
                         var view=document.GetElement(id) as View;
                         if (view==null || view.IsTemplate || !FilteredElementCollector.IsViewValidForElementIteration(document,id)) continue;
+                        bool cropped=crops.IsActive(view);
+                        if (cropped) croppedViews[id]=view;
                         using (var collector=new FilteredElementCollector(document,id).WherePasses(filter).WhereElementIsNotElementType())
-                            foreach (var tag in collector) Add(tags,tag,view,placements==null ? null : placements[id],ref unreadable);
+                            foreach (var tag in collector)
+                            {
+                                if (cropped) collected.Add(tag.Id);
+                                Add(tags,tag,view,placements==null ? null : placements[id],ref unreadable);
+                            }
+                    }
+                    // Revit can omit tags beyond Annotation Crop from view-scoped collectors.
+                    // Look up their owners in one pass without opening views or changing crops.
+                    if (croppedViews.Count>0)
+                    using (var owned=new FilteredElementCollector(document).WherePasses(filter).WhereElementIsNotElementType())
+                    {
+                        if (croppedViews.Count==1) owned.OwnedByView(croppedViews.Keys.Single());
+                        foreach (var tag in owned)
+                        {
+                            View view;
+                            if (!croppedViews.TryGetValue(tag.OwnerViewId,out view) || collected.Contains(tag.Id)
+                                || crops.Classify(view,tag)!="Outside") continue;
+                            Add(tags,tag,view,placements==null ? null : placements[view.Id],ref unreadable);
+                        }
                     }
                 }
 
@@ -77,7 +100,6 @@ namespace BimTd.Revit
                 }
                 var expected=tags.Values.Where(c=>c.Material && !c.Orphaned && labels.ContainsKey(c.Tag.Id))
                     .GroupBy(c=>c.Tag.GetTypeId()).ToDictionary(g=>g.Key,g=>g.Max(c=>labels[c.Tag.Id].Count));
-                var crops = new TagViewCrop();
                 foreach (var item in tags.Values)
                 {
                     var tag=item.Tag;
@@ -224,14 +246,14 @@ namespace BimTd.Revit
 
     internal sealed class EmptyTagFinding
     {
-        internal EmptyTagFinding(ElementId tagId, string kind, string category, string reason, View view, string cropView)
+        internal EmptyTagFinding(ElementId tagId, string kind, string category, string reason, View view, string annotationCrop)
         {
             TagId = tagId;
             ElementId = RevitDispatcher.Id(tagId);
             Kind = kind;
             Category = category;
             Reason = reason;
-            CropView = cropView;
+            AnnotationCrop = annotationCrop;
             ViewId = view == null ? Autodesk.Revit.DB.ElementId.InvalidElementId : view.Id;
             SourceView = view == null ? "Unavailable" : view.Name;
             CanOpenSource = view != null && !view.IsTemplate;
@@ -243,7 +265,7 @@ namespace BimTd.Revit
         public long ElementId { get; private set; }
         public string Kind { get; private set; }
         public string Category { get; private set; }
-        public string CropView { get; private set; }
+        public string AnnotationCrop { get; private set; }
         public string Reason { get; private set; }
         public ElementId ViewId { get; private set; }
         public string SourceView { get; private set; }

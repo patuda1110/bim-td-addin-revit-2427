@@ -255,9 +255,9 @@ namespace BimTd.Revit
                 EnableRowVirtualization = true };
             grid.Columns.Add(TextColumn("No.", "Number", 48));
             grid.Columns.Add(TextColumn("Category", "Category", 145));
-            grid.Columns.Add(TextColumn("Issue", "Reason", 210));
+            grid.Columns.Add(TextColumn("Issue", "Reason", 200));
             grid.Columns.Add(TextColumn("Source View", "SourceView", 150));
-            var cropColumn = TextColumn("Crop View", "CropView", 105);
+            var cropColumn = TextColumn("Annotation Crop", "AnnotationCrop", 128);
             grid.Columns.Add(cropColumn);
             var sheetColumn = TextColumn("Sheets", "SheetLocations", 103);
             grid.Columns.Add(sheetColumn);
@@ -268,8 +268,8 @@ namespace BimTd.Revit
 
             var cropStyle = new Style(typeof(DataGridCell), grid.CellStyle);
             cropStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
-                "Tag head relative to the source view's model crop. Annotation Crop and visibility may differ."));
-            var outside = new DataTrigger { Binding = new Binding("CropView"), Value = "Outside" };
+                "Tag head relative to the source view's Annotation Crop. Not cropped means no annotation crop applies."));
+            var outside = new DataTrigger { Binding = new Binding("AnnotationCrop"), Value = "Outside" };
             outside.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(185, 76, 6))));
             outside.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
             cropStyle.Triggers.Add(outside);

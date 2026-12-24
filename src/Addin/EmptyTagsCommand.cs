@@ -180,13 +180,13 @@ namespace BimTd.Revit
                 throw new InvalidOperationException("Revit could not open the requested view.");
             selection.Select(ui, finding.TagId);
             if (sheet != null) return;
-            if (new TagViewCrop().Classify(target, tag) == "Outside")
+            if (new TagAnnotationCrop().Classify(target, tag) == "Outside")
             {
-                window.SetError("The tag head is outside Crop View. Check the crop settings in the source view.");
+                window.SetError("The tag head is outside the source view's Annotation Crop.");
                 return;
             }
             if (target is View3D) return;
-            var head = TagViewCrop.Head(tag);
+            var head = TagAnnotationCrop.Head(tag);
             if (head != null) AnnotationOverlapSession.Zoom(ui, target, new[] { head, head });
         }
 

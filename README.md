@@ -103,7 +103,7 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 **Tags Check** · Quét tag, Material Tag và keynote. Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng rồi bấm **Go to View** hoặc **Go To Sheet** để xem vị trí tag.
 
 - **Element ID** là mã của chính tag trong dự án. Bấm vào ô rồi nhấn **Ctrl+C** hoặc nhấp phải và chọn **Copy Element ID** để lấy riêng mã số.
-- **Crop View** so vị trí đầu chữ của tag với khung cắt mô hình trong **Source View**. **Inside** gồm cả mép khung, **Outside** màu cam chỉ vị trí ngoài khung, **Not cropped** nghĩa là view đang tắt crop. **Unknown** xuất hiện khi thiếu dữ liệu. Annotation Crop và các thiết lập ẩn hiện vẫn có thể ảnh hưởng tới việc nhìn thấy tag. Công cụ giữ nguyên khung cắt.
+- **Annotation Crop** cho biết điểm đặt chữ của tag nằm ở đâu so với khung cắt chú thích của **Source View**. **Inside** gồm cả điểm trên mép khung. **Outside** màu cam chỉ điểm ngoài khung. **Not cropped** nghĩa là view không áp dụng khung cắt chú thích. **Unknown** xuất hiện khi thiếu dữ liệu. Khi quét theo view hoặc sheet, Tags Check cũng tìm tag lỗi thuộc view đó ở ngoài khung chú thích. Công cụ giữ nguyên khung cắt. Trạng thái này chỉ xét điểm đặt chữ, không xác nhận toàn bộ tag có hiển thị trong Revit.
 
 ![Giao diện Tags Check](docs/ui/empty-tags.png)
 
