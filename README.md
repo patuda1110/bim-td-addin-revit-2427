@@ -102,7 +102,14 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 **Tags Check** mở ở chế độ **Entire Project**. Khi bạn bấm **Scan**, công cụ tải dữ liệu toàn dự án để kiểm tra tag, Material Tag và keynote. Quá trình này có thể mất thời gian.
 
-Bảng kết quả báo nhãn thiếu, dấu hỏi, giá trị khác nhau (varies) và đầu mũi tên của Material Tag nằm ngoài đối tượng. Chọn một dòng rồi bấm **Go to View** hoặc **Go to Sheet**. Dòng đang xem vẫn được tô xanh để bạn dễ theo dõi.
+Tag có nhiều nhãn đầy đủ giá trị sẽ không bị báo thiếu chỉ vì số dòng chữ khác nhau. Cột **Issue** cho biết lý do cần kiểm tra.
+
+- **Blank** khi giá trị trống hoặc Revit hiện dấu `?` thay cho giá trị.
+- **Incomplete label** khi nội dung có khoảng trống giữa các trường hoặc thiếu giá trị sau dấu phân cách.
+- **Varies - different** khi Material Tag trỏ tới nhiều đối tượng và hiện `<varies>` do khác vật liệu. Trường hợp Revit không cung cấp đủ thông tin về mặt được gắn tag, công cụ dựa vào dấu `<varies>` trên tag có nhiều tham chiếu. Các trường hợp còn lại có dấu này được ghi là **Varies**.
+- **Check leader - outside host** khi đầu mũi tên của Material Tag nằm ngoài đối tượng.
+
+Chọn một dòng rồi bấm **Go to View** hoặc **Go to Sheet**. Dòng đang xem vẫn được tô xanh để bạn dễ theo dõi.
 
 - **Element ID** là mã của chính tag trong dự án. Bấm vào ô rồi nhấn **Ctrl+C** hoặc nhấp phải và chọn **Copy Element ID** để lấy riêng mã số.
 - **Annotation Crop** cho biết điểm đặt chữ của tag nằm ở đâu so với khung cắt chú thích của **Source View**. **Inside** gồm cả điểm trên mép khung. **Outside** màu cam chỉ điểm ngoài khung. **Not cropped** nghĩa là view không áp dụng khung cắt chú thích. **Unknown** xuất hiện khi thiếu dữ liệu. Khi quét theo view hoặc sheet, Tags Check cũng tìm tag lỗi thuộc view đó ở ngoài khung chú thích. Công cụ giữ nguyên khung cắt. Trạng thái này chỉ xét điểm đặt chữ, không xác nhận toàn bộ tag có hiển thị trong Revit.

@@ -17,6 +17,48 @@ async function fixture(t,handler) {
   const endpoint={protocol:1,version:'0.3.0',pid:process.pid,processStartedUtc:await readProcessStart(process.pid),year:'2023',session:'one',token:'a'.repeat(64),port:server.address().port};
   await writeFile(path.join(runtimeDir,`revit-${process.pid}.json`),JSON.stringify(endpoint));return {runtimeDir,endpoint};
 }
+test('desktop clients rediscover a hot-updated engine and read the document without reinitializing', {timeout:20000}, async t=>{
+  const {callBridge}=await import('../server/bridge.mjs');
+  const {createDesktopPresence}=await import('../server/desktop-presence.mjs');
+  const oldPeers=new Set(), newClients=new Set();
+  const respond=(socket,request,ep)=>{
+    assert.equal(request.session,ep.session);
+    assert.equal(request.token,ep.token);
+    const {pid,session,year,processStartedUtc}=ep;
+    const reply=JSON.stringify({id:request.id,ok:true,result:{connection:{pid,session,year,processStartedUtc}}})+'\n';
+    if (request.operation==='desktop_session'){
+      if (session==='one') oldPeers.add(socket);
+      else newClients.add(request.desktopClient);
+      socket.write(reply);
+    } else {
+      assert.equal(request.operation,'document');
+      socket.end(reply);
+    }
+  };
+  const old=await fixture(t,(socket,request)=>respond(socket,request,old.endpoint));
+  const next=await fixture(t,(socket,request)=>respond(socket,request,next.endpoint));
+  Object.assign(next.endpoint,{session:'two',token:'b'.repeat(64),desktopPresence:true});
+  const file=path.join(old.runtimeDir,'revit-'+process.pid+'.json');
+  await writeFile(file,JSON.stringify({...old.endpoint,desktopPresence:true}));
+  const options={runtimeDir:old.runtimeDir,getStart:()=>old.endpoint.processStartedUtc};
+  for (const name of ['claude-desktop','codex-desktop']){
+    const presence=createDesktopPresence(options,{parent:async()=>name,hint:name,retryMs:20});
+    t.after(()=>presence.close());
+    presence.initialize({name});
+    await presence.initialized();
+  }
+  const waitForPair=async set=>{
+    for(let i=0;i<200 && set.size<2;i++) await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(set.size,2);
+  };
+  await waitForPair(oldPeers);
+  await writeFile(file,JSON.stringify(next.endpoint));
+  for (const socket of oldPeers) socket.end();
+  await waitForPair(newClients);
+  assert.deepEqual([...newClients].sort(),['claude-desktop','codex-desktop']);
+  assert.equal((await callBridge('document',{},options)).connection.session,'two');
+});
+
 test('authenticated TCP request returns actual peer data',async t=>{
   let captured; const f=await fixture(t,(s,r)=>{captured=r;s.end(JSON.stringify({id:r.id,ok:true,result:{title:'TCP document',connection:{pid:f.endpoint.pid,session:f.endpoint.session,year:f.endpoint.year,processStartedUtc:f.endpoint.processStartedUtc}}})+'\n');});
   const {callBridge}=await import('../server/bridge.mjs');const r=await callBridge('document',{}, {runtimeDir:f.runtimeDir});

@@ -98,8 +98,6 @@ namespace BimTd.Revit
                     var view=document.GetElement(group.Key) as View;
                     if (view!=null && !view.IsTemplate) MaterialLabelReader.Read(document,view,group.Select(c=>c.Tag.Id),labels);
                 }
-                var expected=tags.Values.Where(c=>c.Material && !c.Orphaned && labels.ContainsKey(c.Tag.Id))
-                    .GroupBy(c=>c.Tag.GetTypeId()).ToDictionary(g=>g.Key,g=>g.Max(c=>labels[c.Tag.Id].Count));
                 foreach (var item in tags.Values)
                 {
                     var tag=item.Tag;
@@ -109,9 +107,9 @@ namespace BimTd.Revit
                     {
                         List<string> visible;
                         labels.TryGetValue(tag.Id,out visible);
-                        int count;
-                        expected.TryGetValue(tag.GetTypeId(),out count);
-                        reason=MaterialTagCheck.Inspect((IndependentTag)tag,item.Text,visible,count);
+                        reason=MaterialTagCheck.Inspect((IndependentTag)tag,item.Text,visible);
+                        // Revit can return empty TagText for an intact material tag which was not drawn.
+                        if (reason==null && visible==null && String.IsNullOrWhiteSpace(item.Text)) unreadable++;
                     }
                     if (reason==null) continue;
                     var view=item.View ?? (document.GetElement(tag.OwnerViewId) as View);

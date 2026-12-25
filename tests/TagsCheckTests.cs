@@ -126,17 +126,26 @@ partial class TDSheetTests
     static void CheckTags(string dir,string images)
     {
         Check(TagLabelCheck.Classify("A-123")==null && TagLabelCheck.Classify("Wall inside")==null,"Valid text");
-        Check(TagLabelCheck.Classify("\u200b \r\n")=="Blank text" && TagLabelCheck.Classify("??")=="Question mark","Empty text");
-        Check(TagLabelCheck.Classify("Brick - ?")=="Incomplete label" && TagLabelCheck.Classify("Panel\n\nTile")=="Incomplete label","Missing label");
+        foreach (var text in new[]{"\u200b \r\n","?","??","？","Brick - ?","Material: ?","IWV\n?\n150"})
+            Check(TagLabelCheck.Classify(text)=="Blank","Empty value or question mark");
+        Check(TagLabelCheck.Classify("Panel\n\nTile")=="Incomplete label","Missing label");
         Check(TagLabelCheck.Classify("<varies>")=="Varies" && TagLabelCheck.Classify("Wall: <VARIES>")=="Varies","Varies text");
-        var good=new List<string>{"Brick"};
-        Check(TagLabelCheck.MaterialIssue("",good,1,false,false,false,false)==null,"Displayed text takes precedence over blank TagText");
-        Check(TagLabelCheck.MaterialIssue("",good,2,false,false,false,false).Contains("incomplete"),"Missing material label");
-        Check(TagLabelCheck.MaterialIssue("",good,1,false,false,false,true).StartsWith("Varies"),"Different materials");
-        Check(TagLabelCheck.MaterialIssue("?",null,0,false,true,false,false).Contains("outside"),"Misplaced leader");
-        Check(TagLabelCheck.MaterialIssue("?",null,0,false,false,true,false).Contains("No material"),"Missing material");
-        Check(TagLabelCheck.MaterialIssue("",null,0,true,false,false,false).Contains("host"),"Missing host");
-        Check(TagLabelCheck.MaterialIssue("",null,0,false,false,false,false).Contains("verify"),"Unconfirmed label");
+        Check(TagLabelCheck.Classify("Color varies")==null,"Ordinary description is not the varies marker");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"Material:","WOOD VENEER","IWV","150"},false,false,false,false)==null,"Prefix and label in separate text nodes");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"WOOD VENEER","Code:"},false,false,false,false)=="Incomplete label","Missing final value");
+        var full=new List<string>{"WOOD VENEER","IWV","150"};
+        Check(TagLabelCheck.MaterialIssue("",full,false,false,false,false)==null,"Complete material tag with three labels");
+        Check(TagLabelCheck.MaterialIssue("?",full,false,false,false,true)==null,"Matching displayed values despite different host materials");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"STONE FLOOR","STN"},false,false,false,false)==null,"Rendered fragment count is not a required label count");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"WOOD VENEER","","150"},false,false,false,false)=="Blank","Blank middle label");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"WOOD VENEER","IWV","?"},false,false,false,true)=="Blank","Missing label takes precedence over differing materials");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"<varies>","<varies>","<varies>"},false,false,false,true)=="Varies - different","Multiple material tag references");
+        Check(TagLabelCheck.MaterialIssue("<varies><varies>",null,false,false,false,true)=="Varies - different","Raw varies fallback");
+        Check(TagLabelCheck.MaterialIssue("",new List<string>{"A","<VARIES>","150"},false,false,false,false)=="Varies","Single-host varies is not a material difference");
+        Check(TagLabelCheck.MaterialIssue("?",null,false,false,true,false)=="Blank","No material value");
+        Check(TagLabelCheck.MaterialIssue("",null,true,false,false,false).Contains("host"),"Missing host");
+        Check(TagLabelCheck.MaterialIssue("",null,false,true,false,false).Contains("outside"),"Misplaced leader");
+        Check(TagLabelCheck.MaterialIssue("",null,false,false,false,false)==null,"Unrendered text alone is not proof of a missing material value");
 
         var rows=Enumerable.Range(1,102).Select(i=>new TagSheetRow{
             Id="s"+i, Number="A-"+(100+i), Name=i==102 ? new string('X',46) : i<5 ? new[]{"Site plan","Ground floor plan","First floor plan","Roof plan"}[i-1] : "Section "+i

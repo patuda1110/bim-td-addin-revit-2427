@@ -8,50 +8,59 @@ namespace BimTd.Revit
 {
     internal static class TagLabelCheck
     {
-        static readonly Regex Varies=new Regex(@"[<\[\(]\s*varies\s*[>\]\)]|(?:^|[\s:/|])varies\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static readonly Regex Varies=new Regex(@"[<\[\(]\s*varies\s*[>\]\)]|(?:^|[\n:/|])\s*varies\s*(?=$|[\n:/|])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         static readonly Regex Placeholder=new Regex(@"(?:^|[\s:;,/|=()\[\]<>-])[?\uFF1F]+(?=$|[\s:;,/|=()\[\]<>-])");
-        static readonly Regex Gap=new Regex(@"(?:\n[ \t]*\n|(?:^|\s)[|/][ \t]*[|/](?:\s|$)|(?:\s[-/|]|:)\s*$)");
-        internal static string Classify(string value)
+        static readonly Regex Gap=new Regex(@"(?:\n[ \t]*\n|(?:^|\s)[|/][ \t]*[|/](?:\s|$))");
+        static readonly Regex TrailingSeparator=new Regex(@"(?:\s[-/|]|:)\s*$");
+        internal static string Classify(string value,bool lastFragment=true)
         {
-            if (String.IsNullOrWhiteSpace(value)) return "Blank text";
+            if (String.IsNullOrWhiteSpace(value)) return "Blank";
             string text=value.Replace("\u200b","").Replace("\ufeff","").Replace("\r\n","\n").Replace('\r','\n').Trim();
-            if (text.Length==0) return "Blank text";
+            if (text.Length==0) return "Blank";
             if (Varies.IsMatch(text)) return "Varies";
-            if (text.All(ch=>ch=='?' || ch=='\uFF1F' || Char.IsWhiteSpace(ch))) return "Question mark";
-            if (Placeholder.IsMatch(text) || Gap.IsMatch(text)) return "Incomplete label";
+            if (Placeholder.IsMatch(text)) return "Blank";
+            if (Gap.IsMatch(text) || (lastFragment && TrailingSeparator.IsMatch(text))) return "Incomplete label";
             return null;
         }
 
-        internal static string MaterialIssue(string raw,List<string> labels,int expected,bool missingHost,bool outside,
+        internal static string MaterialIssue(string raw,List<string> labels,bool missingHost,bool outside,
             bool missingMaterial,bool different)
         {
             if (missingHost) return "Missing material host";
-            bool rendered=labels!=null && labels.Count!=0;
-            string text=rendered ? String.Join("\n",labels) : raw;
-            string issue=Classify(text);
-            if (different) return "Varies - different materials";
-            if (issue=="Varies" || Classify(raw)=="Varies") return "Varies - check material values";
+            // The exporter may split one label across several text nodes. A longer tag of
+            // the same type does not tell us how many values this tag should contain.
+            bool rendered=labels!=null && labels.Count>0;
+            string issue=null;
+            if (rendered)
+            {
+                for (int i=0;i<labels.Count;i++)
+                {
+                    string part=Classify(labels[i],i==labels.Count-1);
+                    if (part=="Varies") { issue=part; break; }
+                    if (part=="Blank" || issue==null) issue=part;
+                }
+            }
+            else if (!String.IsNullOrWhiteSpace(raw)) issue=Classify(raw);
+
+            if (issue=="Varies" && different) return "Varies - different";
+            if (issue!=null) return issue;
             if (outside) return "Check leader - outside host";
-            if (missingMaterial && issue!=null) return "No material on target";
-            if (rendered && (labels.Count<expected || (labels.Count>1 && labels.Any(x=>Classify(x)!=null))))
-                return "Check incomplete material label";
-            if (issue==null) return null;
-            if (!rendered && issue=="Blank text") return "Material label unavailable - verify";
-            if (issue=="Incomplete label") return "Incomplete material label";
-            return issue+" - check material and leader";
+            if (missingMaterial && !rendered && String.IsNullOrWhiteSpace(raw)) return "Blank";
+            return null;
         }
     }
 
     internal static class MaterialTagCheck
     {
-        internal static string Inspect(IndependentTag tag,string raw,List<string> labels,int expected)
+        internal static string Inspect(IndependentTag tag,string raw,List<string> labels)
         {
             var materials=new HashSet<Tuple<Document,ElementId>>();
-            bool missingHost=false, outside=false, missingMaterial=false;
+            bool missingHost=false, outside=false, missingMaterial=false, unresolved=false, multiple=false;
             try
             {
                 var references=tag.GetTaggedReferences();
                 missingHost=references.Count==0;
+                multiple=references.Count>1;
                 foreach (var reference in references)
                 {
                     try
@@ -79,12 +88,16 @@ namespace BimTd.Revit
                         var id=MaterialAt(host,local);
                         if (id==ElementId.InvalidElementId) missingMaterial=true;
                         else if (id!=null) materials.Add(Tuple.Create(host.Document,id));
+                        else unresolved=true;
                     }
-                    catch (Autodesk.Revit.Exceptions.ApplicationException) { /* The displayed label remains usable. */ }
+                    catch (Autodesk.Revit.Exceptions.ApplicationException) { unresolved=true; }
                 }
             }
             catch (Autodesk.Revit.Exceptions.ApplicationException) { /* Use the displayed label if Revit withholds references. */ }
-            return TagLabelCheck.MaterialIssue(raw,labels,expected,missingHost,outside,missingMaterial,materials.Count>1);
+            // On multilayer or linked hosts the exact material can be unavailable. Require
+            // multiple references and a displayed varies marker before reporting a difference.
+            bool different=multiple && (materials.Count>1 || unresolved);
+            return TagLabelCheck.MaterialIssue(raw,labels,missingHost,outside,missingMaterial,different);
         }
 
         // A leader is projected into the view. Its depth need not lie inside the host.
