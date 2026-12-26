@@ -27,6 +27,7 @@ namespace BimTd.Revit
         readonly TextBlock count = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
         readonly TextBlock selectedCount = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+        readonly Button selectAll=Button("Select All"),clearAll=Button("Clear Selection");
         readonly Button renameButton = Button("Rename");
         readonly Button deleteButton = IconButton("Delete", "Delete selected definitions.",
             "M5,8 H23 M10,8 V4 H18 V8 M7,8 L8,25 H20 L21,8 M12,12 V21 M16,12 V21");
@@ -89,13 +90,19 @@ namespace BimTd.Revit
             editButtons.Children.Add(identityButton);
             undoButton.Margin = new Thickness(8, 0, 0, 0);
             editButtons.Children.Add(undoButton);
-            DockPanel.SetDock(editButtons, Dock.Right); actions.Children.Add(editButtons); actions.Children.Add(selectedCount);
+            DockPanel.SetDock(editButtons, Dock.Right); actions.Children.Add(editButtons);
+            selectAll.Margin=clearAll.Margin=new Thickness(0,0,8,0);
+            selectAll.Click+=(s,e)=>table.SelectAll();
+            clearAll.Click+=(s,e)=>RevitTableLayout.ClearSelection(table);
+            actions.Children.Add(selectAll);
+            actions.Children.Add(clearAll);
+            actions.Children.Add(selectedCount);
             footer.Children.Add(actions); footer.Children.Add(status);
             Grid.SetRow(footer, 2); layout.Children.Add(footer);
             classes.SelectionChanged += (s, e) => { keyword.Text = ""; Reload(); };
             keyword.TextChanged += (s, e) => ApplySearch();
             table.SelectionChanged += (s, e) => UpdateActions();
-            RevitTableLayout.EnableClickAwaySelection(this, table);
+            RevitTableLayout.EnableClickAwaySelection(this, table, null,selectAll,clearAll);
             renameButton.Click += (s, e) => OpenRename();
             deleteButton.Click += (s, e) => OpenDelete();
             undoButton.Click += (s, e) => ApplyUndo();
@@ -142,6 +149,7 @@ namespace BimTd.Revit
             grid.Columns.Add(new DataGridTextColumn { Header = "Group", Binding = new Binding("Group"), Width = 105 });
             var detailsColumn = new DataGridTextColumn { Header = "Details", Binding = new Binding("Details"), Width = 230 };
             grid.Columns.Add(detailsColumn);
+            grid.Columns.Add(new DataGridTextColumn { Header="Status", Binding=new Binding("Status"), Width=102 });
             grid.Columns.Add(new DataGridTextColumn { Header = "Element ID", Binding = new Binding("Id"), Width = new DataGridLength(0.25, DataGridLengthUnitType.Star) });
             RevitTableLayout.Apply(grid, allowLastColumnGrowth: true, measureCellContents: false, allowLastColumnShrink: true);
             return grid;
@@ -187,6 +195,8 @@ namespace BimTd.Revit
         void UpdateActions()
         {
             var selected = Selected();
+            selectAll.IsEnabled=table.Items.Count>selected.Count;
+            clearAll.IsEnabled=selected.Count>0;
             bool protectedItem = selected.Any(item => item.Protected);
             bool materials = MaterialsSelected;
             renameButton.IsEnabled = canEdit && selected.Count > 0 && !protectedItem;
@@ -200,6 +210,9 @@ namespace BimTd.Revit
             string reason = !canEdit ? "The active document is read-only." : protectedItem ? "System definitions in this selection are protected." : null;
             renameButton.ToolTip = reason ?? "Rename selected definitions.";
             deleteButton.ToolTip = reason ?? "Delete selected definitions.";
+            if (selected.Any(item=>item.InUse) && !materials)
+                SetStatus("Selected items in use cannot be deleted.",false);
+            else if (status.Text=="Selected items in use cannot be deleted.") SetStatus("",true);
         }
 
         void SetStatus(string message, bool success)
@@ -218,7 +231,8 @@ namespace BimTd.Revit
         {
             if (!canEdit) return new PatternActionResult { Success = false, Message = "The active document is read-only." };
             PatternActionResult result;
-            try { result = delete(selected); }
+            var used=selected.FirstOrDefault(item=>item.InUse);
+            try { result = used==null ? delete(selected) : new PatternActionResult { Message=used.Name+" is in use. Nothing was deleted." }; }
             catch (Exception ex) { result = new PatternActionResult { Success = false, Message = ex.Message }; }
             if (result.Success) Reload(); SetStatus(result.Success ? "" : result.Message, result.Success); return result;
         }
@@ -265,6 +279,8 @@ namespace BimTd.Revit
         void OpenDelete()
         {
             var chosen = Selected(); if (!deleteButton.IsEnabled || chosen.Count == 0) return;
+            var used=chosen.FirstOrDefault(item=>item.InUse);
+            if (used!=null) { SetStatus(used.Name+" is in use. Nothing was deleted.",false); return; }
             var dialog = new DeleteDialog(chosen) { Owner = this };
             dialog.ShowDialog();
             if (dialog.Confirmed)
@@ -288,6 +304,7 @@ namespace BimTd.Revit
             public string Id { get { return Definition.Id; } }
             public string Name { get { return Definition.Name; } }
             public string Group { get { return Definition.Group; } }
+            public string Status { get { return Definition.InUse ? "In use" : "Not in use"; } }
             public string Details { get { return Definition.Protected ? Definition.ProtectedReason : Definition.Details; } }
             public Entry(int number, PatternDefinition definition) { Number = number; Definition = definition; }
         }

@@ -41,21 +41,21 @@ test('desktop clients rediscover a hot-updated engine and read the document with
   const file=path.join(old.runtimeDir,'revit-'+process.pid+'.json');
   await writeFile(file,JSON.stringify({...old.endpoint,desktopPresence:true}));
   const options={runtimeDir:old.runtimeDir,getStart:()=>old.endpoint.processStartedUtc};
-  for (const name of ['claude-desktop','codex-desktop']){
+  for (const name of ['antigravity-desktop','claude-desktop','codex-desktop']){
     const presence=createDesktopPresence(options,{parent:async()=>name,hint:name,retryMs:20});
     t.after(()=>presence.close());
     presence.initialize({name});
     await presence.initialized();
   }
-  const waitForPair=async set=>{
-    for(let i=0;i<200 && set.size<2;i++) await new Promise(resolve=>setTimeout(resolve,20));
-    assert.equal(set.size,2);
+  const waitForAgents=async set=>{
+    for(let i=0;i<200 && set.size<3;i++) await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(set.size,3);
   };
-  await waitForPair(oldPeers);
+  await waitForAgents(oldPeers);
   await writeFile(file,JSON.stringify(next.endpoint));
   for (const socket of oldPeers) socket.end();
-  await waitForPair(newClients);
-  assert.deepEqual([...newClients].sort(),['claude-desktop','codex-desktop']);
+  await waitForAgents(newClients);
+  assert.deepEqual([...newClients].sort(),['antigravity-desktop','claude-desktop','codex-desktop']);
   assert.equal((await callBridge('document',{},options)).connection.session,'two');
 });
 

@@ -139,6 +139,11 @@ function Read-SignedRelease {
         if ((Get-Digest $bytes) -ine $BootstrapSha256) { throw 'Sai SHA-256 của bộ cài.' }
         $uninstallBytes = [IO.File]::ReadAllBytes((Join-Path $installer.DirectoryName 'uninstall.exe'))
         if ($UninstallSha256 -notmatch '^[A-F0-9]{64}$' -or (Get-Digest $uninstallBytes) -ine $UninstallSha256) { throw 'Sai SHA-256 của uninstall.exe.' }
+        if ($manifest.mcpSetupSha256) {
+            $mcpBytes=[IO.File]::ReadAllBytes((Join-Path $installer.DirectoryName 'bimTD-MCP-Setup.exe'))
+            if ((Get-Digest $mcpBytes) -cne $manifest.mcpSetupSha256) { throw 'MCP setup digest mismatch.' }
+            $assets['bimTD-MCP-Setup.exe']=@{ Bytes=$mcpBytes; Digest=$manifest.mcpSetupSha256 }
+        }
         $assets['uninstall.exe'] = @{ Bytes = $uninstallBytes; Digest = $UninstallSha256.ToUpperInvariant() }
         $assets['bimTD-Revit-2024-2027.exe'] = @{ Bytes = $bytes; Digest = $BootstrapSha256.ToUpperInvariant() }
     }
@@ -207,6 +212,9 @@ function New-ChannelCommit([string]$Commit) {
         if ($key -ceq 'bimTD-Revit-2024-2027.exe') {
             $name = "$BootstrapSha256.exe"
             $file = $BootstrapInstaller
+        } elseif ($key -ceq 'bimTD-MCP-Setup.exe') {
+            $name=$key
+            $file=Join-Path (Split-Path $BootstrapInstaller) $key
         } elseif ($key -ceq 'latest.json' -or $key.EndsWith('.dll')) {
             $name = $key
             $file = Join-Path $ReleaseDirectory $key

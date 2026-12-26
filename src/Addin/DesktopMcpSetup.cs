@@ -16,7 +16,20 @@ namespace BimTd.Revit
     {
         internal static void Configure(string root, string client) { Run(root, client, false); }
 
-        internal static DesktopSetupInfo Inspect(string root, string client)
+        internal static DesktopSetupInfo Inspect(string root, string client, bool checkStandalone = true)
+        {
+            var bundled=ReadInfo(root,client);
+            var standalone=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"bimTD","MCP");
+            if (checkStandalone && bundled.State!="Installed" && !String.Equals(standalone,root,StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Path.Combine(standalone,"server","main.mjs")) && File.Exists(Path.Combine(standalone,"node","node.exe")))
+            {
+                var separate=ReadInfo(standalone,client);
+                if (separate.State=="Installed") return separate;
+            }
+            return bundled;
+        }
+
+        static DesktopSetupInfo ReadInfo(string root,string client)
         {
             var lines = Run(root, client, true).Replace("\r\n", "\n").Split('\n');
             if (lines.Length != 3 || (lines[0] != "Installed" && lines[0] != "Not set up" && lines[0] != "Needs update") ||
@@ -27,7 +40,7 @@ namespace BimTd.Revit
 
         static string Run(string root, string client, bool inspectOnly)
         {
-            if (client != "claude" && client != "codex") throw new ArgumentException("Choose a desktop app.");
+            if (client != "claude" && client != "codex" && client != "antigravity") throw new ArgumentException("Choose a desktop app.");
             if (!File.Exists(Path.Combine(root, "scripts", "Configure-Desktop.mjs")) ||
                 !File.Exists(Path.Combine(root, "server", "main.mjs")))
                 throw new FileNotFoundException("The MCP setup files are missing from this bimTD installation. Restore the full package and retry.");

@@ -28,6 +28,7 @@ namespace BimTd.Revit
             EnsureContext(false);
             if (!PatternDefinitionPolicy.IsClass(classKey)) throw new ArgumentException("Choose Line Styles, Line Patterns or Fill Patterns.", "classKey");
             var entries = Collect(classKey).Select(Describe).OrderBy(x => x.Group).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            MarkUsage(classKey,entries);
             foreach (var id in known.Where(x => x.Value.ClassKey == classKey).Select(x => x.Key).ToList()) known.Remove(id);
             foreach (var entry in entries) known[entry.Id] = Copy(entry);
             return entries;
@@ -78,6 +79,9 @@ namespace BimTd.Revit
             {
                 var elements = CollectAll();
                 var current = elements.Values.Select(Describe).ToList();
+                if (selected!=null)
+                    foreach (var key in selected.Where(x=>x!=null).Select(x=>x.ClassKey).Distinct())
+                        MarkUsage(key,current.Where(x=>x.ClassKey==key).ToList());
                 string error = PatternDefinitionPolicy.ValidateDelete(current, selected);
                 if (error != null) throw new InvalidOperationException(error);
                 foreach (var item in selected) EnsureKnown(item.Id, item.Name, item.ClassKey, item.Group);
@@ -123,11 +127,23 @@ namespace BimTd.Revit
                             transaction.RollBack();
                             return new PatternActionResult { Success = true, Changed = 0, Message = "No definition names changed." };
                         }
-                        if (transaction.Commit() != TransactionStatus.Committed)
+                        // Some overrides are reset in place by Revit without deleting the referencing element.
+                        // Keep the undo group open so any collateral change cancels the whole batch.
+                        bool changedReferences=false;
+                        EventHandler<Autodesk.Revit.DB.Events.DocumentChangedEventArgs> watch=(sender,args)=>{
+                            if (document.Equals(args.GetDocument()) && args.GetModifiedElementIds().Count>0)
+                                changedReferences=true;
+                        };
+                        TransactionStatus committed;
+                        if (title=="Delete Definitions") document.Application.DocumentChanged+=watch;
+                        try { committed=transaction.Commit(); }
+                        finally { if (title=="Delete Definitions") document.Application.DocumentChanged-=watch; }
+                        if (changedReferences) return Failure("A selected item is in use. Revit would change other elements. Nothing was deleted.");
+                        if (committed != TransactionStatus.Committed)
                             return Failure("Revit did not commit the definition changes. " + failures.Message);
                         history.Record(pending, title, changed);
                         pending = null;
-                        known.Clear();
+                        overrides=null; known.Clear();
                         return new PatternActionResult { Success = true, Changed = changed, Message = changed.ToString(CultureInfo.InvariantCulture) + " definition(s) changed." };
                     }
                     catch
@@ -154,7 +170,7 @@ namespace BimTd.Revit
             {
                 EnsureContext(true);
                 var result = history.Undo();
-                if (result.Success) known.Clear();
+                if (result.Success) { overrides=null; known.Clear(); }
                 return result;
             }
             catch (Exception ex) { return Failure("Unable to undo the last Pattern change. " + ex.Message); }
@@ -306,7 +322,7 @@ namespace BimTd.Revit
         private static PatternDefinition Copy(PatternDefinition value)
         {
             return new PatternDefinition { Id = value.Id, Name = value.Name, ClassKey = value.ClassKey, Group = value.Group,
-                Details = value.Details, Protected = value.Protected, ProtectedReason = value.ProtectedReason };
+                Details = value.Details, InUse = value.InUse, Protected = value.Protected, ProtectedReason = value.ProtectedReason };
         }
 
         private sealed class PatternFailures : IFailuresPreprocessor

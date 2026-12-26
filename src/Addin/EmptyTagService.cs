@@ -9,28 +9,44 @@ namespace BimTd.Revit
     {
         internal static EmptyTagScan Scan(Document document, AnnotationScanTarget target)
         {
-            if (target.Sheet!=null) return ScanSheets(document,new[]{target.Sheet.UniqueId});
-            return ScanCore(document,target.Scope==AnnotationScanScope.EntireProject ? null : target.ViewIds(),null);
+            var sheet=target.Sheet ?? target.ActiveView as ViewSheet;
+            if (target.Scope!=AnnotationScanScope.EntireProject && sheet!=null)
+                return ScanSheets(document,new[]{sheet.UniqueId});
+            var placements=IndexSheetPlacements(document);
+            if (target.Scope==AnnotationScanScope.CurrentView)
+            {
+                var id=target.ActiveView.Id;
+                if (!placements.ContainsKey(id))
+                    throw new InvalidOperationException("This view is not placed on a sheet. Choose a placed view.");
+                return ScanCore(document,new[]{id},placements);
+            }
+            return ScanCore(document,placements.Keys,placements);
         }
 
         internal static EmptyTagScan ScanSheets(Document document,IEnumerable<string> ids)
         {
             var placements=new Dictionary<ElementId,List<EmptyTagSheet>>();
-            foreach (string id in ids.Distinct())
+            var chosen=ids.Distinct().ToArray();
+            if (chosen.Length==0) throw new InvalidOperationException("Choose at least one sheet.");
+            foreach (string id in chosen)
             {
                 var sheet=document.GetElement(id) as ViewSheet;
                 if (sheet==null || sheet.IsPlaceholder)
                     throw new InvalidOperationException("A selected sheet is no longer available. Choose sheets again.");
-                var item=new EmptyTagSheet(sheet);
-                foreach (var viewId in sheet.GetAllPlacedViews().Concat(new[]{sheet.Id}))
-                {
-                    List<EmptyTagSheet> list;
-                    if (!placements.TryGetValue(viewId,out list)) placements[viewId]=list=new List<EmptyTagSheet>();
-                    list.Add(item);
-                }
+                IndexSheet(sheet,placements);
             }
-            if (placements.Count==0) throw new InvalidOperationException("Choose at least one sheet.");
             return ScanCore(document,placements.Keys,placements);
+        }
+
+        static void IndexSheet(ViewSheet sheet,Dictionary<ElementId,List<EmptyTagSheet>> placements)
+        {
+            var location=new EmptyTagSheet(sheet);
+            foreach (var id in sheet.GetAllPlacedViews())
+            {
+                List<EmptyTagSheet> list;
+                if (!placements.TryGetValue(id,out list)) placements[id]=list=new List<EmptyTagSheet>();
+                list.Add(location);
+            }
         }
 
         sealed class Candidate
@@ -51,42 +67,49 @@ namespace BimTd.Revit
             int unreadable=0;
             using (var filter=new ElementMulticlassFilter(new[]{typeof(IndependentTag),typeof(SpatialElementTag)}))
             {
-                if (views==null)
+                // Filter by owner before reading any text. A dependent view can also
+                // display tags owned by its primary or siblings, so resolve visibility there.
+                var owners=new HashSet<ElementId>();
+                var dependent=new List<ElementId>();
+                foreach (var id in views)
                 {
-                    using (var collector=new FilteredElementCollector(document).WherePasses(filter).WhereElementIsNotElementType())
-                        foreach (var tag in collector) Add(tags,tag,null,null,ref unreadable);
+                    var view=document.GetElement(id) as View;
+                    if (view==null || view.IsTemplate || !FilteredElementCollector.IsViewValidForElementIteration(document,id)) continue;
+                    if (view.GetPrimaryViewId()!=ElementId.InvalidElementId || view.GetDependentViewIds().Count!=0)
+                        dependent.Add(id);
+                    else owners.Add(id);
                 }
-                else
+                // A long chain of OR filters is expensive for hundreds of sheets. Use one
+                // tag collector and a constant-time ownership check for large sets.
+                if (owners.Count>0)
+                using (var owned=new FilteredElementCollector(document).WherePasses(filter).WhereElementIsNotElementType())
                 {
-                    var croppedViews=new Dictionary<ElementId,View>();
-                    var collected=new HashSet<ElementId>();
-                    foreach (var id in views)
+                    if (owners.Count==1) owned.OwnedByView(owners.First());
+                    var sources=new Dictionary<ElementId,View>();
+                    foreach (var tag in owned)
                     {
-                        var view=document.GetElement(id) as View;
-                        if (view==null || view.IsTemplate || !FilteredElementCollector.IsViewValidForElementIteration(document,id)) continue;
-                        bool cropped=crops.IsActive(view);
-                        if (cropped) croppedViews[id]=view;
-                        using (var collector=new FilteredElementCollector(document,id).WherePasses(filter).WhereElementIsNotElementType())
-                            foreach (var tag in collector)
-                            {
-                                if (cropped) collected.Add(tag.Id);
-                                Add(tags,tag,view,placements==null ? null : placements[id],ref unreadable);
-                            }
+                        if (!owners.Contains(tag.OwnerViewId)) continue;
+                        View source;
+                        if (!sources.TryGetValue(tag.OwnerViewId,out source))
+                            sources[tag.OwnerViewId]=source=(View)document.GetElement(tag.OwnerViewId);
+                        Add(tags,tag,source,placements[source.Id],ref unreadable);
                     }
-                    // Revit can omit tags beyond Annotation Crop from view-scoped collectors.
-                    // Look up their owners in one pass without opening views or changing crops.
-                    if (croppedViews.Count>0)
-                    using (var owned=new FilteredElementCollector(document).WherePasses(filter).WhereElementIsNotElementType())
-                    {
-                        if (croppedViews.Count==1) owned.OwnedByView(croppedViews.Keys.Single());
-                        foreach (var tag in owned)
+                }
+                foreach (var id in dependent)
+                {
+                    var view=(View)document.GetElement(id);
+                    var seen=new HashSet<ElementId>();
+                    using (var visible=new FilteredElementCollector(document,id).WherePasses(filter).WhereElementIsNotElementType())
+                        foreach (var tag in visible)
                         {
-                            View view;
-                            if (!croppedViews.TryGetValue(tag.OwnerViewId,out view) || collected.Contains(tag.Id)
-                                || crops.Classify(view,tag)!="Outside") continue;
-                            Add(tags,tag,view,placements==null ? null : placements[view.Id],ref unreadable);
+                            seen.Add(tag.Id);
+                            Add(tags,tag,view,placements[id],ref unreadable);
                         }
-                    }
+                    if (!crops.IsActive(view)) continue;
+                    using (var owned=new FilteredElementCollector(document).OwnedByView(id).WherePasses(filter).WhereElementIsNotElementType())
+                        foreach (var tag in owned)
+                            if (!seen.Contains(tag.Id) && crops.Classify(view,tag)=="Outside")
+                                Add(tags,tag,view,placements[id],ref unreadable);
                 }
 
                 // TagText can be empty for material tags even when a label is drawn.
@@ -114,10 +137,10 @@ namespace BimTd.Revit
                     if (reason==null) continue;
                     var view=item.View ?? (document.GetElement(tag.OwnerViewId) as View);
                     var row=new EmptyTagFinding(tag.Id,item.Kind,item.Category,reason,view,crops.Classify(view,tag));
-                    if (placements!=null) row.SetSheets(item.Sheets.OrderBy(s=>s.Number).ToList());
+                    row.TagUniqueId=tag.UniqueId;
+                    row.SetSheets(item.Sheets.OrderBy(s=>s.Number).ToList());
                     findings.Add(row);
                 }
-                if (placements==null && findings.Count!=0) ResolveSheets(document,filter,findings);
             }
             return new EmptyTagScan(findings.OrderBy(item=>item.Category,StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item=>item.SourceView,StringComparer.CurrentCultureIgnoreCase).ThenBy(item=>item.ElementId).ToList(),unreadable);
@@ -159,54 +182,6 @@ namespace BimTd.Revit
             return TagLabelCheck.Classify(text);
         }
 
-        static void ResolveSheets(Document document, ElementFilter tagFilter, IList<EmptyTagFinding> findings)
-        {
-            var placements = IndexSheetPlacements(document);
-            var visibleTagsByView = new Dictionary<ElementId, HashSet<ElementId>>();
-            foreach (var group in findings.GroupBy(item => item.ViewId))
-            {
-                if (group.Key == ElementId.InvalidElementId) continue;
-                var view = document.GetElement(group.Key) as View;
-                if (view == null) continue;
-                var sourceSheet = view as ViewSheet;
-                if (sourceSheet != null)
-                {
-                    var sheet = new EmptyTagSheet(sourceSheet);
-                    foreach (var finding in group) finding.SetSheets(new[] { sheet });
-                    continue;
-                }
-
-                List<EmptyTagSheet> directSheets;
-                placements.TryGetValue(view.Id, out directSheets);
-                var primaryId = view.GetPrimaryViewId();
-                var primaryView = primaryId == ElementId.InvalidElementId ? view : (document.GetElement(primaryId) as View) ?? view;
-                var relatedPlacedViews = primaryView.GetDependentViewIds().Concat(new[] { primaryView.Id })
-                    .Where(id => id != view.Id && placements.ContainsKey(id)).ToList();
-
-                foreach (var finding in group)
-                {
-                    var sheets = new List<EmptyTagSheet>();
-                    if (directSheets != null) sheets.AddRange(directSheets);
-                    foreach (var relatedViewId in relatedPlacedViews)
-                    {
-                        HashSet<ElementId> visibleTags;
-                        if (!visibleTagsByView.TryGetValue(relatedViewId, out visibleTags))
-                        {
-                            visibleTags = new HashSet<ElementId>();
-                            if (FilteredElementCollector.IsViewValidForElementIteration(document, relatedViewId))
-                            {
-                                using (var tags = new FilteredElementCollector(document, relatedViewId).WherePasses(tagFilter).WhereElementIsNotElementType())
-                                    visibleTags.UnionWith(tags.ToElementIds());
-                            }
-                            visibleTagsByView.Add(relatedViewId, visibleTags);
-                        }
-                        if (visibleTags.Contains(finding.TagId)) sheets.AddRange(placements[relatedViewId]);
-                    }
-                    finding.SetSheets(sheets.Distinct().OrderBy(sheet => sheet.Number).ThenBy(sheet => sheet.Name).ToList());
-                }
-            }
-        }
-
         static Dictionary<ElementId, List<EmptyTagSheet>> IndexSheetPlacements(Document document)
         {
             var placements = new Dictionary<ElementId, List<EmptyTagSheet>>();
@@ -214,17 +189,7 @@ namespace BimTd.Revit
                 foreach (ViewSheet sheet in sheets)
                 {
                     if (sheet.IsPlaceholder) continue;
-                    var location = new EmptyTagSheet(sheet);
-                    foreach (var viewId in sheet.GetAllPlacedViews())
-                    {
-                        List<EmptyTagSheet> locations;
-                        if (!placements.TryGetValue(viewId, out locations))
-                        {
-                            locations = new List<EmptyTagSheet>();
-                            placements.Add(viewId, locations);
-                        }
-                        locations.Add(location);
-                    }
+                    IndexSheet(sheet,placements);
                 }
             return placements;
         }
@@ -258,6 +223,7 @@ namespace BimTd.Revit
             SetSheets(new EmptyTagSheet[0]);
         }
 
+        internal string TagUniqueId { get; set; }
         public ElementId TagId { get; private set; }
         public int Number { get; internal set; }
         public long ElementId { get; private set; }

@@ -49,7 +49,7 @@ namespace BimTd.Revit
             try
             {
                 if (engine == null) throw new System.InvalidOperationException("The bimTD engine is not loaded.");
-                var window = new McpServerWindow(engine.GetDesktopSetupStatus, engine.SetUpDesktop, () => engine.IsRunning, engine.Toggle);
+                var window = new McpServerWindow(engine.GetDesktopSetupStatus, engine.SetUpDesktop, () => engine.IsRunning, engine.Toggle, id => engine.Host!=null && engine.Host.IsConnected(id));
                 new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
                 window.ShowDialog();
                 return Result.Succeeded;

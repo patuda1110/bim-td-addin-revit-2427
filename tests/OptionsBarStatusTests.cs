@@ -14,6 +14,8 @@ class OptionsBarStatusTests
     [STAThread]
     static void Main()
     {
+        Check(OptionsBarStatus.Notice("0.3.64","0.3.65",false)==" | bimTD 0.3.64  |  Version 0.3.65 available  →  About > Update","Versions and update path");
+        Check(OptionsBarStatus.Notice("0.3.64",null,false)==" | bimTD 0.3.64","Offline version is not an update claim");
         Check(OptionsBarStatus.Text(true, "2023") == "MCP Status: Connected | Revit: 2023", "connected MCP status uses one line with a pipe separator");
         Check(OptionsBarStatus.Text(false, "2027") == "MCP Status: Disconnected | Revit: 2027", "disconnected MCP status uses the supplied host version");
         Check(OptionsBarStatus.Text(false, "2025", true) == "MCP Status: Waiting for client | Revit: 2025", "listening without a desktop");

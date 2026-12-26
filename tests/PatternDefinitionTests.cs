@@ -13,6 +13,9 @@ internal static class PatternDefinitionTests
         Check(PatternDefinitionPolicy.IsClass("style"),"Line Styles class supported");
         var a=D("1","A","Drafting"); var b=D("2","B","Drafting"); var m=D("3","A","Model");
         var all=new List<PatternDefinition> {a,b,m};
+        b.InUse=true;
+        Check(PatternDefinitionPolicy.ValidateDelete(all,new[]{a,D("2","B","Drafting")}).Contains("in use"),"Live usage blocks a stale mixed selection");
+        b.InUse=false;
         Check(PatternDefinitionPolicy.ValidateRename(all,new [] {R(a,"B"),R(b,"A")})==null,"swap allowed");
         Check(PatternDefinitionPolicy.ValidateRename(all,new [] {R(b,"a")})!=null,"case insensitive collision");
         Check(PatternDefinitionPolicy.ValidateRename(all,new [] {R(m,"B")})==null,"groups independent");

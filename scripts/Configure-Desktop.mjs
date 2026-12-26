@@ -39,7 +39,18 @@ function repairRawWindowsPaths(source) {
   });
 }
 
+export function antigravityConfigPaths(env) {
+  const home = path.join(env.USERPROFILE, '.gemini');
+  const current = path.join(home, 'config', 'mcp_config.json');
+  const legacy = path.join(home, 'antigravity', 'mcp_config.json');
+  return isFile(legacy) ? [current, legacy] : [current];
+}
+
 export function configureClaude(file, command, server, runtimeDir, inspectOnly = false) {
+  return configureJson(file, command, server, runtimeDir, inspectOnly, 'claude-desktop');
+}
+
+export function configureJson(file, command, server, runtimeDir, inspectOnly, clientId) {
   const previous = isFile(file) ? fs.readFileSync(file, 'utf8') : null;
   const source = previous?.replace(/^\uFEFF/, '') ?? '{}';
   const parse = text => JSON.parse(text, (_key, value, context) => {
@@ -59,16 +70,16 @@ export function configureClaude(file, command, server, runtimeDir, inspectOnly =
       throw Error('Kiểm tra cú pháp JSON của tệp ' + file);
     }
   }
-  if (!isObject(doc)) throw Error('Cấu hình Claude phải là một đối tượng JSON.');
+  if (!isObject(doc)) throw Error('Cấu hình MCP phải là một đối tượng JSON.');
   if (doc.mcpServers === undefined) doc.mcpServers = {};
-  if (!isObject(doc.mcpServers)) throw Error('Mục mcpServers trong cấu hình Claude không hợp lệ.');
+  if (!isObject(doc.mcpServers)) throw Error('Mục mcpServers trong cấu hình MCP không hợp lệ.');
   if (inspectOnly && !Object.hasOwn(doc.mcpServers, name)) return repaired ? "Needs update" : "Not set up";
   const current = doc.mcpServers[name] ?? {};
-  if (!isObject(current) || (current.env !== undefined && !isObject(current.env))) throw Error('Mục bimTD trong cấu hình Claude không hợp lệ.');
-  const env = { ...current.env, [clientKey]: 'claude-desktop' };
+  if (!isObject(current) || (current.env !== undefined && !isObject(current.env))) throw Error('Mục bimTD trong cấu hình MCP không hợp lệ.');
+  const env = { ...current.env, [clientKey]: clientId };
   if (runtimeDir) env.BIMTD_RUNTIME_DIR = runtimeDir;
   if (!repaired && samePath(current.command, command) && current.args?.length === 1 && samePath(current.args[0], server) &&
-      current.env?.[clientKey] === 'claude-desktop' && (!runtimeDir || samePath(current.env.BIMTD_RUNTIME_DIR, runtimeDir) ||
+      current.env?.[clientKey] === clientId && (!runtimeDir || samePath(current.env.BIMTD_RUNTIME_DIR, runtimeDir) ||
         (inspectOnly && !current.env.BIMTD_RUNTIME_DIR && samePath(process.env.BIMTD_RUNTIME_DIR || runtimeFolder(), runtimeDir)))) return inspectOnly ? "Installed" : undefined;
   if (inspectOnly) return "Needs update";
   doc.mcpServers[name] = { ...current, command, args: [server], env };
@@ -81,7 +92,7 @@ export function configureClaude(file, command, server, runtimeDir, inspectOnly =
       fs.copyFileSync(temporary, file, fs.constants.COPYFILE_EXCL);
       return;
     }
-    if (fs.readFileSync(file, 'utf8') !== previous) throw Error('Claude vừa thay đổi cấu hình. Hãy chạy lại.');
+    if (fs.readFileSync(file, 'utf8') !== previous) throw Error('Ứng dụng vừa thay đổi cấu hình. Hãy chạy lại.');
     const backup = backupName(file);
     fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
     fs.renameSync(temporary, file);
@@ -158,25 +169,26 @@ function main() {
   const server = fileURLToPath(new URL('../server/main.mjs', import.meta.url));
   if (!isFile(server)) throw Error('Không tìm thấy máy chủ MCP: ' + server);
   const report = (state, file) => console.log(process.argv[4] === '--locations' ? [state, server, file].join('\n') : state);
-  if (client === 'claude') {
-    const files = claudeConfigPaths(process.env);
-    const states = files.map(file => configureClaude(file, process.execPath, server, runtimeFolder(), true));
+  if (client === 'claude' || client === 'antigravity') {
+    const files = client === 'claude' ? claudeConfigPaths(process.env) : antigravityConfigPaths(process.env);
+    const app = client === 'claude' ? 'Claude Desktop' : 'Antigravity';
+    const states = files.map(file => configureJson(file, process.execPath, server, runtimeFolder(), true, client + '-desktop'));
     if (inspectOnly) {
       const pending = states.findIndex(state => state !== 'Installed');
       report(pending < 0 ? 'Installed' : states[pending], files[Math.max(0, pending)]);
       return;
     }
     for (const file of files) {
-      const backup = configureClaude(file, process.execPath, server, runtimeFolder());
+      const backup = configureJson(file, process.execPath, server, runtimeFolder(), false, client + '-desktop');
       if (backup) console.log('Bản sao: ' + backup);
-      console.log('Đã kiểm tra cấu hình Claude Desktop: ' + file);
+      console.log('Đã kiểm tra cấu hình ' + app + ': ' + file);
     }
   } else if (client === 'codex') {
     const result = configureCodex(process.execPath, server, inspectOnly);
     if (inspectOnly) { report(result, path.join(codexConfigDirectory(), 'config.toml')); return; }
     const { file } = result;
     console.log('Đã kiểm tra cấu hình Codex: ' + file);
-  } else throw Error('Chọn Claude hoặc Codex.');
+  } else throw Error('Chọn Claude, Codex hoặc Antigravity.');
 }
 
 if (process.argv[1] && path.relative(process.argv[1], fileURLToPath(import.meta.url)) === '') {

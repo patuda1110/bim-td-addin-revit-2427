@@ -1,9 +1,8 @@
 # bimTD for Autodesk Revit
 
-**Kết nối Claude Desktop hoặc Codex Desktop** · Mở **bimTD → About → MCP Server**. Bảng hiển thị trạng thái riêng cho Claude Desktop và Codex Desktop. Bấm **Set Up** bên cạnh ứng dụng bạn dùng. **Installed** nghĩa là cấu hình đã đúng cho bản bimTD này. Sau khi cài, **File locations** hiển thị đường dẫn MCP server và file cấu hình của ứng dụng. Bạn có thể mở lại mục này để sao chép đường dẫn. bimTD tự tìm server trong thư mục cài trên máy đó, ghi cấu hình và khởi động server trong Revit. Thoát hẳn và mở lại ứng dụng đã chọn, rồi hỏi **“Dự án Revit nào đang mở?”**. Nếu đổi thư mục cài hoặc đổi năm Revit, bấm **Update setup** trong phiên bản muốn dùng.
+**Kết nối Claude Desktop, Codex Desktop hoặc Antigravity** · Sau khi cài bimTD, chạy **bimTD-MCP-Setup.exe** để tự tìm và cấu hình các ứng dụng trên máy. Bạn cũng có thể chọn **Set Up** cho từng ứng dụng trong **bimTD → About → MCP Server**. Thoát hẳn rồi mở lại ứng dụng vừa cấu hình. Trong Revit, bấm ▶ nếu server chưa chạy. Kiểm tra dòng **Connected** của ứng dụng đang dùng và hỏi “Dự án Revit nào đang mở?”.
 
-
-[Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
+[Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Bộ cài MCP riêng](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-MCP-Setup.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
 bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
 
@@ -100,7 +99,7 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Tags Check** mở ở chế độ **Entire Project**. Khi bạn bấm **Scan**, công cụ tải dữ liệu toàn dự án để kiểm tra tag, Material Tag và keynote. Quá trình này có thể mất thời gian.
+**Tags Check** mở ở chế độ **Entire Project**. Công cụ chỉ kiểm tra tag, Material Tag và keynote trong các view đã đặt trên sheet. Dùng **Ctrl** hoặc **Shift** để chọn nhiều dòng, bấm **Delete Selected** rồi xác nhận. Các tag đã xóa sẽ biến mất khỏi bảng ngay, không cần quét lại.
 
 Tag có nhiều nhãn đầy đủ giá trị sẽ không bị báo thiếu chỉ vì số dòng chữ khác nhau. Cột **Issue** cho biết lý do cần kiểm tra.
 
@@ -127,7 +126,7 @@ Bấm **Load Set**, chọn bộ cá nhân hoặc bộ Revit, kiểm tra các she
 
 ![Chọn bộ bản vẽ để quét tag](docs/ui/tags-sheet-set.png)
 
-**Annotation Overlaps** · Chọn phạm vi và cặp loại chú thích cần kiểm tra. Bấm **Scan** để tìm các chú thích chồng lên nhau.
+**Annotation Overlaps** · Mặc định chọn **Current Sheet**. Chọn **Current View** nếu chỉ kiểm tra một view. **Entire Project** có thể mất nhiều thời gian. Dùng **Save Pair Set** và **Load Pair Set** để lưu và nạp lại các cặp loại chú thích trên máy. Bấm **Scan** để tìm các chú thích chồng lên nhau.
 
 ![Giao diện Annotation Overlaps](docs/ui/annotation-overlaps.png)
 
@@ -176,7 +175,7 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 ![Giao diện Elements](docs/ui/elements.png)
 
-**Pattern** · Tra cứu kiểu nét, mẫu nét, mẫu tô và vật liệu. Chọn nhiều mục để đổi tên hàng loạt hoặc chọn một vật liệu để sửa **Identity Data**.
+**Pattern** · Tra cứu kiểu nét, mẫu nét, mẫu tô và vật liệu. Cột **Status** cho biết mục nào đang dùng. Bạn có thể chọn tất cả các dòng đang hiển thị hoặc bỏ chọn. Nếu có mục đang dùng trong nhóm cần xóa, bimTD sẽ báo và giữ lại cả nhóm. Chọn nhiều mục để đổi tên hàng loạt hoặc chọn một vật liệu để sửa **Identity Data**.
 
 ![Giao diện Pattern](docs/ui/pattern.png)
 
@@ -206,7 +205,7 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 <summary><strong>About</strong> · MCP Server, Update, Information</summary>
 
-**MCP Server** · Mở bảng để xem thiết lập của từng ứng dụng, hoặc chọn **Start Server** / **Stop Server**. Thanh trạng thái Revit hiện **Connected** khi ứng dụng đã kết nối.
+**MCP Server** · Bấm ▶ để bật hoặc ■ để tắt server. **Installed** cho biết đã có cấu hình, **Connected** cho biết ứng dụng đang kết nối. Thanh trạng thái cạnh phiên bản Revit sẽ báo khi có phiên bản bimTD mới. Để cập nhật, vào **bimTD → About → Update**.
 
 ![Giao diện MCP Server](docs/ui/mcp-server.png)
 

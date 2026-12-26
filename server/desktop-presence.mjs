@@ -18,6 +18,7 @@ export async function desktopParent() {
     '$path=$p.ExecutablePath',
     'if($p.Name -ieq "Claude.exe" -and $path -match "[\\\\/](WindowsApps[\\\\/]Claude_[^\\\\/]+|AnthropicClaude|Programs[\\\\/]Claude|Claude[\\\\/]app-[^\\\\/]+)[\\\\/]" -and $path -notmatch "[\\\\/](cli|resources)[\\\\/]"){ "claude-desktop";break }',
     'if($p.Name -in @("Codex.exe","ChatGPT.exe") -and $path -match "[\\\\/](WindowsApps[\\\\/]OpenAI\\.(Codex|ChatGPT)[^\\\\/]*|Programs[\\\\/](Codex|ChatGPT)|Codex[\\\\/]app-[^\\\\/]+)[\\\\/]" -and $path -notmatch "[\\\\/](resources|vendor)[\\\\/]"){ "codex-desktop";break }',
+    'if($p.Name -match "^(Google )?Antigravity( IDE| 2)?\\.exe$" -and $path -notmatch "[\\\\/](cli|resources)[\\\\/]"){ "antigravity-desktop";break }',
     'if($p.ParentProcessId -eq $ancestor){break}',
     '$ancestor=$p.ParentProcessId}'].join('\n');
   try {
@@ -67,7 +68,7 @@ export function createDesktopPresence(options, { parent = desktopParent, discove
       if (initialized || !info || typeof info.name !== 'string') return;
       const name = info.name.toLowerCase();
       identity = parent().then(app => {
-        if (app !== 'claude-desktop' && app !== 'codex-desktop') return '';
+        if (app !== 'claude-desktop' && app !== 'codex-desktop' && app !== 'antigravity-desktop') return '';
         return (hint === app || name.includes(app.split('-')[0]) || (app === 'codex-desktop' && name.includes('chatgpt'))) ? app : '';
       });
     },

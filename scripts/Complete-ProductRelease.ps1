@@ -55,8 +55,10 @@ try {
             # The installer tests isolate Windows profile variables in their own process.
             & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File .\installer\Verify-MultiSetup.ps1
             if ($LASTEXITCODE) { throw 'Installer verification failed.' }
+            & .\scripts\Pack-McpSetup.ps1
+            $mcpHash=(Get-FileHash -LiteralPath (Join-Path $source 'installer\bimTD-MCP-Setup.exe')).Hash
             $support = & .\scripts\Get-SupportFingerprint.ps1
-            & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $releaseDir -SourceCommit $commit -SetupSha256 (Get-FileHash -LiteralPath $installer).Hash -SupportSha256 $support
+            & .\scripts\New-InternetRelease.ps1 -BuildRoot (Join-Path $source bin) -Destination $releaseDir -SourceCommit $commit -McpSetupSha256 $mcpHash -SetupSha256 (Get-FileHash -LiteralPath $installer).Hash -SupportSha256 $support
         } finally { Pop-Location }
         $uninstallHash = (Get-FileHash -LiteralPath (Join-Path (Split-Path $installer) 'uninstall.exe')).Hash
         [IO.File]::WriteAllText((Join-Path $work 'verified-uninstall.sha256'), $uninstallHash, [Text.Encoding]::ASCII)

@@ -10,17 +10,73 @@ using BimTd.Revit;
 
 partial class TDSheetTests
 {
-    static void CheckTagNavigation()
+    static void CheckPairSets(string dir,string images)
+    {
+        var store=new TagSheetSetStore(Path.Combine(dir,"pairs.json"));
+        var choices=new[]{"Text Notes","Dimensions","Material Tags"}.Select((name,index)=>{
+            var type=typeof(AnnotationOverlapType);
+            var entry=(AnnotationOverlapType)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+            type.GetProperty("Name").SetValue(entry,name,null);
+            type.GetProperty("SetKey",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
+                .SetValue(entry,index.ToString(),null);
+            return entry;
+        }).ToList();
+        var w=new AnnotationOverlapWindow(choices,(scope,pairs)=>{},(result,sheet)=>{},row=>{},store)
+            {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000,ShowActivated=false};
+        try
+        {
+            w.Show();Layout(w);
+            var scopePicker=Named<ComboBox>(w,"Scan scope");
+            Check(scopePicker.SelectedIndex==(int)AnnotationScanScope.CurrentSheet,"Current Sheet default for overlaps");
+            var nameBox=Named<ComboBox>(w,"Pair set name");
+            Action<string> click=caption=>{Descendants<Button>(w).Single(b=>Equals(b.Content,caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(w);};
+            var original=new[]{"0","1","2","0"};
+            nameBox.Text="Default";
+            click("Save Pair Set");
+            Check(Descendants<Button>(w).Single(b=>Equals(b.Content,"Load Pair Set")).IsEnabled,"First save enables loading immediately");
+            store.Save("Office",original);
+            nameBox.Text="Office";
+            click("Load Pair Set");
+            nameBox.Text="Review";
+            click("Save Pair Set");
+            Check(store.Load()["Review"].SequenceEqual(original),"Saved ordered pairs, including repeated categories");
+            if (images!=null) Capture(w,Path.Combine(images,"annotation-overlaps.png"));
+            scopePicker.SelectedIndex=0;w.Width=680;Layout(w);
+            Check(Descendants<TextBlock>(w).Any(t=>t.Text.Contains("For faster scans") && t.IsVisible),"Scope warning");
+            store.Save("Missing",new[]{"0","9999"});
+            nameBox.Text="Missing";click("Load Pair Set");
+            nameBox.Text="Kept";click("Save Pair Set");
+            Check(store.Load()["Kept"].SequenceEqual(original),"Missing categories do not clear current pairs");
+        }
+        finally {w.Close();}
+    }
+
+    static EmptyTagFinding ExampleTag(long id,string reason,string crop)
+    {
+        var type=typeof(EmptyTagFinding);
+        var row=(EmptyTagFinding)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+        Action<string,object> set=(name,value)=>type.GetProperty(name).SetValue(row,value,null);
+        set("Category","Material Tags");set("ElementId",id);set("Reason",reason);
+        set("AnnotationCrop",crop);set("SourceView","Level 1");set("CanOpenSource",true);
+        var sheet=(EmptyTagSheet)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(EmptyTagSheet));
+        typeof(EmptyTagSheet).GetProperty("Number").SetValue(sheet,"A-101",null);
+        typeof(EmptyTagSheet).GetProperty("Name").SetValue(sheet,"Floor plan",null);
+        row.SetSheets(new[]{sheet});
+        return row;
+    }
+
+    static void CheckTagNavigation(string images)
     {
         AnnotationScanScope? requested=null;
-        var window=new EmptyTagsWindow(scope=>requested=scope,(row,sheet)=>{},row=>{},action=>{})
+        EmptyTagFinding[] deleted=null;
+        var window=new EmptyTagsWindow(scope=>requested=scope,(row,sheet)=>{},row=>{},action=>{},null,rows=>deleted=rows)
             {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000,ShowActivated=false};
         try
         {
             window.Show(); Layout(window);
             var picker=Named<ComboBox>(window,"Scan scope");
             var scan=Named<Button>(window,"Scan");
-            Func<bool> warning=()=>Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text=="Loading the entire project may take a while.");
+            Func<bool> warning=()=>Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text=="Checking all placed views may take a while.");
             Check(!requested.HasValue && warning() && scan.IsEnabled,"Warn about Entire Project without starting a scan");
             scan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(requested==AnnotationScanScope.EntireProject,"Default scan is Entire Project");
@@ -57,6 +113,19 @@ partial class TDSheetTests
             }
             release(grid);
             Check(window.SelectedFinding==null && !grid.CurrentCell.IsValid,"Blank space clears the selection");
+            var sample=new[]{ExampleTag(403308,"Blank","Inside"),ExampleTag(403309,"Check leader - outside host","Outside"),
+                ExampleTag(403311,"Varies - different","Not cropped")};
+            picker.SelectedIndex=(int)AnnotationScanScope.EntireProject;
+            window.ShowResults(new EmptyTagScan(sample,0));Layout(window);
+            grid.SelectedItems.Add(sample[0]);grid.SelectedItems.Add(sample[2]);Layout(window);
+            Check(window.SelectedFinding==null && grid.SelectedItems.Count==2,"Multi selection disables single-tag navigation");
+            if(images!=null)Capture(window,Path.Combine(images,"empty-tags.png"));
+            Descendants<Button>(window).Single(b=>Equals(b.Content,"Delete Selected (2)")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(deleted.Length==2 && grid.Items.Count==3,"Delete waits for a committed result");
+            window.RemoveResults(deleted);Layout(window);
+            Check(grid.Items.Count==1 && grid.Items[0]==sample[1] && sample[1].Number==1,"Refresh only deleted results");
+            window.RemoveResults(new[]{sample[1]});
+            Check(grid.Items.Count==0 && requested==AnnotationScanScope.EntireProject,"Empty without a new scan");
         }
         finally { window.Close(); }
     }
@@ -196,7 +265,8 @@ partial class TDSheetTests
         foreach (var head in new[]{new Point(-4,2),new Point(10,1),new Point(0,-3),new Point(0,9)})
             Check(TagAnnotationCrop.Position(annotation,head)=="Outside", "Outside annotation crop");
         Check(TagAnnotationCrop.Position(Rect.Empty,new Point())=="Unknown", "Missing annotation boundary");
-        CheckTagNavigation();
+        CheckPairSets(dir,images);
+        CheckTagNavigation(images);
         CheckSetActions(dir,images);
         Console.WriteLine("PASS Tags Check scan defaults, project warning, navigation selection, annotation crop edges and margins, labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
     }

@@ -33,7 +33,15 @@ namespace BimTd.Revit
         bool lastConnected, lastWaiting;
         static string State(bool connected, bool waiting)
         { return connected ? "Connected" : waiting ? "Waiting for client" : "Disconnected"; }
+        internal string Installed,Available;
         string lastYear;
+        internal static string Notice(string installed,string available,bool compact)
+        {
+            if (String.IsNullOrEmpty(installed)) return "";
+            string current=" | bimTD "+installed;
+            if (String.IsNullOrEmpty(available)) return current;
+            return current+"  |  "+(compact ? available : "Version "+available+" available")+"  →  About > Update";
+        }
         internal static string Text(bool connected, string year, bool waiting = false)
         { return Prefix + State(connected, waiting) + " | Revit: " + year; }
 
@@ -49,8 +57,7 @@ namespace BimTd.Revit
                 if (IsWindow(label)) ShowWindow(label, 0);
                 return;
             }
-            var text = Text(connected, year, waiting);
-            if (text == lastText && (DateTime.UtcNow - lastRefresh).TotalMilliseconds < 300) return;
+            if ((DateTime.UtcNow - lastRefresh).TotalMilliseconds < 300) return;
             lastRefresh = DateTime.UtcNow;
             if (main == IntPtr.Zero || !IsWindow(main)) return;
             if (!IsWindow(host))
@@ -61,7 +68,10 @@ namespace BimTd.Revit
             }
             Rect client, screen;
             if (!GetClientRect(host, out client) || !GetWindowRect(host, out screen)) return;
-            int reserve = (int)Math.Round(320 * Math.Max(1, GetDpiForWindow(host) / 96.0));
+            var scale=Math.Max(1, GetDpiForWindow(host) / 96.0);
+            int availableWidth=(int)((client.Right-8)/scale);
+            int reserve=(int)Math.Ceiling((availableWidth>=875 ? 875 : availableWidth>=720 ? 720 : availableWidth>=470 ? 470 : 320)*scale);
+            int baseWidth=(int)Math.Ceiling(320*scale);
             int occupiedRight = 0;
             EnumChildWindows(host, (window, unused) =>
             {
@@ -77,9 +87,14 @@ namespace BimTd.Revit
                     if (String.IsNullOrWhiteSpace(caption.ToString())) return true;
                 }
                 if (GetWindowRect(window, out bounds) && bounds.Right > screen.Left + 8 && bounds.Left < screen.Left + 8 + reserve)
-                    occupiedRight = Math.Max(occupiedRight, bounds.Right - screen.Left);
+                {
+                    if (bounds.Left-screen.Left-8<baseWidth) occupiedRight=Math.Max(occupiedRight,bounds.Right-screen.Left);
+                    else reserve=Math.Min(reserve,bounds.Left-screen.Left-8);
+                }
                 return true;
             }, IntPtr.Zero);
+            var notice=Notice(reserve>=470*scale ? Installed : null,reserve>=720*scale ? Available : null,reserve<875*scale);
+            var text=Text(connected,year,waiting)+notice;
             bool show = IsWindowVisible(host) && HasSpace(client.Right, client.Bottom, reserve, occupiedRight);
             if (!show)
             {
@@ -98,6 +113,14 @@ namespace BimTd.Revit
             {
                 SetWindowText(label, text);
                 SetStatusText(statusText, connected, year, dark, waiting);
+                if (notice.Length!=0)
+                {
+                    var parts=notice.Split(new[]{"  |  "},StringSplitOptions.None);
+                    statusText.Inlines.Add(new Run(parts[0]));
+                    if (parts.Length==2) statusText.Inlines.Add(new Run("  |  "+parts[1]) {
+                        FontWeight=FontWeights.SemiBold,
+                        Foreground=new SolidColorBrush(dark==true ? Color.FromRgb(255,191,99) : Color.FromRgb(176,74,6)) });
+                }
                 lastText = text; lastDarkBackground = dark;
             }
             int lineHeight = (int)Math.Round(20 * Math.Max(1, GetDpiForWindow(host) / 96.0));

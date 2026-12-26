@@ -11,6 +11,7 @@ namespace BimTd.Revit
         public string ClassKey { get; set; }
         public string Group { get; set; }
         public string Details { get; set; }
+        public bool InUse { get; set; }
         public bool Protected { get; set; }
         public string ProtectedReason { get; set; }
     }
@@ -112,6 +113,8 @@ namespace BimTd.Revit
                 if (definition.ClassKey == MaterialKey) return "Material deletion is not available in Pattern.";
                 string error = ValidateSnapshot(current, definition.Id, definition.Name, definition.ClassKey, definition.Group);
                 if (error != null) return error;
+                if (current.Any(item => item.Id == definition.Id && item.InUse))
+                    return definition.Name + " is in use. Nothing was deleted.";
                 if (!ids.Add(definition.Id)) return "A definition was included more than once.";
             }
             return null;

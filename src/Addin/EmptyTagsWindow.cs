@@ -21,20 +21,22 @@ namespace BimTd.Revit
         readonly Button scanButton = AnnotationScanControls.ScanButton();
         readonly TextBlock summary = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-        readonly TextBlock emptyText = new TextBlock { Text = "Click Scan to check tags, material tags and keynotes.",
+        readonly TextBlock emptyText = new TextBlock { Text = "Click Scan to check tags in views placed on sheets.",
             Foreground = Brushes.DimGray, VerticalAlignment = VerticalAlignment.Center };
         readonly StackPanel empty = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         readonly Button openView = ActionButton("Go to View");
         readonly Button openSheet = ActionButton("Go to Sheet");
+        readonly Button delete = ActionButton("Delete Selected");
+        int unreadable;
         string scanWarning;
         bool busy;
 
         internal ElementId ActiveViewId { get; private set; }
-        internal EmptyTagFinding SelectedFinding { get { return table.SelectedItem as EmptyTagFinding; } }
+        internal EmptyTagFinding SelectedFinding { get { return table.SelectedItems.Count==1 ? table.SelectedItem as EmptyTagFinding : null; } }
 
         internal EmptyTagsWindow(Action<AnnotationScanScope> scan, Action<EmptyTagFinding, EmptyTagSheet> navigate,
-            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets, Action<string> copyId = null)
+            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets, Action<string> copyId = null, Action<EmptyTagFinding[]> deleteTags = null)
         {
             table = CreateTable(copyId ?? CopyId);
             Title = "bimTD - Tags Check";
@@ -83,7 +85,7 @@ namespace BimTd.Revit
             toolbar.Children.Add(summary);
             var projectNote = new TextBlock
             {
-                Text = "Loading the entire project may take a while.",
+                Text = "Checking all placed views may take a while.",
                 Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontSize = 12,
                 TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
                 Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
@@ -115,6 +117,13 @@ namespace BimTd.Revit
             openView.ToolTip = "Locate the tag in its source view without changing the crop.";
             navigation.Children.Add(openView);
             navigation.Children.Add(openSheet);
+            delete.Margin=new Thickness(8,0,0,0);
+            delete.ToolTip="Delete the selected tags only. Use Ctrl or Shift to select multiple rows.";
+            delete.Click+=(sender,args)=> {
+                var rows=table.SelectedItems.Cast<EmptyTagFinding>().ToArray();
+                if (!busy && rows.Length>0 && deleteTags!=null) deleteTags(rows);
+            };
+            navigation.Children.Add(delete);
             actions.Children.Add(navigation);
             Grid.SetRow(actions, 2);
             layout.Children.Add(actions);
@@ -126,7 +135,7 @@ namespace BimTd.Revit
                 Close();
             };
             table.SelectionChanged += (sender, args) => UpdateActions();
-            RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding), openView, openSheet);
+            RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding), openView, openSheet, delete);
             scope.SelectionChanged+=(sender,args)=>
             {
                 var selectedScope=(AnnotationScanScope)scope.SelectedIndex;
@@ -154,7 +163,7 @@ namespace BimTd.Revit
             SetError(null);
             empty.Visibility=Visibility.Visible;
             bool needsSheets=(AnnotationScanScope)scope.SelectedIndex==AnnotationScanScope.SheetSet && sheetCount==0;
-            emptyText.Text=needsSheets ? "Choose sheets or load a saved set." : "Click Scan to check tags, material tags and keynotes.";
+            emptyText.Text=needsSheets ? "Choose sheets or load a saved set." : "Click Scan to check tags in views placed on sheets.";
             summary.Text="Tags Check";
             SetBusy(busy);
         }
@@ -177,6 +186,7 @@ namespace BimTd.Revit
 
         internal void ShowResults(EmptyTagScan result)
         {
+            unreadable=result.UnreadableTagCount;
             int count = result.Findings.Count;
             for (int i = 0; i < count; i++) result.Findings[i].Number = i + 1;
             summary.Text = "Tag issues: " + count.ToString("N0");
@@ -189,6 +199,13 @@ namespace BimTd.Revit
             table.ItemsSource = result.Findings;
             RevitTableLayout.ClearSelection(table);
             UpdateActions();
+        }
+
+        internal void RemoveResults(EmptyTagFinding[] removed)
+        {
+            var deleted=new System.Collections.Generic.HashSet<EmptyTagFinding>(removed);
+            var remaining=table.ItemsSource.Cast<EmptyTagFinding>().Where(row=>!deleted.Contains(row)).ToList();
+            ShowResults(new EmptyTagScan(remaining,unreadable));
         }
 
         internal void SetBusy(bool value)
@@ -216,6 +233,8 @@ namespace BimTd.Revit
         void UpdateActions()
         {
             var finding = SelectedFinding;
+            delete.IsEnabled=!busy && table.SelectedItems.Count>0;
+            delete.Content=table.SelectedItems.Count>0 ? "Delete Selected ("+table.SelectedItems.Count+")" : "Delete Selected";
             var canOpenSheet = finding != null && finding.Sheets.Any(sheet => sheet.Id != ActiveViewId);
             openView.IsEnabled = !busy && finding != null && finding.CanOpenSource;
             openSheet.IsEnabled = !busy && canOpenSheet;
@@ -262,7 +281,7 @@ namespace BimTd.Revit
         static DataGrid CreateTable(Action<string> copyId)
         {
             var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
-                CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Single, SelectionUnit = DataGridSelectionUnit.FullRow,
+                CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Extended, SelectionUnit = DataGridSelectionUnit.FullRow,
                 HeadersVisibility = DataGridHeadersVisibility.Column, BorderThickness = new Thickness(0), Background = Brushes.White,
                 EnableRowVirtualization = true };
             grid.Columns.Add(TextColumn("No.", "Number", 48));

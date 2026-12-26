@@ -58,6 +58,15 @@ class CoreTests
                 using (var first = OpenDesktop(ep, "claude-desktop"))
                 {
                     var second = OpenDesktop(ep, "codex-desktop");
+                    using (var third = OpenDesktop(ep, "antigravity-desktop"))
+                    {
+                        Assert(SpinWait.SpinUntil(() => host.IsConnected("antigravity-desktop") &&
+                            host.IsConnected("claude-desktop") && host.IsConnected("codex-desktop"), 2000),
+                            "All three desktop clients can be connected at once");
+                    }
+                    Assert(SpinWait.SpinUntil(() => !host.IsConnected("antigravity-desktop") &&
+                        host.IsConnected("codex-desktop") && host.IsConnected("claude-desktop"), 2000),
+                        "Closing one desktop clears only its own status");
                     first.Close();
                     Assert(host.HasDesktopClient, "One remaining desktop keeps the status connected");
                     second.Close();

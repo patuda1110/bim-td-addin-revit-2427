@@ -105,7 +105,7 @@ class InformationWindowTests
             key => Task.FromResult(new DesktopSetupInfo(key == "claude" || configured ? "Installed" : "Needs update",
                 @"D:\Revit Tools\bimTD\server\main.mjs", key == "claude" ? @"C:\Profiles\Claude\claude_desktop_config.json" : @"C:\Profiles\Codex\config.toml")),
             key => { Check(key == "codex", "Only the chosen client is configured"); configured = running = true; writes++; return Task.FromResult(0); },
-            () => running, () => { running = !running; toggles++; });
+            () => running, () => { running = !running; toggles++; }, id=>id!="codex-desktop");
         mcp.ShowActivated = false; mcp.Left = -20000; mcp.Top = -20000; mcp.Show();
         WaitFor(() => HasText(mcp, "Installed") && HasText(mcp, "Needs update"));
         var labels = VisibleText(mcp).ToList();
@@ -117,8 +117,11 @@ class InformationWindowTests
         fix.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         WaitFor(() => !fix.IsEnabled && HasText(mcp, "reopen Codex Desktop"));
         Check(writes == 1 && running, "Corrected setup is rechecked and the listener is running");
-        var locations = ((StackPanel)row.Parent).Children.OfType<Expander>().Last();
+        var locations = ((StackPanel)row.Parent).Children.OfType<Expander>().ElementAt(1);
         var paths = (TextBox)locations.Content;
+        Check(HasText(mcp,"Antigravity"),"Antigravity setup");
+        WaitFor(()=>VisibleText(mcp).Count(text=>text.Text=="Connected")==2);
+        Check(VisibleText(mcp).Count(text=>text.Text=="Not connected")==1,"Separate live sessions");
         Check(locations.IsExpanded && paths.IsReadOnly && paths.Text.Contains(@"D:\Revit Tools\bimTD\server\main.mjs") &&
             paths.Text.Contains(@"C:\Profiles\Codex\config.toml"), "Verified setup displays both selectable file locations");
         if (args.Length > 0) Capture(mcp, Path.Combine(Path.GetDirectoryName(args[0]), "mcp-server.png"));

@@ -50,10 +50,57 @@ namespace BimTd.Revit
                     ? EmptyTagService.ScanSheets(document,sheetIds)
                     : EmptyTagService.Scan(document,new AnnotationScanTarget(ui.ActiveGraphicalView ?? ui.ActiveView,scope)))),
                 (finding, sheet) => Queue(ui => Navigate(ui, finding, sheet)), TrackSelection,
-                action => Queue(ui => ChooseSheets(action)));
+                action => Queue(ui => ChooseSheets(action)), null, rows => Queue(ui => DeleteTags(rows)));
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             externalEvent = ExternalEvent.Create(this);
             window.Closed += (sender, args) => Dispose();
+        }
+
+        void DeleteTags(EmptyTagFinding[] rows)
+        {
+            if (rows.Length==0) return;
+            var dialog=ButtonDialog.Create("Tags Check");
+            dialog.MainInstruction="Delete "+rows.Length+(rows.Length==1 ? " selected tag?" : " selected tags?");
+            dialog.MainContent="Only the selected annotations will be removed. Their hosts will stay in the project.";
+            dialog.ExpandedContent=String.Join(", ",rows.Select(row=>row.ElementId.ToString()));
+            dialog.CommonButtons=TaskDialogCommonButtons.Yes|TaskDialogCommonButtons.No;
+            dialog.DefaultButton=TaskDialogResult.No;
+            if (dialog.Show()!=TaskDialogResult.Yes) return;
+            DeleteSelected(document,rows);
+            window.RemoveResults(rows);
+        }
+
+        internal static void DeleteSelected(Document model,EmptyTagFinding[] rows)
+        {
+            if (model.IsReadOnly || rows.Length==0) throw new InvalidOperationException("Select tags in an editable project.");
+            var ids=new System.Collections.Generic.HashSet<ElementId>();
+            foreach (var row in rows)
+            {
+                var tag=model.GetElement(row.TagId);
+                if (tag==null) continue;
+                if (!(tag is IndependentTag || tag is SpatialElementTag) || tag.UniqueId!=row.TagUniqueId)
+                    throw new InvalidOperationException("A selected tag has changed. No tags were deleted.");
+                if (tag.Pinned) throw new InvalidOperationException("Tag "+row.ElementId+" is pinned. No tags were deleted.");
+                ids.Add(tag.Id);
+            }
+            if (ids.Count==0) return;
+            using (var tx=new Transaction(model,"bimTD - Delete selected tags"))
+            {
+                if (tx.Start()!=TransactionStatus.Started) throw new InvalidOperationException("Could not begin tag deletion.");
+                try
+                {
+                    var removed=model.Delete(ids.ToList());
+                    if (!ids.SetEquals(removed))
+                        throw new InvalidOperationException("Revit would also change other elements. No tags were deleted.");
+                    if (tx.Commit()!=TransactionStatus.Committed)
+                        throw new InvalidOperationException("Revit did not commit the deletion. The list was kept.");
+                }
+                catch
+                {
+                    if (tx.GetStatus()==TransactionStatus.Started) tx.RollBack();
+                    throw;
+                }
+            }
         }
 
         void ChooseSheets(TagSetAction action)

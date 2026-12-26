@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claudeConfigPath, claudeConfigPaths, configureClaude } from '../scripts/Configure-Desktop.mjs';
+import { claudeConfigPath, claudeConfigPaths, configureClaude, configureJson, antigravityConfigPaths } from '../scripts/Configure-Desktop.mjs';
 
 function directory(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bimtd-desktop-'));
@@ -127,5 +127,25 @@ test('the Windows launcher from the exported package dispatches both CHOICE valu
     });
     assert.equal(launched.status, 0, launched.stdout + launched.stderr);
     assert.ok(launched.stdout.includes('Client=' + client), launched.stdout);
+  }
+});
+
+test('Antigravity configuration follows the user profile, keeps other MCPs and detects legacy settings',t=>{
+  const root=directory(t);
+  const env={USERPROFILE:path.join(root,'Agent user')};
+  const current=path.join(env.USERPROFILE,'.gemini','config','mcp_config.json');
+  const legacy=path.join(env.USERPROFILE,'.gemini','antigravity','mcp_config.json');
+  assert.deepEqual(antigravityConfigPaths(env),[current]);
+  fs.mkdirSync(path.dirname(legacy),{recursive:true});
+  fs.writeFileSync(legacy,JSON.stringify({mcpServers:{other:{command:'keep'}}}));
+  assert.deepEqual(antigravityConfigPaths(env),[current,legacy]);
+  const config=(file,read)=>configureJson(file,'node','xyz.mjs','runtime',read,'antigravity-desktop');
+  for(const file of [current,legacy]){
+    assert.equal(config(file,true),'Not set up');
+    config(file,false);
+    assert.equal(config(file,true),'Installed');
+    const {mcpServers}=JSON.parse(fs.readFileSync(file));
+    assert.equal(mcpServers['bim-td-revit'].env.BIMTD_MCP_CLIENT,'antigravity-desktop');
+    if(file===legacy)assert.equal(mcpServers.other.command,'keep');
   }
 });

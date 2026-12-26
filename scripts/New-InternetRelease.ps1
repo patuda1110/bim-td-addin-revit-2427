@@ -4,6 +4,7 @@ param(
     [Parameter(ParameterSetName='Release')][string]$BuildRoot,
     [Parameter(ParameterSetName='Release')][string]$SourceCommit,
     [Parameter(ParameterSetName='Release')][string]$SetupSha256,
+    [Parameter(ParameterSetName='Release')][string]$McpSetupSha256,
     [Parameter(ParameterSetName='Release')][string]$SupportSha256,
     [Parameter(ParameterSetName='Release',Mandatory=$true)][string]$Destination,
     [Parameter(ParameterSetName='Initialize',Mandatory=$true)][switch]$InitializeSigningKey
@@ -122,6 +123,10 @@ try {
         $manifest.sourceCommit = $SourceCommit
         $manifest.setupSha256 = $SetupSha256
         $manifest.supportSha256 = $SupportSha256
+        if ($McpSetupSha256) {
+            if ($McpSetupSha256 -cnotmatch '^[A-F0-9]{64}$') { throw 'Invalid MCP setup digest.' }
+            $manifest.mcpSetupSha256 = $McpSetupSha256
+        }
     }
     $payload = $manifest | ConvertTo-Json -Depth 5 -Compress
     $bytes = $utf8.GetBytes($payload)

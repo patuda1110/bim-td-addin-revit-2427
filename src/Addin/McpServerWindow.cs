@@ -13,23 +13,31 @@ namespace BimTd.Revit
         readonly Func<bool> running;
         readonly Button toggle;
         readonly TextBlock message = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        readonly Func<string,bool> connected;
+        readonly System.Windows.Threading.DispatcherTimer timer=new System.Windows.Threading.DispatcherTimer();
+        readonly TextBlock listener=new TextBlock {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(9,0,0,0)};
         bool installing;
 
-        internal McpServerWindow(Func<string, Task<DesktopSetupInfo>> inspect, Func<string, Task> configure, Func<bool> running, Action toggleServer)
+        internal McpServerWindow(Func<string, Task<DesktopSetupInfo>> inspect, Func<string, Task> configure, Func<bool> running, Action toggleServer, Func<string,bool> connected=null)
         {
             this.inspect = inspect;
             this.configure = configure;
             this.running = running;
+            this.connected=connected ?? (id=>false);
+            timer.Interval=TimeSpan.FromMilliseconds(750);
+            Loaded+=(s,e)=>timer.Start();
+            Closed+=(s,e)=>timer.Stop();
             Title = "bimTD - MCP Server";
-            Width = 420; MinWidth = 340;
+            Width = 470; MinWidth = 425; MaxHeight=SystemParameters.WorkArea.Height*0.9;
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
             Background = SystemColors.WindowBrush;
             var body = new StackPanel { Margin = new Thickness(18) };
-            body.Children.Add(new TextBlock { Text = "Desktop setup", FontWeight = FontWeights.SemiBold, FontSize = 16 });
+            body.Children.Add(new TextBlock { Text = "Desktop agents", FontWeight = FontWeights.SemiBold, FontSize = 16 });
             AddClient(body, "Claude Desktop", "claude");
             AddClient(body, "Codex Desktop", "codex");
+            AddClient(body, "Antigravity", "antigravity");
             body.Children.Add(message);
             var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
             toggle = ActionButton();
@@ -41,21 +49,42 @@ namespace BimTd.Revit
                 catch (Exception ex) { ShowMessage(ex.Message, true); }
             };
             footer.Children.Add(toggle);
+            footer.Children.Add(listener);
             PreviewKeyDown += (s, e) => {
                 if (e.Key == System.Windows.Input.Key.Escape && !installing) { e.Handled = true; Close(); }
             };
             body.Children.Add(footer);
-            Content = body;
+            Content = new ScrollViewer { Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
             Closing += (s, e) => { if (installing) e.Cancel = true; };
         }
 
         void AddClient(StackPanel body, string label, string key)
         {
             var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            string geometry=key=="claude" ? "M12,2 V22 M2,12 H22 M5,5 L19,19 M5,19 L19,5 M8,3 L16,21 M3,16 L21,8" :
+                key=="codex" ? "M8,6 L2,12 L8,18 M16,6 L22,12 L16,18 M14,3 L10,21" :
+                "M2,19 C9,15 8,4 12,4 C16,4 15,15 22,19 M8,15 Q12,20 16,15";
+            var icon=new System.Windows.Shapes.Path {Data=Geometry.Parse(geometry),StrokeThickness=2,
+                Stroke=new SolidColorBrush(Color.FromRgb(198,90,17)),Width=26,Height=26,VerticalAlignment=VerticalAlignment.Center,
+                Margin=new Thickness(0,0,9,0),StrokeLineJoin=PenLineJoin.Round};
+            row.Children.Add(icon);
             var action = ActionButton();
             action.Content = "Set Up"; action.IsEnabled = false;
             System.Windows.Automation.AutomationProperties.SetName(action, label + " setup");
             DockPanel.SetDock(action, Dock.Right); row.Children.Add(action);
+            var live=new TextBlock { VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,
+                FontWeight=FontWeights.SemiBold,MinWidth=102, Margin=new Thickness(4,0,8,0),
+                ToolTip="Connected means this app has an active MCP session with this Revit process." };
+            DockPanel.SetDock(live,Dock.Right);
+            row.Children.Add(live);
+            Action refresh=()=>{
+                bool online=running() && connected(key+"-desktop");
+                live.Text=online ? "Connected" : "Not connected";
+                live.Foreground=online ? Brushes.ForestGreen : Brushes.DimGray;
+            };
+            timer.Tick+=(s,e)=>refresh();
+            toggleRefresh+=refresh;
+            refresh();
             var details = new StackPanel();
             details.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold });
             var status = new TextBlock { Text = "Checking…", Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap };
@@ -63,7 +92,9 @@ namespace BimTd.Revit
             var paths = new TextBox { IsReadOnly = true, BorderThickness = new Thickness(0),
                 Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 2, 0, 0) };
             var locations = new Expander { Header = "File locations", Content = paths, Visibility = Visibility.Collapsed };
+            locations.Margin=new Thickness(32,0,0,4);
             body.Children.Add(locations);
+            body.Children.Add(new Border { Height=1, Background=SystemColors.ControlLightBrush });
             ContentRendered += async (s, e) => await Refresh(key, status, action, locations, paths);
             action.Click += async (s, e) => {
                 if (installing || !action.IsEnabled) return;
@@ -110,9 +141,12 @@ namespace BimTd.Revit
             }
         }
 
+        Action toggleRefresh;
         void SetListenerLabel()
         {
             bool started = running();
+            listener.Text=started ? "Server running" : "Server stopped";
+            if (toggleRefresh!=null) toggleRefresh();
             string name = started ? "Stop Server" : "Start Server";
             toggle.Content = new Image { Source = McpServerIcon.ForListener(started), Width = 16, Height = 16 };
             toggle.ToolTip = name;

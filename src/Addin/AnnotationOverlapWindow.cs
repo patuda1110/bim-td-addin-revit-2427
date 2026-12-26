@@ -33,6 +33,11 @@ namespace BimTd.Revit
         readonly ComboBox scope = AnnotationScanControls.ScopePicker();
         readonly Button scanButton = AnnotationScanControls.ScanButton();
         readonly Button addPair = ActionButton("Annotation Pair");
+        readonly Button savePairs=ActionButton("Save Pair Set");
+        readonly Button loadPairs=ActionButton("Load Pair Set");
+        readonly ComboBox pairName=new ComboBox { IsEditable=true,Width=152,Height=30,VerticalContentAlignment=VerticalAlignment.Center,
+            ToolTip="Type a new name or choose a saved pair set.",Margin=new Thickness(0,0,8,0) };
+        readonly TagSheetSetStore pairStore;
         readonly StackPanel pairRows = new StackPanel();
         readonly IList<SheetViewSearchChoice<AnnotationOverlapType>> annotationChoices;
         readonly Button openSheet = ActionButton("Go to Sheet");
@@ -46,9 +51,11 @@ namespace BimTd.Revit
 
         internal AnnotationOverlapWindow(IList<AnnotationOverlapType> annotationTypes,
             Action<AnnotationScanScope, AnnotationOverlapPairs> scan, Action<AnnotationOverlapFinding, bool> go,
-            Action<AnnotationOverlapFinding> trackSelection)
+            Action<AnnotationOverlapFinding> trackSelection, TagSheetSetStore store=null)
         {
             navigate = go;
+            pairStore=store ?? new TagSheetSetStore(System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BIM TD","AnnotationPairs.json"));
             annotationChoices = annotationTypes.Select(type => new SheetViewSearchChoice<AnnotationOverlapType>(type, type.Name)).ToArray();
             Title = "bimTD - Annotation Overlaps";
             Width = 1110;
@@ -71,7 +78,7 @@ namespace BimTd.Revit
             DockPanel.SetDock(heading, Dock.Top);
             layout.Children.Add(heading);
 
-            var scanControls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 8) };
+            var scanControls = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 8) };
             scanControls.Children.Add(scope);
             scanControls.Children.Add(scanButton);
             heading.Children.Insert(1, scanControls);
@@ -86,11 +93,29 @@ namespace BimTd.Revit
             AutomationProperties.SetName(addPair, "Add annotation pair");
             addPair.Click += (sender, args) => AddPair(null);
             scanControls.Children.Add(addPair);
-            heading.Children.Insert(2, new ScrollViewer { MaxHeight = 110, Content = pairRows,
+            scope.SelectedIndex=(int)AnnotationScanScope.CurrentSheet;
+            var presets=new StackPanel { Orientation=Orientation.Horizontal, VerticalAlignment=VerticalAlignment.Center };
+            presets.Children.Add(new TextBlock {Text="Pair set", VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,6,0)});
+            AutomationProperties.SetName(pairName,"Pair set name");
+            presets.Children.Add(pairName);
+            presets.Children.Add(savePairs);
+            presets.Children.Add(loadPairs);
+            scanControls.Children.Add(presets);
+            var warning=Notice();
+            warning.Foreground=Accent;
+            warning.Text="Entire Project may take a while. For faster scans, use Current Sheet or Current View.";
+            warning.TextWrapping=TextWrapping.Wrap;
+            scope.SelectionChanged+=(s,e)=>warning.Visibility=scope.SelectedIndex==(int)AnnotationScanScope.EntireProject
+                ? Visibility.Visible : Visibility.Collapsed;
+            heading.Children.Insert(2,warning);
+            savePairs.Click+=(s,e)=>EditSet(true);
+            loadPairs.Click+=(s,e)=>EditSet(false);
+            try { RefreshSets(); } catch(Exception error) { SetStatus(error.Message,true); }
+            heading.Children.Insert(3, new ScrollViewer { MaxHeight = 110, Content = pairRows,
                 Margin = new Thickness(0, 0, 0, 3), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-            var textCategory = new ElementId(BuiltInCategory.OST_TextNotes);
-            AddPair(annotationTypes.FirstOrDefault(type => type.CategoryId == textCategory) ?? annotationTypes.FirstOrDefault());
+            var textCategory = ((long)BuiltInCategory.OST_TextNotes).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            AddPair(annotationTypes.FirstOrDefault(type => type.SetKey == textCategory) ?? annotationTypes.FirstOrDefault());
 
             var close = ActionButton("Close");
             close.Margin = new Thickness(0);
@@ -199,6 +224,9 @@ namespace BimTd.Revit
             scope.IsEnabled = addPair.IsEnabled = pairRows.IsEnabled = !working;
             scanButton.IsEnabled = !working && pairRows.Children.OfType<OverlapPairRow>()
                 .All(row => row.First.Choice != null && row.Second.Choice != null);
+            savePairs.IsEnabled=scanButton.IsEnabled;
+            loadPairs.IsEnabled=!working && pairName.Items.Count>0;
+            pairName.IsEnabled=!working;
             openSheet.IsEnabled = !working && finding != null && finding.HasSheet && finding.SheetId != ActiveViewId;
             openView.IsEnabled = !working && finding != null && finding.CanOpenView && finding.ViewId != ActiveViewId;
         }
@@ -210,9 +238,53 @@ namespace BimTd.Revit
             navigate(finding, sheet);
         }
 
-        void AddPair(AnnotationOverlapType initial)
+        void RefreshSets()
         {
-            var row = new OverlapPairRow(annotationChoices, initial);
+            pairName.ItemsSource=pairStore.Load().Keys.OrderBy(n=>n,StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        void EditSet(bool save)
+        {
+            try
+            {
+                string name=pairName.Text.Trim();
+                if (name.Length==0) throw new InvalidOperationException(save ? "Enter a name for this pair set." : "Choose a saved pair set.");
+                var sets=pairStore.Load();
+                if (save)
+                {
+                    if (sets.ContainsKey(name) && MessageBox.Show(this,"Replace the saved pairs in "+name+"?",
+                        Title,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                    var keys=pairRows.Children.OfType<OverlapPairRow>().SelectMany(row=>new[]{
+                        row.First.Choice.Value.SetKey,row.Second.Choice.Value.SetKey}).ToArray();
+                    pairStore.Save(name,keys);
+                    RefreshSets();
+                    pairName.Text=name;
+                    UpdateActions();
+                    SetStatus("Saved "+name+" on this computer.",false);
+                    return;
+                }
+                string[] ids;
+                if (!sets.TryGetValue(name,out ids) || ids.Length==0 || ids.Length%2!=0)
+                    throw new InvalidOperationException("Choose a valid saved pair set.");
+                var choices=annotationChoices.ToDictionary(item=>item.Value.SetKey,item=>item.Value);
+                if (ids.Any(id=>id==null || !choices.ContainsKey(id)))
+                    throw new InvalidOperationException("A category in this set is unavailable in this project. Current pairs were kept.");
+                pairRows.Children.Clear();
+                for (int i=0;i<ids.Length;i+=2) AddPair(choices[ids[i]],choices[ids[i+1]]);
+                table.ItemsSource=null;
+                summary.Text="Annotation Overlaps";
+                details.Visibility=Visibility.Collapsed;
+                empty.Text="Select Scan to find overlaps.";
+                empty.Visibility=Visibility.Visible;
+                UseEmptyWidths(true);
+                SetStatus("Loaded "+name+". Click Scan to check these pairs.",false);
+            }
+            catch (Exception error) { SetStatus(error.Message,true); }
+        }
+
+        void AddPair(AnnotationOverlapType initial,AnnotationOverlapType second=null)
+        {
+            var row = new OverlapPairRow(annotationChoices, initial,second ?? initial);
             pairRows.Children.Add(row);
             row.First.SelectionChanged += (sender, args) => UpdateActions();
             row.Second.SelectionChanged += (sender, args) => UpdateActions();
@@ -237,12 +309,12 @@ namespace BimTd.Revit
             internal readonly SheetViewSearchCombo<AnnotationOverlapType> Second;
             internal readonly Button Remove;
 
-            internal OverlapPairRow(IList<SheetViewSearchChoice<AnnotationOverlapType>> types, AnnotationOverlapType initial)
+            internal OverlapPairRow(IList<SheetViewSearchChoice<AnnotationOverlapType>> types, AnnotationOverlapType initial, AnnotationOverlapType second)
             {
                 Orientation = Orientation.Horizontal;
                 Margin = new Thickness(0, 4, 0, 0);
                 First = TypePicker(types, initial, "First annotation type");
-                Second = TypePicker(types, initial, "Second annotation type");
+                Second = TypePicker(types, second, "Second annotation type");
                 var minus = new System.Windows.Shapes.Rectangle { Width = 10, Height = 2, Fill = Accent };
                 var minusStyle = new Style(typeof(System.Windows.Shapes.Rectangle));
                 var disabled = new Trigger { Property = IsEnabledProperty, Value = false };

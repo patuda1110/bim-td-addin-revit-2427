@@ -21,7 +21,8 @@ namespace BimTd.Core
         readonly int pid;
         readonly Func<BridgeRequest, Task<BridgeResponse>> dispatch;
         readonly ConcurrentDictionary<TcpClient, byte> clients = new ConcurrentDictionary<TcpClient, byte>();
-        readonly System.Collections.Generic.HashSet<TcpClient> desktopClients = new System.Collections.Generic.HashSet<TcpClient>();
+        readonly System.Collections.Generic.Dictionary<TcpClient,string> desktopClients = new System.Collections.Generic.Dictionary<TcpClient,string>();
+        public bool IsConnected(string client) { lock (gate) return desktopClients.ContainsValue(client); }
         public bool HasDesktopClient { get { lock (gate) return desktopClients.Count > 0; } }
         TcpListener listener;
         CancellationTokenSource lifetime;
@@ -129,7 +130,7 @@ namespace BimTd.Core
                     else if (request.deadlineUnixMs <= Clock.UnixMilliseconds)
                         response = BridgeResponse.Failure(id, "EXPIRED", "Yêu cầu đã hết hạn.");
                     else if (request.operation == "desktop_session" &&
-                        (request.desktopClient == "claude-desktop" || request.desktopClient == "codex-desktop"))
+                        (request.desktopClient == "claude-desktop" || request.desktopClient == "codex-desktop" || request.desktopClient == "antigravity-desktop"))
                     {
                         timeout.CancelAfter(Timeout.Infinite);
                         await WriteLine(stream, BridgeResponse.Success(id, new BridgeData {
@@ -139,7 +140,7 @@ namespace BimTd.Core
                         lock (gate)
                         {
                             if (endpoint != ep || ct.IsCancellationRequested) return;
-                            desktopClients.Add(client);
+                            desktopClients.Add(client,request.desktopClient);
                         }
                         try { await stream.ReadAsync(new byte[1], 0, 1, ct).ConfigureAwait(false); }
                         finally { lock (gate) desktopClients.Remove(client); }

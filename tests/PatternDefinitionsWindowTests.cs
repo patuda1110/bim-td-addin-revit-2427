@@ -16,7 +16,7 @@ class PatternDefinitionsWindowTests
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static void Test(string name, Action action) { tests++; try { action(); Console.WriteLine("PASS " + name); } catch (Exception ex) { failures++; Console.WriteLine("FAIL " + name + ": " + ex.GetBaseException().ToString()); } }
     static PatternDefinition Item(string id, string name, string key, bool system)
-    { return new PatternDefinition { Id = id, Name = name, ClassKey = key, Group = key == "fill" ? "Drafting" : key == "style" ? "Line Styles" : "Line", Details = key == "fill" ? "1 grid" : key == "style" ? "Weight: 1 | Pattern: Solid" : "3 segments", Protected = system, ProtectedReason = system ? "Protected system definition" : "" }; }
+    { return new PatternDefinition { Id = id, Name = name, ClassKey = key, Group = key == "fill" ? "Drafting" : key == "style" ? "Line Styles" : "Line", InUse = id=="3102", Details = key == "fill" ? "1 grid" : key == "style" ? "Weight: 1 | Pattern: Solid" : "3 segments", Protected = system, ProtectedReason = system ? "Protected system definition" : "" }; }
     static IList<PatternDefinition> Records()
     { return new List<PatternDefinition> { Item("1101", "Solid fill", "fill", true), Item("1102", "Diagonal 45", "fill", false), Item("1103", "Crosshatch", "fill", false), Item("2101", "Dashed", "line", false),
         Item("-2000051", "<Thin Lines>", "style", true), Item("3102", "Detail Blue", "style", false), Item("3103", "Detail Red", "style", false) }; }
@@ -293,6 +293,23 @@ class PatternDefinitionsWindowTests
             Check(details.ActualWidth>=grid.Columns[3].MinWidth-1,"Rendered Details is narrower than its header minimum");
             var last=headers.Single(h=>h.Column==grid.Columns.Last());
             Check(viewer.ViewportWidth-(last.TranslatePoint(new Point(),grid).X+last.ActualWidth)<=1,"Fill Patterns has a visible blank strip after Element ID despite the numeric column sum");
+            window.Close();
+        });
+        Test("Pattern selection actions respect filters and block mixed in-use deletions",delegate {
+            var data=Records();
+            data[1].InUse=true;
+            int writes=0;
+            var window=Window(data,true,key=>{},()=>writes++);
+            var grid=(DataGrid)Member(window,"table");
+            Check(grid.Columns.Any(c=>Equals(c.Header,"Status")),"Usage column");
+            ((Button)Member(window,"selectAll")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(grid.SelectedItems.Count==3,"Select all");
+            Check(!window.ApplyDelete(Selected(grid)).Success && writes==0,"In-use deletion reached callback");
+            ((Button)Member(window,"clearAll")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(grid.SelectedItems.Count==0,"Clear selection");
+            ((TextBox)Member(window,"keyword")).Text="Diagonal";
+            ((Button)Member(window,"selectAll")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(grid.SelectedItems.Count==1,"Select filtered results");
             window.Close();
         });
         Test("Undo errors stay visible", delegate {

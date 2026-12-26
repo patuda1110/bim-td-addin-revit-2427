@@ -143,6 +143,8 @@ internal static class OldPackages
         yield return Path.Combine(profile, @".codex\config.toml");
         yield return Path.Combine(roaming, @"Claude\claude_desktop_config.json");
         yield return Path.Combine(Location("LOCALAPPDATA"), @"Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude_desktop_config.json");
+        yield return Path.Combine(profile, @".gemini\config\mcp_config.json");
+        yield return Path.Combine(profile, @".gemini\antigravity\mcp_config.json");
         yield return Path.Combine(profile, ".claude.json");
         yield return Path.Combine(profile, @".cursor\mcp.json");
         yield return Path.Combine(roaming, @"Code\User\mcp.json");

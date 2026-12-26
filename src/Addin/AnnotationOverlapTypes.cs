@@ -8,11 +8,13 @@ namespace BimTd.Revit
     internal sealed class AnnotationOverlapType
     {
         internal readonly ElementId CategoryId;
+        internal string SetKey { get; private set; }
         public string Name { get; private set; }
 
         AnnotationOverlapType(ElementId categoryId, string name)
         {
             CategoryId = categoryId;
+            SetKey = RevitDispatcher.Id(categoryId).ToString(System.Globalization.CultureInfo.InvariantCulture);
             Name = name;
         }
 

@@ -30,6 +30,9 @@ namespace BimTd.Revit
         InternetEngineUpdate updater;
         RibbonColumnAlignment columnAlignment;
         OptionsBarStatus optionsStatus;
+        System.Threading.CancellationTokenSource noticeCancellation;
+        System.Threading.Tasks.Task<Version> noticeLookup;
+        DateTime nextLookup;
         LegacyDialogTitles dialogTitles;
         IntPtr mainWindow;
         UIControlledApplication application;
@@ -98,6 +101,8 @@ namespace BimTd.Revit
                 try { GetUpdater(); }
                 catch (Exception ex) { System.Diagnostics.Debug.WriteLine("bimTD updater: " + ex.Message); }
                 optionsStatus = new OptionsBarStatus(tabName);
+                optionsStatus.Installed=typeof(Engine).Assembly.GetName().Version.ToString(3);
+                nextLookup=DateTime.MinValue;
                 dialogTitles = new LegacyDialogTitles();
                 columnAlignment = new RibbonColumnAlignment(tabName);
                 try { columnAlignment.Apply(); }
@@ -136,6 +141,8 @@ namespace BimTd.Revit
             if (detectionRibbon != null) { detectionRibbon.Dispose(); detectionRibbon = null; }
             if (patternDefinitionsRibbon != null) { patternDefinitionsRibbon.Dispose(); patternDefinitionsRibbon = null; }
             if (selectionRibbon != null) { selectionRibbon.Dispose(); selectionRibbon = null; }
+            if (noticeCancellation!=null) { noticeCancellation.Cancel(); noticeCancellation.Dispose(); noticeCancellation=null; }
+            noticeLookup=null;
             if (optionsStatus != null) { optionsStatus.Dispose(); optionsStatus = null; }
             if (dialogTitles != null) { dialogTitles.Dispose(); dialogTitles = null; }
             if (ribbon != null) { ribbon.Dispose(); ribbon = null; }
@@ -190,10 +197,34 @@ namespace BimTd.Revit
             if (columnAlignment != null) columnAlignment.OrderMcpButtons();
             var uiapp = sender as UIApplication;
             if (uiapp != null) mainWindow = uiapp.MainWindowHandle;
+            PollUpdateNotice();
             UpdateOptionsStatus();
             if (Dispatcher != null) Dispatcher.OnIdling();
             SelectElementsCommand.OnIdle(uiapp);
         }
+        // Fetch only the signed index. Never stage an update from Idling or block the UI thread.
+        void PollUpdateNotice()
+        {
+            if (updater==null || optionsStatus==null) return;
+            if (noticeLookup!=null)
+            {
+                if (!noticeLookup.IsCompleted) return;
+                optionsStatus.Available=noticeLookup.Result==null ? null : noticeLookup.Result.ToString(3);
+                noticeLookup=null;
+                noticeCancellation.Dispose();
+                noticeCancellation=null;
+            }
+            if (DateTime.UtcNow<nextLookup) return;
+            nextLookup=DateTime.UtcNow.AddMinutes(30);
+            noticeCancellation=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var token=noticeCancellation.Token;
+            var service=updater;
+            noticeLookup=System.Threading.Tasks.Task.Run<Version>(()=>{
+                try { return service.NewerPublishedVersion(token); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("bimTD update notice: "+ex.Message); return null; }
+            });
+        }
+
         void UpdateOptionsStatus()
         {
             if (optionsStatus == null) return;
