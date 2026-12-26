@@ -141,12 +141,29 @@ foreach ($case in $cases) {
     $startUpdate.UseShellExecute = $false
     $startUpdate.RedirectStandardError = $true
     $startUpdate.CreateNoWindow = $true
-    $updating = [Diagnostics.Process]::Start($startUpdate)
+    $busy = $null
+    if ($year -eq 2024) {
+        # Simulate the engine still loaded by Revit when Update replaces the package.
+        $sibling = Join-Path (Split-Path $destination) 'bimTD 98'
+        Copy-Item -LiteralPath $destination -Destination $sibling -Recurse
+        $busy = [IO.File]::OpenRead((Join-Path "$sibling\bin\$year\$runtime" $build.assemblyFile))
+    }
     try {
-        $errorText = $updating.StandardError.ReadToEnd()
-        $updating.WaitForExit()
-        if ($updating.ExitCode) { throw "Silent update failed: $errorText" }
-    } finally { $updating.Dispose() }
+        $updating = [Diagnostics.Process]::Start($startUpdate)
+        try {
+            $drain = $updating.StandardError.ReadToEndAsync()
+            if (!$updating.WaitForExit(90000)) { throw 'Silent update timed out.' }
+            if (!$drain.Wait(5000)) { throw 'Cleanup worker inherited the Update error pipe.' }
+            $errorText = $drain.Result
+            if ($updating.ExitCode) { throw "Silent update failed: $errorText" }
+            if ($busy) {
+                if ($errorText -notlike '*bimTD 98*' -or !(Test-Path -LiteralPath "$env:LOCALAPPDATA\bimTD\Maintenance\Cleanup.exe")) {
+                    throw "Update did not defer cleanup of the locked package: $errorText"
+                }
+                Write-Output 'PASS Update releases its error pipe while a previous Revit engine stays open'
+            }
+        } finally { $updating.Dispose() }
+    } finally { if ($busy) { $busy.Dispose() } }
     Assert-ClaudeRegistration $destination
     if ((Get-FileHash -LiteralPath $claudeConfig).Hash -ne $claudeHash -or
         @(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count -ne $claudeBackups) {

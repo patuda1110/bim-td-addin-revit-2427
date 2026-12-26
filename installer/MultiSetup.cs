@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -298,6 +299,31 @@ internal sealed class BtdSetup
         return destination;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct StartupInfo
+    {
+        internal int Size;
+        internal IntPtr Reserved, Desktop, Title;
+        internal int X, Y, Width, Height, Columns, Rows, Attributes, Flags;
+        internal short ShowWindow, ReservedSize;
+        internal IntPtr ReservedData, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInfo
+    {
+        internal IntPtr Process, Thread;
+        internal int ProcessId, ThreadId;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling=true, CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool CreateProcessW(string application, StringBuilder commandLine, IntPtr processAttributes,
+        IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory,
+        ref StartupInfo startup, out ProcessInfo process);
+
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+
     void StartCleanupWorker(string destination)
     {
         var directory = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "bimTD", "Maintenance");
@@ -323,9 +349,18 @@ internal sealed class BtdSetup
             using (var binary = File.OpenRead(path))
             {
                 if (Hash(binary) != expected) throw new IOException("Tệp dọn bản cũ chưa được xác minh.");
-                var start = new ProcessStartInfo(path, Year + " \"" + destination + "\"") {
-                    UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory };
-                using (Process.Start(start)) { }
+                // Old Update clients drain setup's stderr synchronously. A worker may
+                // outlive Revit, so it must not inherit that pipe or any file handles.
+                var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
+                var command = new StringBuilder("\"" + path + "\" " + Year.ToString(CultureInfo.InvariantCulture) +
+                    " \"" + destination + "\"");
+                ProcessInfo worker;
+                const uint CreateNoWindow = 0x08000000;
+                if (!CreateProcessW(path, command, IntPtr.Zero, IntPtr.Zero, false, CreateNoWindow, IntPtr.Zero,
+                    directory, ref startup, out worker))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                CloseHandle(worker.Thread);
+                CloseHandle(worker.Process);
             }
         }
     }
