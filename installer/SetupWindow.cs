@@ -1,107 +1,179 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 internal sealed class SetupWindow : Form
 {
-    readonly ComboBox versions = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+    static readonly Color Accent = Color.FromArgb(198, 90, 17);
+    readonly CheckBox[] versions;
     readonly TextBox folder = new TextBox();
-    readonly Button install = new Button { Text = "Install" };
-    readonly Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
-    readonly Button browse = new Button { Text = "Browse…" };
+    readonly Button install = new Button { Text = "Install", AutoSize = true, MinimumSize = new Size(100, 30),
+        FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White, UseVisualStyleBackColor = false };
+    readonly Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, MinimumSize = new Size(83, 30) };
+    readonly Button browse = new Button { Text = "Browse…", MinimumSize = new Size(83, 26) };
+    readonly LinkLabel all = new LinkLabel { Text = "Chọn tất cả", LinkColor = Accent, AutoSize = true,
+        Anchor = AnchorStyles.Right, LinkBehavior = LinkBehavior.HoverUnderline };
+    readonly Label status = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Color.DimGray };
+    bool busy;
 
     internal SetupWindow(BtdSetup[] installed)
     {
         Text = "bimTD - Setup";
         Font = new Font("Segoe UI", 9f);
-        ClientSize = new Size(592, 216);
+        AutoScaleMode = AutoScaleMode.Font;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        AutoScaleMode = AutoScaleMode.Font;
+        MaximizeBox = MinimizeBox = false;
         BackColor = Color.FromArgb(246, 247, 249);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 12),
-            ColumnCount = 2, RowCount = 6 };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var layout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(18, 14, 18, 13), ColumnCount = 2, RowCount = 7 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        for (int index = 0; index < 5; index++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var heading = new Label { Text = "Cài bimTD", Font = new Font(Font.FontFamily, 15f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(198, 90, 17), AutoSize = true, Margin = new Padding(3, 0, 3, 10) };
+            ForeColor = Accent, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
         layout.Controls.Add(heading, 0, 0);
-        layout.SetColumnSpan(heading, 2);
+        layout.Controls.Add(new Label { Text = typeof(BtdSetup).Assembly.GetName().Version.ToString(3),
+            Anchor = AnchorStyles.Right, AutoSize = true, ForeColor = Color.DimGray }, 1, 0);
 
-        var versionLabel = new Label { Text = "Phiên bản Revit", AutoSize = true };
-        layout.Controls.Add(versionLabel, 0, 1);
-        versions.Dock = DockStyle.Fill;
-        versions.Items.AddRange(installed);
-        versions.SelectedIndex = 0;
-        versions.AccessibleName = versionLabel.Text;
-        layout.Controls.Add(versions, 0, 2);
+        layout.Controls.Add(new Label { Text = "Chọn phiên bản Revit", AutoSize = true,
+            Font = new Font(Font, FontStyle.Bold), Anchor = AnchorStyles.Left }, 0, 1);
+        layout.Controls.Add(all, 1, 1);
+        all.Visible = installed.Length > 1;
+        var list = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2,
+            BackColor = Color.White, Padding = new Padding(8, 4, 8, 4), Margin = new Padding(3, 5, 3, 10) };
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        versions = new CheckBox[installed.Length];
+        for (int i = 0; i < installed.Length; i++)
+        {
+            var package = installed[i];
+            var choice = new CheckBox { Text = package.ToString(), Tag = package, AutoSize = true,
+                Checked = installed.Length == 1, Dock = DockStyle.Fill, Margin = new Padding(3, 5, 3, 5) };
+            versions[i] = choice;
+            list.Controls.Add(choice, 0, i);
+            var previous = OldPackages.RegisteredYearFolder(package.Year);
+            var state = new Label { Text = previous == null ? "Cài mới" : "Cài đè", AutoSize = true,
+                ForeColor = previous == null ? Color.DimGray : Accent, Anchor = AnchorStyles.Right };
+            choice.AccessibleDescription = state.Text;
+            list.Controls.Add(state, 1, i);
+            choice.CheckedChanged += delegate { RefreshSelection(); };
+        }
+        layout.Controls.Add(list, 0, 2);
+        layout.SetColumnSpan(list, 2);
+        all.LinkClicked += delegate {
+            bool check = versions.Any(item => !item.Checked);
+            foreach (var item in versions) item.Checked = check;
+        };
 
-        var folderLabel = new Label { Text = "Thư mục lưu bimTD trên máy này", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
+        var folderLabel = new Label { Text = "Thư mục gốc", Font = new Font(Font, FontStyle.Bold), AutoSize = true };
         layout.Controls.Add(folderLabel, 0, 3);
         var localData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if (String.IsNullOrWhiteSpace(localData) || !Path.IsPathRooted(localData))
             localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         folder.Text = String.IsNullOrWhiteSpace(localData) ? String.Empty : Path.Combine(localData, "bimTD", "Packages");
-        folder.Dock = DockStyle.Fill;
-        folder.Margin = new Padding(3, 5, 3, 0);
+        folder.MinimumSize = new Size(404, 0);
+        folder.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         folder.AccessibleName = folderLabel.Text;
         layout.Controls.Add(folder, 0, 4);
         layout.Controls.Add(browse, 1, 4);
+        var hint = new Label { Text = "Bộ cài tự tạo thư mục riêng cho từng năm. Chỉ các phiên bản đã chọn được cập nhật.",
+            AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 0, 3, 12) };
+        layout.Controls.Add(hint, 0, 5);
+        layout.SetColumnSpan(hint, 2);
 
-        var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom,
-            WrapContents = false, AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-        buttons.Controls.Add(cancel);
-        buttons.Controls.Add(install);
-        layout.Controls.Add(buttons, 0, 5);
-        layout.SetColumnSpan(buttons, 2);
+        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoSize = true, Margin = Padding.Empty };
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footer.Controls.Add(status, 0, 0);
+        footer.Controls.Add(install, 1, 0);
+        footer.Controls.Add(cancel, 2, 0);
+        layout.Controls.Add(footer, 0, 6);
+        layout.SetColumnSpan(footer, 2);
         Controls.Add(layout);
         AcceptButton = install;
         CancelButton = cancel;
         browse.Click += ChooseFolder;
         install.Click += Install;
+        FormClosing += (s, e) => { if (busy) e.Cancel = true; };
+        RefreshSelection();
+    }
+
+    BtdSetup[] Selection()
+    {
+        return versions.Where(item => item.Checked).Select(item => (BtdSetup)item.Tag).ToArray();
+    }
+
+    void RefreshSelection()
+    {
+        int count = versions.Count(item => item.Checked);
+        all.Text = count == versions.Length ? "Bỏ chọn tất cả" : "Chọn tất cả";
+        install.Enabled = count > 0 && !busy;
+        install.BackColor = install.Enabled ? Accent : Color.Gainsboro;
+        status.Text = "Đã chọn " + count + "/" + versions.Length + " phiên bản";
     }
 
     void ChooseFolder(object sender, EventArgs args)
     {
-        using (var picker = new FolderBrowserDialog { Description = "Chọn thư mục lưu bimTD",
+        using (var picker = new FolderBrowserDialog { Description = "Chọn thư mục gốc cho các phiên bản Revit",
             SelectedPath = Directory.Exists(folder.Text) ? folder.Text : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) })
             if (picker.ShowDialog(this) == DialogResult.OK) folder.Text = picker.SelectedPath;
     }
 
-    void Install(object sender, EventArgs args)
+    async void Install(object sender, EventArgs args)
     {
-        var package = (BtdSetup)versions.SelectedItem;
+        var packages = Selection();
+        if (busy || packages.Length == 0) return;
         var path = Environment.ExpandEnvironmentVariables(folder.Text.Trim());
         if (path.Length < 3 || !Char.IsLetter(path[0]) || path[1] != ':' || (path[2] != '\\' && path[2] != '/'))
         {
             MessageBox.Show(this, "Hãy chọn một thư mục trên ổ đĩa của máy này.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        busy = true;
+        foreach (var item in versions) item.Enabled = false;
+        all.Enabled = folder.Enabled = browse.Enabled = cancel.Enabled = install.Enabled = false;
         UseWaitCursor = true;
+        BtdSetup.InstallResult[] results;
         try
         {
-            if (BtdSetup.DetectRuntime(package.Year) != package.Runtime)
-                throw new InvalidOperationException("Phiên bản Revit đã đổi. Mở lại bộ cài để kiểm tra lại.");
-            var directory = package.Install(path);
-            UseWaitCursor = false;
-            var message = "Đã cài bimTD cho Revit " + package.Year + ".\r\n" + directory +
-                "\r\n\r\nMở lại Revit, chọn bimTD > About > MCP Server > Start Server.";
-            if (String.IsNullOrWhiteSpace(package.CleanupWarning)) message += " Thoát hẳn và mở lại Claude Desktop.";
-            if (!String.IsNullOrWhiteSpace(package.CleanupWarning)) message += "\r\n\r\n" + package.CleanupWarning;
-            MessageBox.Show(this, message, Text, MessageBoxButtons.OK,
-                String.IsNullOrWhiteSpace(package.CleanupWarning) ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-            Close();
+            results = await Task.Run(() => BtdSetup.InstallSelected(packages, path, BtdSetup.DetectRuntime, year =>
+                Invoke(new Action(() => status.Text = "Đang cài cho Revit " + year + "…"))));
         }
         catch (Exception error)
         {
-            UseWaitCursor = false;
             MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
         }
+        finally
+        {
+            busy = false;
+            UseWaitCursor = false;
+            foreach (var item in versions) item.Enabled = true;
+            all.Enabled = folder.Enabled = browse.Enabled = cancel.Enabled = true;
+            RefreshSelection();
+        }
+
+        int done = results.Count(r => r.Destination != null);
+        var message = "Đã cài bimTD cho " + done + "/" + results.Length + " phiên bản.\r\n\r\n" +
+            String.Join("\r\n", results.Select(r => r.Package + "  —  " + (r.Destination ?? ("Chưa cài được. " + r.Error))));
+        var warnings = results.Where(r => r.Destination != null).Select(r => r.Package.CleanupWarning)
+            .Where(w => !String.IsNullOrWhiteSpace(w)).Distinct().ToArray();
+        if (warnings.Length > 0) message += "\r\n\r\n" + String.Join("\r\n", warnings);
+        if (done > 0) message += "\r\n\r\nMở lại Revit và ứng dụng AI. Trong Revit, chọn bimTD → About → MCP Server.";
+        if (done < results.Length)
+        {
+            foreach (var item in versions) item.Checked = results.Any(r => r.Package == item.Tag && r.Destination == null);
+            message += "\r\n\r\nCác phiên bản chưa cài được vẫn được chọn để bạn thử lại.";
+        }
+        MessageBox.Show(this, message, Text, MessageBoxButtons.OK, done == results.Length && warnings.Length == 0
+            ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        if (done == results.Length) Close();
     }
 }

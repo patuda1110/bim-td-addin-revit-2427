@@ -240,6 +240,8 @@ Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $windowType = $assembly.GetType('SetupWindow', $true)
 $windowConstructor = $windowType.GetConstructor($instance,$null,[type[]]@($packagedSetups.GetType()),$null)
+$priorRoot=Join-Path $qa 'Prior version'
+$priorInstall=$install.Invoke($packagedSetups[0],[object[]]@([string]$priorRoot))
 $window = $windowConstructor.Invoke([object[]](,$packagedSetups))
 try {
     $window.ShowInTaskbar = $false
@@ -249,15 +251,98 @@ try {
     [Windows.Forms.Application]::DoEvents()
     $window.PerformLayout()
     $versions = $windowType.GetField('versions',$instance).GetValue($window)
+    $all = $windowType.GetField('all',$instance).GetValue($window)
     $folder = $windowType.GetField('folder',$instance).GetValue($window)
-    if ($window.Text -cne 'bimTD - Setup' -or $versions.Items.Count -ne 4 -or $folder.Text -notlike '*\bimTD\Packages' -or $folder.Width -lt 350) {
+    $button = $windowType.GetField('install',$instance).GetValue($window)
+    $selection = $windowType.GetMethod('Selection',$instance)
+    $batch = $setupType.GetMethod('InstallSelected',$static)
+    if ($window.Text -cne 'bimTD - Setup' -or $versions.Count -ne 4 -or $folder.Text -notlike '*\bimTD\Packages' -or
+        $folder.Width -lt 350 -or $button.Enabled -or !$all.Visible -or !$batch) {
         throw 'Version and destination chooser verification failed.'
     }
+    if ($versions[0].AccessibleDescription -ne 'Cài đè' -or $versions[2].AccessibleDescription -ne 'Cài mới') {
+        throw 'Existing and new installations should be distinguished.'
+    }
+    $linkClick = $all.GetType().GetMethod('OnLinkClicked',$instance)
+    $eventArgs = [Windows.Forms.LinkLabelLinkClickedEventArgs]::new($all.Links[0])
+    $linkClick.Invoke($all,@($eventArgs))
+    if ($selection.Invoke($window,$null).Length -ne 4 -or !$button.Enabled) {throw 'Select all failed.'}
+    $linkClick.Invoke($all,@($eventArgs))
+    if ($selection.Invoke($window,$null).Length -or $button.Enabled) {throw 'Clear all failed.'}
+    $versions[0].Checked=$true
+    $versions[2].Checked=$true
+    $two=$selection.Invoke($window,$null)
+    if ($two.Length -ne 2 -or $two[0].ToString() -ne 'Revit 2024' -or $two[1].ToString() -ne 'Revit 2026') {
+        throw 'Expected the two non-adjacent years.'
+    }
+    [Windows.Forms.Application]::DoEvents()
+    $folder.Text = 'D:\bimTD'
     $bitmap = New-Object Drawing.Bitmap($window.Width, $window.Height)
     try {
         $window.DrawToBitmap($bitmap, [Drawing.Rectangle]::new(0,0,$window.Width,$window.Height))
         $bitmap.Save((Join-Path $PSScriptRoot 'Setup-QA.png'),[Drawing.Imaging.ImageFormat]::Png)
     } finally { $bitmap.Dispose() }
-    Write-Output 'PASS version dropdown and destination folder UI'
+    Write-Output 'PASS multi-select setup UI, Select all, clear, non-adjacent selection and destination'
 } finally { $window.Dispose() }
 
+$single=[Array]::CreateInstance($setupType,1)
+$single.SetValue($packagedSetups[0],0)
+$only=$windowConstructor.Invoke([object[]](,$single))
+try {
+    if (!$windowType.GetField('install',$instance).GetValue($only).Enabled -or $selection.Invoke($only,$null).Length -ne 1) {
+        throw 'A single detected version should be preselected.'
+    }
+} finally { $only.Dispose() }
+
+function Invoke-YearSelection($choices, [string]$base, [Func[int,string]]$runtimeCheck) {
+    $params=[object[]]::new(4)
+    $params[0]=$choices.PSObject.BaseObject
+    $params[1]=[string]$base
+    $params[2]=[Func[int,string]]$runtimeCheck
+    $params[3]=$null
+    $batch.Invoke($null,$params)
+}
+$detected=[Func[int,string]]{param($y) if($y -eq 2024){'net48'}else{'net10.0-windows'}}
+$batchRoot=Join-Path $qa 'Cài nhiều năm'
+$reg=Join-Path $env:APPDATA 'Autodesk\Revit\Addins'
+$excluded=Join-Path $reg '2025\BIMTD.Revit.addin'
+[IO.File]::WriteAllText($excluded,'<RevitAddIns/>')
+$results=@(Invoke-YearSelection $two $batchRoot $detected)
+$target=$setupType.GetNestedType('InstallResult',[Reflection.BindingFlags]::NonPublic)
+$destinations=@()
+foreach ($result in $results) {
+    $errorMessage=$target.GetField('Error',$instance).GetValue($result)
+    if ($errorMessage) { throw $errorMessage }
+    $destinations+=$target.GetField('Destination',$instance).GetValue($result)
+}
+foreach ($y in 2024,2026) {
+    $location=Join-Path $batchRoot "Revit $y\bimTD"
+    $xml=[xml](Get-Content -LiteralPath "$reg\$y\BIMTD.Revit.addin" -Raw -Encoding UTF8)
+    if ($destinations -notcontains $location -or !$xml.RevitAddIns.AddIn.Assembly.StartsWith("$location\bin\$y\") -or
+        !(Test-Path -LiteralPath $xml.RevitAddIns.AddIn.Assembly -PathType Leaf)) { throw "Wrong registration for Revit $y." }
+}
+if ((Test-Path -LiteralPath $priorInstall) -or [IO.File]::ReadAllText($excluded) -cne '<RevitAddIns/>' -or
+    (Test-Path -LiteralPath "$batchRoot\Revit 2025") -or (Test-Path -LiteralPath "$batchRoot\Revit 2027")) {
+    throw 'An unselected version was affected or the selected older package was not retired.'
+}
+$shared=Join-Path $env:LOCALAPPDATA 'bimTD\MCP'
+Assert-ClaudeRegistration $shared
+if ((Get-FileHash -LiteralPath "$shared\bimTD-MCP.exe").Hash -ne $nodeHash) {throw 'Shared MCP differs from the packaged server.'}
+$backupsBefore=@(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count
+$again=@(Invoke-YearSelection $two $batchRoot $detected)
+for ($i=0;$i -lt 2;$i++) {
+    if ($target.GetField('Destination',$instance).GetValue($again[$i]) -ne $destinations[$i]) {throw 'Repeat selection created duplicate packages.'}
+}
+if (@(Get-ChildItem -LiteralPath (Split-Path $claudeConfig) -Filter '*.bak').Count -ne $backupsBefore) {throw 'Repeated setup rewrote shared MCP settings.'}
+$changed=[Func[int,string]]{param($y) 'net10.0-windows'}
+$partial=@(Invoke-YearSelection $two $batchRoot $changed)
+if (!$target.GetField('Error',$instance).GetValue($partial[0]) -or
+    $target.GetField('Destination',$instance).GetValue($partial[1]) -ne $destinations[1]) {
+    throw 'One incompatible version blocked installation of the next year.'
+}
+$remove.Invoke($null,[object[]]@(2024))
+Assert-ClaudeRegistration $shared
+if (!(Test-Path -LiteralPath "$shared\bimTD-MCP.exe") -or !(Test-Path -LiteralPath "$reg\2026\BIMTD.Revit.addin")) {
+    throw 'Removing one year affected the remaining installation.'
+}
+Write-Output 'PASS one-click install and replacement across years, skipped years, partial failure, repeat install and shared MCP'

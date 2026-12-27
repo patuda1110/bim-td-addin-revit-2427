@@ -207,7 +207,15 @@ internal sealed class BtdSetup
         return InstallWithLock(null, Path.GetFullPath(runningPackage));
     }
 
-    string InstallWithLock(string selectedFolder, string runningPackage)
+    internal sealed class InstallResult
+    {
+        internal BtdSetup Package;
+        internal string Destination;
+        internal string Error;
+    }
+
+    // Serialize the entire selection, including registration and old package cleanup.
+    static T WithInstallLock<T>(Func<T> action)
     {
         using (var user = WindowsIdentity.GetCurrent())
         using (var mutex = new Mutex(false, @"Global\bimTD.Setup." + user.User.Value))
@@ -217,29 +225,118 @@ internal sealed class BtdSetup
                 if (!mutex.WaitOne(0))
                     throw new InvalidOperationException("Một bộ cài bimTD khác đang chạy. Hãy chờ bộ cài đó hoàn tất rồi thử lại.");
             }
-            catch (AbandonedMutexException) { /* The previous setup process exited. We own the mutex now. */ }
-            try
-            {
-                if (runningPackage != null)
-                {
-                    string registered = OldPackages.RegisteredPackage(year);
-                    if (registered == null) throw new InvalidDataException("Cannot verify the registered bimTD package.");
-                    string metadata = Path.Combine("bin", year.ToString(CultureInfo.InvariantCulture), runtime, "build-info.json");
-                    var build = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(registered, metadata)));
-                    var installedVersion = new Version((string)build["version"]);
-                    var targetVersion = typeof(BtdSetup).Assembly.GetName().Version;
-                    if (installedVersion > targetVersion ||
-                        (!String.Equals(registered, runningPackage, StringComparison.OrdinalIgnoreCase) && installedVersion != targetVersion))
-                        throw new InvalidOperationException("The registered package changed. Restart Revit before updating.");
-                    selectedFolder = Directory.GetParent(registered).Parent.FullName;
-                }
-                return InstallForUser(selectedFolder, runningPackage != null);
-            }
+            catch (AbandonedMutexException) { /* We now own the abandoned lock. */ }
+            try { return action(); }
             finally { mutex.ReleaseMutex(); }
         }
     }
 
-    string InstallForUser(string selectedFolder, bool updating)
+    internal static InstallResult[] InstallSelected(BtdSetup[] selected, string root,
+        Func<int, string> detectRuntime, Action<int> progress)
+    {
+        if (selected == null || selected.Length == 0 || selected.Select(p => p.Year).Distinct().Count() != selected.Length)
+            throw new ArgumentException("Hãy chọn ít nhất một phiên bản và chỉ chọn mỗi năm một lần.");
+        return WithInstallLock(delegate
+        {
+            var results = new List<InstallResult>();
+            var mcp = new McpMigration(selected.Length > 1);
+            foreach (var package in selected)
+            {
+                var result = new InstallResult { Package = package };
+                results.Add(result);
+                if (progress != null) progress(package.Year);
+                try
+                {
+                    if (detectRuntime(package.Year) != package.Runtime)
+                        throw new InvalidOperationException("Phiên bản Revit đã thay đổi. Mở lại bộ cài để kiểm tra.");
+                    result.Destination = package.InstallForUser(root, mcp);
+                }
+                catch (Exception error) { result.Error = error.Message; }
+            }
+            return results.ToArray();
+        });
+    }
+
+    // One client configuration must keep working if any one Revit year is later removed.
+    sealed class McpMigration
+    {
+        readonly bool multiple;
+        bool complete;
+        string warning;
+
+        internal McpMigration(bool multipleYears) { multiple = multipleYears; }
+
+        internal string Configure(string destination, int year)
+        {
+            if (complete) return warning;
+            try
+            {
+                var server = Path.Combine(destination, "bimTD-MCP.exe");
+                if (multiple || Enumerable.Range(2024, 4).Any(y => y != year && OldPackages.RegisteredYearFolder(y) != null))
+                    server = SharedServer(server);
+                Run(server, "--configure migrate", Path.GetDirectoryName(server), Encoding.UTF8);
+            }
+            catch (Exception error)
+            {
+                warning = "MCP setup needs attention. Check bimTD > About > MCP Server and retry.\r\n" + error.Message.Trim();
+            }
+            complete = true;
+            return warning;
+        }
+
+        static string SharedServer(string source)
+        {
+            var local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            if (String.IsNullOrEmpty(local) || !Path.IsPathRooted(local)) throw new IOException("LOCALAPPDATA");
+            var folder = Path.Combine(local, "bimTD", "MCP");
+            Directory.CreateDirectory(folder);
+            var target = Path.Combine(folder, "bimTD-MCP.exe");
+            string expected;
+            using (var input = File.OpenRead(source)) expected = Hash(input);
+            if (File.Exists(target))
+            {
+                string existing;
+                using (var input = File.OpenRead(target)) existing = Hash(input);
+                if (existing == expected) return target;
+                if (!OldPackages.KnownFiles()["bimTD-MCP.exe"].Contains(existing))
+                    throw new IOException("Không thể xác minh file MCP cũ. Đã giữ nguyên " + target);
+            }
+            var stage = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.Copy(source, stage);
+                using (var input = File.OpenRead(stage))
+                    if (Hash(input) != expected) throw new IOException("MCP file verification failed.");
+                if (File.Exists(target)) File.Replace(stage, target, null);
+                else File.Move(stage, target);
+            }
+            finally { if (File.Exists(stage)) File.Delete(stage); }
+            return target;
+        }
+    }
+
+    string InstallWithLock(string selectedFolder, string runningPackage)
+    {
+        return WithInstallLock(delegate
+        {
+            if (runningPackage != null)
+            {
+                string registered = OldPackages.RegisteredPackage(year);
+                if (registered == null) throw new InvalidDataException("Cannot verify the registered bimTD package.");
+                string metadata = Path.Combine("bin", year.ToString(CultureInfo.InvariantCulture), runtime, "build-info.json");
+                var build = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(registered, metadata)));
+                var installedVersion = new Version((string)build["version"]);
+                var targetVersion = typeof(BtdSetup).Assembly.GetName().Version;
+                if (installedVersion > targetVersion ||
+                    (!String.Equals(registered, runningPackage, StringComparison.OrdinalIgnoreCase) && installedVersion != targetVersion))
+                    throw new InvalidOperationException("The registered package changed. Restart Revit before updating.");
+                selectedFolder = Directory.GetParent(registered).Parent.FullName;
+            }
+            return InstallForUser(selectedFolder, new McpMigration(false));
+        });
+    }
+
+    string InstallForUser(string selectedFolder, McpMigration mcp)
     {
         CleanupWarning = null;
         var previous = OldPackages.RegisteredYearFolder(year);
@@ -259,16 +356,9 @@ internal sealed class BtdSetup
         var arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
             "\" -Year " + year.ToString(CultureInfo.InvariantCulture) + " -Runtime " + runtime;
         Run(powershell, arguments, destination, null);
-        try
-        {
-            Run(Path.Combine(destination, "bimTD-MCP.exe"), "--configure migrate", destination, Encoding.UTF8);
-        }
-        catch (Exception error)
-        {
-            CleanupWarning = "MCP setup needs attention. Check bimTD > About > MCP Server and retry.\r\n" + error.Message.Trim();
-            // The old MCP command can still point to a previous package. Allow setup to retry cleanup later.
-            return destination;
-        }
+        // A failed migration can leave an agent pointing at the previous installation.
+        CleanupWarning = mcp.Configure(destination, year);
+        if (!String.IsNullOrEmpty(CleanupWarning)) return destination;
 
         try
         {

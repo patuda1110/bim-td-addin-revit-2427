@@ -10,9 +10,15 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 
 ## Cài đặt và cập nhật
 
-1. Đóng Revit, thoát Claude Desktop bằng **Quit**, chạy `bimTD-Revit-2024-2027.exe`, chọn đúng năm Revit và bấm **Install**. Máy đã có bimTD có thể cài đè bằng cùng file này. Bạn có thể giữ thư mục mặc định, kể cả khi lần trước cài ở chỗ khác.
+1. Đóng Revit và thoát các ứng dụng AI. Chạy `bimTD-Revit-2024-2027.exe`, tích một hoặc nhiều năm Revit rồi bấm **Install** một lần. Bộ cài chỉ liệt kê phiên bản tương thích đã có trên máy. Bạn có thể bấm **Chọn tất cả**.
+   - Chọn một thư mục gốc hoặc giữ mặc định. Bộ cài tự tạo từng thư mục con, ví dụ `Revit 2024` và `Revit 2026`.
+   - **Cài đè** sẽ thay bản bimTD cũ của năm đã chọn. Bạn không cần gỡ trước hay tìm lại thư mục cũ. Năm không tích vẫn giữ nguyên.
+   - Khi cài nhiều năm, các phiên bản dùng chung máy chủ MCP tại `%LOCALAPPDATA%\bimTD\MCP\bimTD-MCP.exe`. Nếu một năm gặp lỗi, xem thông báo và thử lại riêng năm đó.
+
+   ![Chọn nhiều năm Revit và một thư mục gốc](docs/ui/setup-multiple-years.png)
+
 2. Trong Revit, mở **bimTD → About → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
-3. Khi muốn nạp bản mới, chọn **bimTD → About → Update**. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
+3. Khi muốn cập nhật riêng phiên bản Revit đang mở, chọn **bimTD → About → Update**. Nếu bộ cài yêu cầu, mở lại Revit và ứng dụng AI. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
 
 Để gỡ, đóng Revit, chạy `uninstall.exe`, chọn năm Revit rồi bấm **Uninstall → Yes**.
 

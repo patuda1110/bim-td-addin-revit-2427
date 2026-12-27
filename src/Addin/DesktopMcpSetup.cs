@@ -14,12 +14,32 @@ namespace BimTd.Revit
 
     internal static class DesktopMcpSetup
     {
-        internal static void Configure(string root, string client) { Run(root, client, false); }
+        static string SharedFolder()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "bimTD", "MCP");
+        }
+
+        internal static void Configure(string root, string client)
+        {
+            // Multi-year setups share a server outside the per-year uninstall folders.
+            var shared = SharedFolder();
+            var standalone = Path.Combine(shared, "bimTD-MCP.exe");
+            var bundled = Path.Combine(root, "bimTD-MCP.exe");
+            if (File.Exists(standalone) && File.Exists(bundled) && !String.Equals(shared, root, StringComparison.OrdinalIgnoreCase))
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var a = File.OpenRead(standalone))
+                using (var b = File.OpenRead(bundled))
+                    if (a.Length == b.Length && Convert.ToBase64String(sha.ComputeHash(a)) == Convert.ToBase64String(sha.ComputeHash(b)))
+                        root = shared;
+            }
+            Run(root, client, false);
+        }
 
         internal static DesktopSetupInfo Inspect(string root, string client, bool checkStandalone = true)
         {
             var bundled=ReadInfo(root,client);
-            var standalone=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"bimTD","MCP");
+            var standalone=SharedFolder();
             if (checkStandalone && bundled.State!="Installed" && !String.Equals(standalone,root,StringComparison.OrdinalIgnoreCase)
                 && File.Exists(Path.Combine(standalone,"bimTD-MCP.exe")))
             {
