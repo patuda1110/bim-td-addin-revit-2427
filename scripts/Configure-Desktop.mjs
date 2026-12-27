@@ -107,21 +107,39 @@ export function configureJson(file, command, server, runtimeDir, inspectOnly, cl
   }
 }
 
-function codexCommand() {
+function* codexCommands() {
+  // Desktop stages a user-runnable CLI outside the protected WindowsApps directory.
+  const bin = path.join(process.env.LOCALAPPDATA, 'OpenAI', 'Codex', 'bin');
+  let builds = [];
+  try {
+    builds = fs.readdirSync(bin).filter(id => /^[0-9a-f]{16,64}$/i.test(id))
+      .map(id => path.join(bin, id, 'codex.exe')).filter(isFile)
+      .map(file => ({ file, time: fs.statSync(file).mtimeMs }));
+  } catch { /* Desktop may not be installed. */ }
+  for (const {file} of builds.sort((a,b) => b.time-a.time)) yield [file];
+
+  // The packaged server can run the native npm CLI even without node.exe on Revit's PATH.
+  const npmRoot = path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai');
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  for (const root of [path.join(npmRoot,'codex','node_modules','@openai'),npmRoot]) {
+    const native = path.join(root,'codex-win32-'+process.arch,'vendor',arch+'-pc-windows-msvc','bin','codex.exe');
+    if (isFile(native)) yield [native];
+  }
+
   const find = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
     '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
-    '$app = Get-AppxPackage -Name "*Codex*" -ErrorAction SilentlyContinue',
-    'foreach ($package in $app) { foreach ($part in "app\\resources\\codex.exe","resources\\codex.exe") { $file = Join-Path $package.InstallLocation $part; if (Test-Path -LiteralPath $file -PathType Leaf) { $file; exit } } }',
-    '$exe = Get-Command codex.exe -ErrorAction SilentlyContinue',
-    'if ($exe) { $exe.Source; exit }',
+    'Get-Command codex.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }',
     '$shim = Get-Command codex.cmd -ErrorAction SilentlyContinue',
-    'if ($shim) { $file = Join-Path (Split-Path $shim.Source) "node_modules\\@openai\\codex\\bin\\codex.js"; if (Test-Path -LiteralPath $file -PathType Leaf) { $file } }',
+    'if ($shim) { Join-Path (Split-Path $shim.Source) "node_modules\\@openai\\codex\\bin\\codex.js" }',
+    '$app = Get-AppxPackage -Name "OpenAI.Codex" -ErrorAction SilentlyContinue',
+    'foreach ($package in $app) { foreach ($part in "app\\resources\\codex.exe","resources\\codex.exe") { Join-Path $package.InstallLocation $part } }',
   ].join('\n')], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
-  const file = find.stdout?.trim();
-  const cli = file => file.toLowerCase().endsWith('.js') ? [isSea() ? 'node.exe' : process.execPath, file] : [file];
-  if (file && isFile(file)) return cli(file);
-  const npmCli = path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
-  return isFile(npmCli) ? cli(npmCli) : null;
+  const npmCli = path.join(npmRoot, 'codex', 'bin', 'codex.js');
+  const paths = new Set([...(find.stdout || '').split(/\r?\n/), npmCli]);
+  for (const file of paths) {
+    if (!file || !path.isAbsolute(file) || !isFile(file)) continue;
+    yield file.toLowerCase().endsWith('.js') ? [isSea() ? 'node.exe' : process.execPath, file] : [file];
+  }
 }
 
 function codexConfigDirectory() {
@@ -133,19 +151,36 @@ function configureCodex(command, server, inspectOnly = false) {
   if (!inspectOnly) fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, 'config.toml');
   if (inspectOnly && !isFile(file)) return "Not set up";
-  const cli = codexCommand();
+  const run = (cli, args) => spawnSync(cli[0], [...cli.slice(1), 'mcp', ...args], {
+    env: { ...process.env, CODEX_HOME: directory }, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 30000,
+  });
+  // Probe read-only. Never retry a configuration write with a different executable.
+  let cli, previous, launchError;
+  for (const candidate of codexCommands()) {
+    const result = run(candidate, ['list', '--json']);
+    if (result.error) {
+      launchError = result.error.code;
+      if (['EPERM','EACCES','ENOENT','ENOEXEC','EINVAL','UNKNOWN'].includes(launchError)) continue;
+      throw Error('Could not read the Codex MCP list (' + launchError + ').');
+    }
+    if (result.status !== 0) throw Error('Codex mcp list failed. Check ' + file + ' in Codex.');
+    let list;
+    try { list = JSON.parse(result.stdout); } catch { /* Never echo configuration values. */ }
+    if (!Array.isArray(list)) throw Error('Invalid response from Codex mcp list.');
+    cli = candidate;
+    previous = list.find(item => item.name === name);
+    break;
+  }
   if (!cli) {
-    throw Error('Mở Settings > MCP servers của Codex. Thêm hoặc sửa server STDIO ' + name +
+    if (launchError) throw Error('Windows could not launch the Codex CLI (' + launchError + '). Open Codex once and retry.');
+    throw Error('Open Settings > MCP servers in Codex and configure STDIO ' + name +
       '\nCommand: ' + command + '\nArgs: ' + serverArgs(command,server).join(' ') + '\nEnvironment: ' + clientKey + '=codex-desktop');
   }
-  const run = args => {
-    const result = spawnSync(cli[0], [...cli.slice(1), 'mcp', ...args], {
-      env: { ...process.env, CODEX_HOME: directory }, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 30000,
-    });
-    if (result.error || result.status !== 0) throw Error('Codex không thực hiện được lệnh mcp ' + args[0] + '. Kiểm tra cấu hình ' + file + '.');
+  const registeredCommand = args => {
+    const result = run(cli, args);
+    if (result.error || result.status !== 0) throw Error('Codex mcp ' + args[0] + ' failed. Check ' + file + ' in Codex.');
     return result.stdout;
   };
-  const previous = JSON.parse(run(['list', '--json'])).find(item => item.name === name);
   const transport = previous?.transport;
   const same = value => value?.type === 'stdio' && samePath(value.command, command) && sameArgs(value.args, command, server) && value.env?.[clientKey] === 'codex-desktop' &&
     samePath(value.env?.BIMTD_RUNTIME_DIR || process.env.BIMTD_RUNTIME_DIR || runtimeFolder(), runtimeFolder());
@@ -161,8 +196,8 @@ function configureCodex(command, server, inspectOnly = false) {
   const backup = isFile(file) ? backupName(file) : null;
   if (backup) fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
   if (backup) console.log('Bản sao: ' + backup);
-  run(['add', name, '--env', clientKey + '=codex-desktop', '--env', 'BIMTD_RUNTIME_DIR=' + runtimeFolder(), '--', command, ...serverArgs(command,server)]);
-  const registered = JSON.parse(run(['get', name, '--json']));
+  registeredCommand(['add', name, '--env', clientKey + '=codex-desktop', '--env', 'BIMTD_RUNTIME_DIR=' + runtimeFolder(), '--', command, ...serverArgs(command,server)]);
+  const registered = JSON.parse(registeredCommand(['get', name, '--json']));
   if (!registered.enabled || !same(registered.transport)) throw Error('Không xác nhận được cấu hình bimTD trong Codex.');
   return { file };
 }

@@ -162,3 +162,50 @@ test('Antigravity configuration follows the user profile, keeps other MCPs and d
     if(file===legacy)assert.equal(mcpServers.other.command,'keep');
   }
 });
+
+test('Codex setup can still verify the registered server when the Store CLI denies launch', t => {
+  const dir = directory(t);
+  const folder = path.join(dir, 'scripts');
+  const home = path.join(dir, 'codex');
+  const npm = path.join(dir, 'npm', 'node_modules', '@openai', 'codex', 'bin');
+  for (const d of [folder,home,npm]) fs.mkdirSync(d,{recursive:true});
+  const file=path.join(home,'config.toml');
+  const config='[tui]\nanimations = true\n';
+  fs.writeFileSync(file,config);
+  const script=path.join(folder,'Configure-Desktop.mjs');
+  fs.copyFileSync(new URL('../scripts/Configure-Desktop.mjs',import.meta.url),script);
+  const server=path.join(dir,'bimTD-MCP.exe');
+  fs.writeFileSync(server,'');
+  const store=path.join(dir,'inaccessible-codex.exe');
+  fs.writeFileSync(store,'');
+  const shim=path.join(dir,'store.cjs');
+  // Simulate the Windows package lookup and OS error on any CI platform.
+  fs.writeFileSync(shim,[
+    "const cp=require('node:child_process'), spawn=cp.spawnSync;",
+    "cp.spawnSync=(exe,args,opts)=>{",
+    " if(exe.endsWith('powershell.exe'))return {status:0,stdout:process.env.STORE_CLI};",
+    " if(exe===process.env.STORE_CLI)return {status:null,error:{code:'EPERM'}};",
+    " return spawn(exe,args,opts);};",
+    "require('node:module').syncBuiltinESMExports();"
+  ].join('\n'));
+  const cli=path.join(npm,'codex.js');
+  fs.writeFileSync(cli,[
+    "if(process.argv.slice(2).join(' ')!=='mcp list --json')process.exit(3);",
+    "console.log(JSON.stringify([{name:'bim-td-revit',enabled:true,transport:{type:'stdio',",
+    "command:process.env.REGISTERED,env:{BIMTD_MCP_CLIENT:'codex-desktop'}}}]));"
+  ].join('\n'));
+  const env={...process.env,USERPROFILE:dir,CODEX_HOME:home,LOCALAPPDATA:dir,APPDATA:dir,STORE_CLI:store};
+  for(const [registered,status] of [[server,'Installed'],[store,'Needs update']]){
+    const run=spawnSync(process.execPath,['--require',shim,script,'status','codex','--locations'],
+      {env:{...env,REGISTERED:registered},encoding:'utf8',windowsHide:true});
+    assert.equal(run.status,0,run.stderr);
+    assert.deepEqual(run.stdout.trim().split(/\r?\n/),[status,server,file]);
+    assert.equal(fs.readFileSync(file,'utf8'),config);
+  }
+  fs.writeFileSync(cli,"console.error('private-config-marker');process.exit(2);");
+  const failed=spawnSync(process.execPath,['--require',shim,script,'codex'],{env,encoding:'utf8',windowsHide:true});
+  assert.notEqual(failed.status,0);
+  assert.doesNotMatch(failed.stderr,/private-config-marker/);
+  assert.deepEqual(fs.readdirSync(home),['config.toml']);
+  assert.equal(fs.readFileSync(file,'utf8'),config);
+});
