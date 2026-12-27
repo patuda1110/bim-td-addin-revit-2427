@@ -20,7 +20,7 @@ namespace BimTd.Revit
         const string RequesterLabel = "Requested by (optional)";
         const string OpenFeedbackFolderLabel = "Open Feedback Folder";
         const string FeedbackAccessDigest = "sefSnpAQdV5Mn5Bm7Soo+zLMF/Gf6QSIOwZfJEQpU9A=";
-        const string FeedbackNotice = "Feedback is for internal use only and will not be shared publicly. Thank you for your feedback.";
+        const string FeedbackNotice = "Feedback goes to the Feedback folder on this computer for internal use only.";
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(198, 90, 17));
         readonly string version, feedbackFolder;
         readonly TextBox question = Editor("Question", 68);
@@ -163,10 +163,10 @@ namespace BimTd.Revit
             feedbackNotice.Foreground = Brushes.DimGray;
             feedbackNotice.Margin = new Thickness(0, 0, 0, 8);
             feedback.Children.Add(feedbackNotice);
-            var save = ActionButton("Save Feedback");
-            save.HorizontalAlignment = HorizontalAlignment.Left;
-            save.Click += (sender, args) => SaveFeedback();
-            feedback.Children.Add(save);
+            var send = ActionButton("Send Feedback");
+            send.HorizontalAlignment = HorizontalAlignment.Left;
+            send.Click += (sender, args) => SubmitFeedback();
+            feedback.Children.Add(send);
             body.Children.Add(feedback);
             feedbackStatus.Margin = new Thickness(0, 8, 0, 0);
             feedbackStatus.Visibility = Visibility.Collapsed;
@@ -269,13 +269,13 @@ namespace BimTd.Revit
             newFeedback.Focus();
         }
 
-        void SaveFeedback()
+        void SubmitFeedback()
         {
             try
             {
                 string path = HelpFeedback.Save(feedbackFolder, requester.Text, feedbackQuestion, description.Text, version);
                 CloseFeedback();
-                SetStatus("Saved " + Path.GetFileName(path) + ".", false);
+                SetStatus("Feedback submitted locally as " + Path.GetFileName(path), false);
             }
             catch (Exception ex) { SetStatus(ex.Message, true); }
         }

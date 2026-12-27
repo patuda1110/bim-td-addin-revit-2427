@@ -9,7 +9,8 @@ $engine = [Reflection.Assembly]::LoadFrom((Join-Path $BinFolder $metadata.assemb
 $windowType = $engine.GetType('BimTd.Revit.HelpChatWindow', $true)
 $flags = [Reflection.BindingFlags]'Instance, NonPublic'
 $ctor = $windowType.GetConstructor($flags, $null, [type[]]@([string],[string]), $null)
-$owner = $ctor.Invoke([object[]]@([string]$metadata.year, [string](Join-Path $env:TEMP 'bimTD-Feedback-QA')))
+$feedbackDir = Join-Path $env:TEMP ('bimTD-Feedback-QA-' + [guid]::NewGuid().ToString('N'))
+$owner = $ctor.Invoke([object[]]@([string]$metadata.year, [string]$feedbackDir))
 $check = $windowType.GetMethod('ConfirmFeedbackFolderAccess', $flags)
 $owner.WindowStartupLocation = 'Manual'
 $owner.Left = -4500
@@ -24,6 +25,30 @@ $cases = @('cancel','retry')
 if ($env:BIMTD_QA_ENTRY) { $cases += @('visible','edit-and-hide') }
 try {
     $owner.Show()
+    $catalog = $engine.GetType('BimTd.Revit.HelpCatalog', $true)
+    $find = $catalog.GetMethod('Find', [Reflection.BindingFlags]'Static, NonPublic')
+    foreach ($phrase in 'send feedback', 'save feedback') {
+        $found = $find.Invoke($null, [object[]]@($phrase))
+        if (!$found.Count -or $found[0].GetType().GetField('Name', $flags).GetValue($found[0]) -cne 'Quick Search') {
+            throw 'Feedback search did not lead to Quick Search.'
+        }
+    }
+    Invoke-FeedbackButton $windowType.GetField('newFeedback', $flags).GetValue($owner)
+    $owner.UpdateLayout()
+    $form = $windowType.GetField('feedback', $flags).GetValue($owner)
+    $buttons = @($form.Children | Where-Object { $_ -is [System.Windows.Controls.Button] -and $_.Content -ceq 'Send Feedback' })
+    if ($buttons.Count -ne 1 -or !$buttons[0].IsVisible) { throw 'Send Feedback button missing.' }
+    Invoke-FeedbackButton $buttons[0]
+    if (!$form.IsVisible -or (Test-Path -LiteralPath $feedbackDir)) { throw 'Empty submission accepted.' }
+    $windowType.GetField('description', $flags).GetValue($owner).Text = 'Test workflow'
+    Invoke-FeedbackButton $buttons[0]
+    $files = @(Get-ChildItem -LiteralPath $feedbackDir -File)
+    if ($form.IsVisible -or $files.Count -ne 1 -or $files[0].Name -notlike 'Feedback-*.txt' -or
+        !(Select-String -LiteralPath $files[0].FullName -SimpleMatch 'Test workflow' -Quiet)) { throw 'Local submission failed.' }
+    Remove-Item -LiteralPath $files[0].FullName
+    [IO.Directory]::Delete($feedbackDir)
+    Write-Output "PASS Send Feedback ($($metadata.version))"
+
     foreach ($case in $cases) {
         $script:problem = $null
         $script:boxes = $null

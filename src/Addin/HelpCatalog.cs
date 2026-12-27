@@ -59,8 +59,8 @@ namespace BimTd.Revit
                 "check for updates", "update bim td", "cap nhat addin", "cap nhat bim td", "reload addin", "reload bim td", "reload engine", "nap lai addin", "nap lai btd"),
             new HelpTool("About", "Information", "Check the installed engine version and author.",
                 "addin version", "bim td version", "addin author", "phien ban addin", "phien ban bim td"),
-            new HelpTool("Help", ToolName, "Ask about bimTD tools or save a request for a new workflow to the local Feedback folder.",
-                "chatbot", "ask chatbot", "help chatbot", "feature request", "save feedback", "gui feedback", "luu feedback", "de xuat cong cu")
+            new HelpTool("Help", ToolName, "Ask about bimTD tools or click New Feedback, describe a workflow and click Send Feedback.",
+                "chatbot", "ask chatbot", "help chatbot", "feature request", "send feedback", "save feedback", "gui feedback", "luu feedback", "de xuat cong cu")
         });
 
         internal static IReadOnlyList<HelpTool> All { get { return Tools; } }
