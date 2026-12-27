@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using ShapePath = System.Windows.Shapes.Path;
@@ -18,7 +19,7 @@ namespace BimTd.Revit
         const string NoMatchingTool = "No matching bimTD tool found.";
         const string RequesterLabel = "Requested by (optional)";
         const string OpenFeedbackFolderLabel = "Open Feedback Folder";
-        const string FeedbackAccessDigest = "mvFbM25qlhmShTffMLLmojdlafz51+dz7M7eZWBlKaA=";
+        const string FeedbackAccessDigest = "sefSnpAQdV5Mn5Bm7Soo+zLMF/Gf6QSIOwZfJEQpU9A=";
         const string FeedbackNotice = "Feedback is for internal use only and will not be shared publicly. Thank you for your feedback.";
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(198, 90, 17));
         readonly string version, feedbackFolder;
@@ -300,17 +301,73 @@ namespace BimTd.Revit
                 Height = 32, Padding = new Thickness(7, 0, 7, 0), VerticalContentAlignment = VerticalAlignment.Center
             };
             AutomationProperties.SetName(password, "Password");
-            content.Children.Add(new Label { Content = "Password", Target = password, Padding = new Thickness(0, 10, 0, 4) });
-            content.Children.Add(password);
+            var plain = new TextBox {
+                Height = password.Height, Padding = password.Padding, VerticalContentAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed, IsUndoEnabled = false
+            };
+            AutomationProperties.SetName(plain, "Password");
+            var label = new Label { Content = "Password", Target = password, Padding = new Thickness(0, 10, 0, 4) };
+            content.Children.Add(label);
+
+            const string eye = "M1,9 Q10,-3 19,9 Q10,21 1,9 Z M13,9 A3,3 0 1 1 7,9 A3,3 0 1 1 13,9 Z";
+            var showIcon = Geometry.Parse(eye);
+            var hideIcon = Geometry.Parse(eye + " M3,2 L17,16");
+            var icon = new ShapePath {
+                Data = showIcon, Width = 20, Height = 18, Stroke = Accent, StrokeThickness = 1.6,
+                StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            };
+            var toggle = RevitButtonLayout.Center(new Button {
+                Content = icon, Width = 34, Height = 32, Padding = new Thickness(0),
+                Margin = new Thickness(6, 0, 0, 0), ToolTip = "Show password"
+            });
+            AutomationProperties.SetName(toggle, "Show password");
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(password);
+            row.Children.Add(plain);
+            Grid.SetColumn(toggle, 1);
+            row.Children.Add(toggle);
+            content.Children.Add(row);
+
+            Action<bool> reveal = show => {
+                if (show)
+                {
+                    plain.Text = password.Password;
+                    password.Clear();
+                    plain.CaretIndex = plain.Text.Length;
+                }
+                else
+                {
+                    password.Password = plain.Text;
+                    plain.Clear();
+                }
+                password.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+                plain.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                label.Target = show ? (Control)plain : password;
+                icon.Data = show ? hideIcon : showIcon;
+                var hint = show ? "Hide password" : "Show password";
+                toggle.ToolTip = hint;
+                AutomationProperties.SetName(toggle, hint);
+                label.Target.Focus();
+                if (!show && EditingCommands.MoveToDocumentEnd.CanExecute(null, password))
+                    EditingCommands.MoveToDocumentEnd.Execute(null, password);
+            };
+            toggle.Click += (sender, args) => reveal(plain.Visibility != Visibility.Visible);
+            prompt.Closed += (sender, args) => { plain.Clear(); password.Clear(); };
+
             var error = Text("Incorrect password. Try again.");
             error.Foreground = Brushes.Firebrick;
             error.Margin = new Thickness(0, 6, 0, 0);
             error.Visibility = Visibility.Collapsed;
             content.Children.Add(error);
+            password.PasswordChanged += (sender, args) => error.Visibility = Visibility.Collapsed;
+            plain.TextChanged += (sender, args) => error.Visibility = Visibility.Collapsed;
 
             var confirm = ActionButton("OK");
             confirm.IsDefault = true;
             confirm.Click += (sender, args) => {
+                if (plain.Visibility == Visibility.Visible) reveal(false);
                 bool valid;
                 using (var sha = System.Security.Cryptography.SHA256.Create())
                     valid = Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password.Password))) == FeedbackAccessDigest;

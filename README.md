@@ -205,6 +205,10 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 ![Giao diện Quick Search](docs/ui/quick-search.png)
 
+Trong **Quick Search**, bấm **Open Feedback Folder** để xem các góp ý đã lưu trên máy này. Mật khẩu được che khi mở hộp thoại. Bấm biểu tượng mắt để xem hoặc ẩn nội dung đang nhập. Nếu nhập sai, hãy nhập lại từ đầu.
+
+![Hộp thoại mở thư mục Feedback với nút hiện mật khẩu](docs/ui/feedback-password.png)
+
 </details>
 
 <details>
