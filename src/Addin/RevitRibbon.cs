@@ -49,9 +49,17 @@ namespace BimTd.Revit
             try
             {
                 if (engine == null) throw new System.InvalidOperationException("The bimTD engine is not loaded.");
+                if (engine.ClientWindow!=null)
+                {
+                    engine.ClientWindow.Activate();
+                    return Result.Succeeded;
+                }
                 var window = new McpServerWindow(engine.GetDesktopSetupStatus, engine.SetUpDesktop, () => engine.IsRunning, engine.Toggle, id => engine.Host!=null && engine.Host.IsConnected(id));
                 new System.Windows.Interop.WindowInteropHelper(window).Owner = data.Application.MainWindowHandle;
-                window.ShowDialog();
+                // Revit must keep processing Idling and external events while the user checks connections.
+                window.Closed+=(s,e)=>engine.ClientWindow=null;
+                window.Show();
+                engine.ClientWindow=window;
                 return Result.Succeeded;
             }
             catch (System.Exception ex)

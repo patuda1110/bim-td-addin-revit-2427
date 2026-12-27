@@ -12,7 +12,7 @@ Chỉ phân phối bản build đúng năm và runtime Revit đã kiểm chứng
 2. Khi chưa muốn cập nhật bản đang dùng, thực hiện build trong bản sao dự án tạm: Build.ps1 cập nhật build-info ngay khi build xong. Không Install/Reload vào Revit hiện tại.
 3. Chạy test rồi dùng `scripts/Export-Package.ps1 -Year 2023 -Destination '<thư mục mới>'` tại bản đã build.
 4. Nếu có nhiều runtime cho một năm, truyền thêm `-Runtime` đúng bản cập nhật Revit đích.
-5. Muốn dùng MCP thì thêm `-IncludeMcp`; server, package.json và data (nếu có) sẽ được kèm theo.
+5. Muốn dùng MCP thì thêm `-IncludeMcp`; gói sẽ có thêm bimTD-MCP.exe.
 
 Export kiểm tra năm/runtime, phiên bản định dạng gói, SHA-256, định danh assembly và giới hạn đường dẫn. Build dùng loader cũ bị từ chối để tránh xuất ra gói thiếu server mà loader không nhận được. EngineOnly giữ nguyên mức hỗ trợ đóng gói của loader cũ. Thư mục đích phải chưa tồn tại; script không ghi đè gói đã xuất.
 
@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install.ps1 -Y
 
 Script đăng ký manifest cho tài khoản Windows đang chạy và tạo backup tại thư mục gói. Không cần quyền admin nếu thư mục gói và profile thuộc quyền người dùng. Không di chuyển gói sau khi đã cài; nếu đổi chỗ thì đóng Revit và chạy lại Install tại vị trí mới.
 
-Gói độc lập giữ cột MCP theo giao diện hiện có. Connect MCP từ chối bật kết nối và giải thích gói không có MCP. Mặc định không có TCP listener; không cần bấm Connect để dùng nút trực tiếp. Gói có MCP cần Node.js >=22 để chạy server; chỉ thêm `-ConfigureCodex` khi có Codex CLI và muốn đăng ký kết nối đó.
+Gói độc lập giữ cột MCP theo giao diện hiện có. Connect MCP từ chối bật kết nối và giải thích gói không có MCP. Mặc định không có TCP listener; không cần bấm Connect để dùng nút trực tiếp. Máy dùng gói có MCP đã có sẵn file thực thi, chỉ thêm `-ConfigureCodex` khi có Codex CLI và muốn đăng ký kết nối đó.
 
 Để gỡ đăng ký, đóng Revit rồi chạy:
 

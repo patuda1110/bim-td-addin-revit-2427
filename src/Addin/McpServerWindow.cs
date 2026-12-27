@@ -34,9 +34,9 @@ namespace BimTd.Revit
             ShowInTaskbar = false;
             Background = SystemColors.WindowBrush;
             var body = new StackPanel { Margin = new Thickness(18) };
-            body.Children.Add(new TextBlock { Text = "Desktop agents", FontWeight = FontWeights.SemiBold, FontSize = 16 });
-            AddClient(body, "Claude Desktop", "claude");
-            AddClient(body, "Codex Desktop", "codex");
+            body.Children.Add(new TextBlock { Text = "MCP clients", FontWeight = FontWeights.SemiBold, FontSize = 16 });
+            AddClient(body, "Claude", "claude");
+            AddClient(body, "Codex", "codex");
             AddClient(body, "Antigravity", "antigravity");
             body.Children.Add(message);
             var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
@@ -58,6 +58,12 @@ namespace BimTd.Revit
             Closing += (s, e) => { if (installing) e.Cancel = true; };
         }
 
+        internal void CloseForShutdown()
+        {
+            installing=false;
+            Close();
+        }
+
         void AddClient(StackPanel body, string label, string key)
         {
             var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -75,11 +81,24 @@ namespace BimTd.Revit
             var live=new TextBlock { VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,
                 FontWeight=FontWeights.SemiBold,MinWidth=102, Margin=new Thickness(4,0,8,0),
                 ToolTip="Connected means this app has an active MCP session with this Revit process." };
-            DockPanel.SetDock(live,Dock.Right);
-            row.Children.Add(live);
+            var clients=new TextBlock { FontSize=11, Foreground=Brushes.DimGray, TextAlignment=TextAlignment.Center,
+                Margin=new Thickness(4,0,8,0) };
+            var session=new StackPanel { VerticalAlignment=VerticalAlignment.Center };
+            session.Children.Add(live); session.Children.Add(clients);
+            DockPanel.SetDock(session,Dock.Right);
+            row.Children.Add(session);
             Action refresh=()=>{
-                bool online=running() && connected(key+"-desktop");
+                var kinds=new System.Collections.Generic.List<string>();
+                if (running())
+                {
+                    if (connected(key+"-desktop")) kinds.Add("Desktop");
+                    if (connected(key+"-cli")) kinds.Add("CLI");
+                    if (connected(key+"-vscode")) kinds.Add("VS Code");
+                }
+                bool online=kinds.Count>0;
                 live.Text=online ? "Connected" : "Not connected";
+                clients.Text=String.Join(" · ",kinds);
+                clients.Visibility=online ? Visibility.Visible : Visibility.Collapsed;
                 live.Foreground=online ? Brushes.ForestGreen : Brushes.DimGray;
             };
             timer.Tick+=(s,e)=>refresh();

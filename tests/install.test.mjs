@@ -18,7 +18,7 @@ test('failed fresh Codex registration restores absence and protects backup ACL',
   if(process.platform!=='win32'){t.skip('Windows registration');return;}
   const dir=await mkdtemp(path.join(tmpdir(),'bimtd-rollback-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   for(const part of ['scripts','bin/2023/net48','server','tools','profile','appdata'])await mkdir(path.join(dir,part),{recursive:true});
-  await writeFile(path.join(dir,'server/main.mjs'),'// MCP server presence fixture\n');
+  await writeFile(path.join(dir,'bimTD-MCP.exe'),'MCP server presence fixture');
   const info=JSON.parse((await readFile(new URL('../bin/2023/net48/build-info.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));
   const rel=info.assemblyFile||'BimTd.Revit.dll';
   const sourceDll=path.join(fileURLToPath(new URL('../bin/2023/net48/',import.meta.url)),rel);

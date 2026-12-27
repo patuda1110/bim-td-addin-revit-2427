@@ -24,7 +24,7 @@ internal sealed class BtdSetup
 {
     const string WindowTitle = "bimTD - Setup";
     const string PayloadPrefix = "BimTd.Revit.";
-    internal const string NodePayload = "BimTd.Node.WindowsX64";
+    internal const string NodePayload = "BimTd.Mcp.WindowsX64";
     readonly byte[] payload;
     readonly int year;
     readonly string runtime;
@@ -261,14 +261,11 @@ internal sealed class BtdSetup
         Run(powershell, arguments, destination, null);
         try
         {
-            Run(Path.Combine(destination, "node", "node.exe"), "\"scripts\\Configure-Desktop.mjs\" claude", destination, Encoding.UTF8);
+            Run(Path.Combine(destination, "bimTD-MCP.exe"), "--configure migrate", destination, Encoding.UTF8);
         }
         catch (Exception error)
         {
-            CleanupWarning = (updating
-                ? "Claude Desktop setup needs attention. Check the configuration, then run "
-                : "Cấu hình Claude Desktop chưa hoàn tất. Hãy kiểm tra cấu hình, rồi chạy ") +
-                Path.Combine(destination, "KET-NOI-MCP.cmd") + "\r\n" + error.Message.Trim();
+            CleanupWarning = "MCP setup needs attention. Check bimTD > About > MCP Server and retry.\r\n" + error.Message.Trim();
             // The old MCP command can still point to a previous package. Allow setup to retry cleanup later.
             return destination;
         }
@@ -372,7 +369,7 @@ internal sealed class BtdSetup
         using (var node = typeof(BtdSetup).Assembly.GetManifestResourceStream(NodePayload))
         using (var archive = OpenPackage())
         {
-            if (node == null) throw new InvalidDataException("Missing bundled Node.js runtime.");
+            if (node == null) throw new InvalidDataException("Missing MCP executable.");
             using (var nodeArchive = new ZipArchive(node, ZipArchiveMode.Read, true))
             {
                 var entries = archive.Entries.Concat(nodeArchive.Entries);

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$files = @('package.json','src/BimTd.Loader.csproj','PortableNode/node.exe','PortableNode/LICENSE',
+$files = @('package.json','src/BimTd.Loader.csproj','scripts/Build-McpServer.ps1','scripts/McpEntry.mjs',
     'scripts/Install.ps1','scripts/Uninstall.ps1','scripts/Configure-Desktop.mjs','scripts/Build.ps1',
     'scripts/Export-Package.ps1','scripts/Get-SupportFingerprint.ps1','installer/Pack-MultiSetup.ps1',
     'installer/Setup.manifest','installer/KnownPackageFiles.txt','installer/KET-NOI-MCP.cmd','installer/KET-NOI-MCP.txt')

@@ -67,6 +67,14 @@ class CoreTests
                     Assert(SpinWait.SpinUntil(() => !host.IsConnected("antigravity-desktop") &&
                         host.IsConnected("codex-desktop") && host.IsConnected("claude-desktop"), 2000),
                         "Closing one desktop clears only its own status");
+                    using (var cli = OpenDesktop(ep, "codex-cli"))
+                    using (var ide = OpenDesktop(ep, "codex-vscode"))
+                    {
+                        Assert(SpinWait.SpinUntil(() => host.IsConnected("codex-cli") && host.IsConnected("codex-vscode") &&
+                            host.IsConnected("codex-desktop"), 2000), "Codex desktop, CLI, and editor sessions coexist");
+                    }
+                    Assert(SpinWait.SpinUntil(() => !host.IsConnected("codex-cli") && !host.IsConnected("codex-vscode") &&
+                        host.IsConnected("codex-desktop"), 2000), "CLI and editor disconnects do not clear desktop sessions");
                     first.Close();
                     Assert(host.HasDesktopClient, "One remaining desktop keeps the status connected");
                     second.Close();

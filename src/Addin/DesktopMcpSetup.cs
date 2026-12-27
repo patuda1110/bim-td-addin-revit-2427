@@ -21,7 +21,7 @@ namespace BimTd.Revit
             var bundled=ReadInfo(root,client);
             var standalone=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"bimTD","MCP");
             if (checkStandalone && bundled.State!="Installed" && !String.Equals(standalone,root,StringComparison.OrdinalIgnoreCase)
-                && File.Exists(Path.Combine(standalone,"server","main.mjs")) && File.Exists(Path.Combine(standalone,"node","node.exe")))
+                && File.Exists(Path.Combine(standalone,"bimTD-MCP.exe")))
             {
                 var separate=ReadInfo(standalone,client);
                 if (separate.State=="Installed") return separate;
@@ -41,18 +41,11 @@ namespace BimTd.Revit
         static string Run(string root, string client, bool inspectOnly)
         {
             if (client != "claude" && client != "codex" && client != "antigravity") throw new ArgumentException("Choose a desktop app.");
-            if (!File.Exists(Path.Combine(root, "scripts", "Configure-Desktop.mjs")) ||
-                !File.Exists(Path.Combine(root, "server", "main.mjs")))
-                throw new FileNotFoundException("The MCP setup files are missing from this bimTD installation. Restore the full package and retry.");
-
-            string node = Path.Combine(root, "node", "node.exe");
-            if (!File.Exists(node))
-            {
-                node = FindNodeOnPath();
-                if (node == null) throw new FileNotFoundException("Install the full bimTD package with Node.js, or install Node.js 22 or later, then retry.");
-            }
+            var executable=Path.Combine(root,"bimTD-MCP.exe");
+            if (!File.Exists(executable))
+                throw new FileNotFoundException("bimTD-MCP.exe is missing. Install the latest bimTD MCP Setup and retry.");
             var start = new ProcessStartInfo {
-                FileName = node, Arguments = "\"scripts\\Configure-Desktop.mjs\" " + (inspectOnly ? "status " + client + " --locations" : client),
+                FileName = executable, Arguments = "--configure " + (inspectOnly ? "status " + client + " --locations" : client),
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8,
                 RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
@@ -68,19 +61,5 @@ namespace BimTd.Revit
                 return result;
             }
         }
-
-        static string FindNodeOnPath()
-        {
-            foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-            {
-                var directory = entry.Trim().Trim('"');
-                if (!Path.IsPathRooted(directory) || directory.Length < 3 ||
-                    Path.GetPathRoot(directory).Length < 3) continue;
-                var candidate = Path.Combine(directory, "node.exe");
-                if (File.Exists(candidate)) return candidate;
-            }
-            return null;
-        }
     }
 }
-

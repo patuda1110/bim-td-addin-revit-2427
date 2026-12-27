@@ -36,6 +36,25 @@ test('desktop presence starts after initialization and closes with the client', 
   } finally { presence.close(); server.close(); }
 });
 
+for (const client of ['codex','claude','antigravity']) for (const channel of ['cli','vscode']) {
+  test(client+' '+channel+' is attributed to its own live session', async () => {
+    const server=net.createServer();
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const presence=createDesktopPresence({}, {parent:async()=>client+'-'+channel,hint:client+'-desktop',
+      discover:async()=>({desktopPresence:true,port:server.address().port,token:'qa',session:'test'})});
+    try {
+      const accepted=once(server,'connection');
+      presence.initialize({name:client+'-mcp-client'});
+      await presence.initialized();
+      const [peer]=await accepted;
+      const [bytes]=await once(peer,'data');
+      assert.equal(JSON.parse(bytes).desktopClient,client+'-'+channel);
+      peer.destroy();
+    } finally { presence.close(); server.close(); }
+  });
+}
+
 test('CLI probes and notifications without initialization do not mark a desktop connected',async () => {
   let calls=0;
   const presence=createDesktopPresence({}, {parent:async () => '',hint:'codex-desktop',

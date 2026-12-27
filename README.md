@@ -1,6 +1,6 @@
 # bimTD for Autodesk Revit
 
-**Kết nối Claude Desktop, Codex Desktop hoặc Antigravity** · Sau khi cài bimTD, chạy **bimTD-MCP-Setup.exe** để tự tìm và cấu hình các ứng dụng trên máy. Bạn cũng có thể chọn **Set Up** cho từng ứng dụng trong **bimTD → About → MCP Server**. Thoát hẳn rồi mở lại ứng dụng vừa cấu hình. Trong Revit, bấm ▶ nếu server chưa chạy. Kiểm tra dòng **Connected** của ứng dụng đang dùng và hỏi “Dự án Revit nào đang mở?”.
+**Kết nối Claude Desktop, Codex Desktop hoặc Antigravity** · Bộ cài bimTD đã kèm **bimTD-MCP.exe**. Để thiết lập riêng, chạy **bimTD-MCP-Setup.exe** để tự tìm và cấu hình các ứng dụng trên máy. Bạn cũng có thể chọn **Set Up** cho từng ứng dụng trong **bimTD → About → MCP Server**. Thoát hẳn rồi mở lại ứng dụng vừa cấu hình. Trong Revit, bấm ▶ nếu server chưa chạy. Kiểm tra dòng **Connected** của ứng dụng đang dùng và hỏi “Dự án Revit nào đang mở?”.
 
 [Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Bộ cài MCP riêng](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-MCP-Setup.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
@@ -99,7 +99,7 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Tags Check** mở ở chế độ **Entire Project**. Công cụ chỉ kiểm tra tag, Material Tag và keynote trong các view đã đặt trên sheet. Dùng **Ctrl** hoặc **Shift** để chọn nhiều dòng, bấm **Delete Selected** rồi xác nhận. Các tag đã xóa sẽ biến mất khỏi bảng ngay, không cần quét lại.
+**Tags Check** mở ở chế độ **Entire Project**. Chọn **Current Sheet** để kiểm tra nhanh hơn. Công cụ chỉ kiểm tra tag, Material Tag và keynote trong các view đã đặt trên sheet. Dùng **Ctrl** hoặc **Shift** để chọn nhiều dòng, bấm **Delete Selected** rồi xác nhận. Các tag đã xóa sẽ biến mất khỏi bảng ngay, không cần quét lại.
 
 Tag có nhiều nhãn đầy đủ giá trị sẽ không bị báo thiếu chỉ vì số dòng chữ khác nhau. Cột **Issue** cho biết lý do cần kiểm tra.
 
@@ -205,7 +205,7 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 <summary><strong>About</strong> · MCP Server, Update, Information</summary>
 
-**MCP Server** · Bấm ▶ để bật hoặc ■ để tắt server. **Installed** cho biết đã có cấu hình, **Connected** cho biết ứng dụng đang kết nối. Thanh trạng thái cạnh phiên bản Revit sẽ báo khi có phiên bản bimTD mới. Để cập nhật, vào **bimTD → About → Update**.
+**MCP Server** · Bấm ▶ để bật hoặc ■ để tắt server. **Installed** cho biết đã có cấu hình, **Connected** cho biết ứng dụng đang kết nối. Dòng bên dưới liệt kê các phiên Desktop, CLI và VS Code. Bạn có thể mở bảng này trong khi gửi lệnh tới Revit. Cấu hình thủ công dùng đường dẫn tới **bimTD-MCP.exe** và để trống đối số. Với Claude Code, chọn cùng file EXE trong cấu hình MCP riêng của CLI. Thanh trạng thái cạnh phiên bản Revit sẽ báo khi có phiên bản bimTD mới. Để cập nhật, vào **bimTD → About → Update**.
 
 ![Giao diện MCP Server](docs/ui/mcp-server.png)
 
@@ -235,7 +235,7 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 Dùng Windows PowerShell 5.1, .NET Framework 4.8 Developer Pack, .NET SDK phù hợp và Revit API đúng năm. Chạy `scripts/Build.ps1` với `-Year`, `-Runtime`, `-RevitPath` trỏ tới thư mục chứa RevitAPI.dll và RevitAPIUI.dll tương ứng. Các biến thể dùng cho bộ cài là 2024/net48, 2025 và 2026/net8.0-windows hoặc net10.0-windows, và 2027/net10.0-windows.
 
-Chạy `npm test` với Node.js và Python 3. Có thể đặt biến `PYTHON` trỏ đến python.exe. Để đóng gói bộ cài đầy đủ, đặt `node.exe` Windows x64 và `LICENSE` của Node.js vào thư mục `PortableNode` ở gốc checkout, build đủ sáu biến thể, rồi chạy `installer/Pack-MultiSetup.ps1` và `installer/Verify-MultiSetup.ps1`. Bản phân phối này dùng Node.js v24.22.3. Nếu cần chỉ mục API cục bộ, dùng `scripts/build_api_index.py --help` với tài liệu XML Autodesk đã cài.
+Chạy `npm test` với Node.js và Python 3. Có thể đặt biến `PYTHON` trỏ đến python.exe. Trên máy build, đặt Node.js Windows x64 26.2.0 và tệp LICENSE vào thư mục SeaNode của BuildTools. Chạy `scripts/Build-McpServer.ps1` để tạo EXE, rồi chạy `scripts/Complete-ProductRelease.ps1 -PrepareOnly` cho bộ cài đầy đủ. Máy người dùng không cần cài Node.js. Đọc giấy phép đi kèm bằng `bimTD-MCP.exe --license`. Nếu cần chỉ mục API cục bộ, dùng `scripts/build_api_index.py --help` với tài liệu XML Autodesk đã cài.
 
 ## Phát hành từ máy nhà
 

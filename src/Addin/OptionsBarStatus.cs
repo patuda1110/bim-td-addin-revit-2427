@@ -113,14 +113,7 @@ namespace BimTd.Revit
             {
                 SetWindowText(label, text);
                 SetStatusText(statusText, connected, year, dark, waiting);
-                if (notice.Length!=0)
-                {
-                    var parts=notice.Split(new[]{"  |  "},StringSplitOptions.None);
-                    statusText.Inlines.Add(new Run(parts[0]));
-                    if (parts.Length==2) statusText.Inlines.Add(new Run("  |  "+parts[1]) {
-                        FontWeight=FontWeights.SemiBold,
-                        Foreground=new SolidColorBrush(dark==true ? Color.FromRgb(255,191,99) : Color.FromRgb(176,74,6)) });
-                }
+                AppendNotice(statusText,notice,dark);
                 lastText = text; lastDarkBackground = dark;
             }
             int lineHeight = (int)Math.Round(20 * Math.Max(1, GetDpiForWindow(host) / 96.0));
@@ -143,6 +136,20 @@ namespace BimTd.Revit
                 }
             };
             return source;
+        }
+
+        internal static void AppendNotice(TextBlock label, string notice, bool? dark)
+        {
+            if (String.IsNullOrEmpty(notice)) return;
+            var parts=notice.Split(new[]{"  |  "},StringSplitOptions.None);
+            var accent=new SolidColorBrush(dark==true ? Color.FromRgb(255,176,88) : Color.FromRgb(198,90,17));
+            label.Inlines.Add(new Run(" | "));
+            label.Inlines.Add(new Run(parts[0].Substring(3)) { FontWeight=FontWeights.SemiBold, Foreground=accent });
+            if (parts.Length==2)
+            {
+                label.Inlines.Add(new Run("  |  "));
+                label.Inlines.Add(new Run(parts[1]) { FontWeight=FontWeights.SemiBold, Foreground=accent });
+            }
         }
 
         internal static void SetStatusText(TextBlock target, bool connected, string year, bool? darkBackground, bool waiting = false)

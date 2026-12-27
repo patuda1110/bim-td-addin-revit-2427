@@ -40,6 +40,12 @@ class OptionsBarStatusTests
             Check(((SolidColorBrush)label.Foreground).Color == Colors.WhiteSmoke &&
                 ((SolidColorBrush)state.Foreground).Color == Color.FromRgb(22, 163, 74) &&
                 state.FontWeight == FontWeights.Bold, "dark bar keeps white text and a bold green state");
+            OptionsBarStatus.AppendNotice(label,OptionsBarStatus.Notice("0.3.67",null,false),true);
+            Check(((SolidColorBrush)label.Inlines.LastInline.Foreground).Color==Color.FromRgb(255,176,88),"Dark background orange version");
+            OptionsBarStatus.SetStatusText(label, false, "2025", false);
+            OptionsBarStatus.AppendNotice(label,OptionsBarStatus.Notice("0.3.67",null,false),false);
+            Check(((SolidColorBrush)label.Inlines.LastInline.Foreground).Color==Color.FromRgb(198,90,17) &&
+                ((Run)label.Inlines.LastInline).Text=="bimTD 0.3.67","Light background orange version");
             OptionsBarStatus.SetStatusText(label, false, "2025", false);
             state = label.Inlines.OfType<Run>().ElementAt(1);
             Check(((SolidColorBrush)label.Foreground).Color == Colors.Black &&

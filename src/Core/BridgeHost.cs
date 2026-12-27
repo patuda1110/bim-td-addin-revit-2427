@@ -130,7 +130,9 @@ namespace BimTd.Core
                     else if (request.deadlineUnixMs <= Clock.UnixMilliseconds)
                         response = BridgeResponse.Failure(id, "EXPIRED", "Yêu cầu đã hết hạn.");
                     else if (request.operation == "desktop_session" &&
-                        (request.desktopClient == "claude-desktop" || request.desktopClient == "codex-desktop" || request.desktopClient == "antigravity-desktop"))
+                        (request.desktopClient == "claude-desktop" || request.desktopClient == "codex-desktop" || request.desktopClient == "antigravity-desktop" ||
+                         request.desktopClient == "codex-cli" || request.desktopClient == "claude-cli" || request.desktopClient == "antigravity-cli" ||
+                         request.desktopClient == "codex-vscode" || request.desktopClient == "claude-vscode" || request.desktopClient == "antigravity-vscode"))
                     {
                         timeout.CancelAfter(Timeout.Infinite);
                         await WriteLine(stream, BridgeResponse.Success(id, new BridgeData {

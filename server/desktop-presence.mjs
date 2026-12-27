@@ -12,15 +12,24 @@ export async function desktopParent() {
   const script = [
     '$ErrorActionPreference="Stop"',
     '$ancestor=' + process.ppid,
+    '$agent="";$ide=$false',
     'for($i=0;$i -lt 16 -and $ancestor -gt 0;$i++){',
     '$p=Get-CimInstance Win32_Process -Filter ("ProcessId="+$ancestor)',
     'if(!$p){break}',
     '$path=$p.ExecutablePath',
-    'if($p.Name -ieq "Claude.exe" -and $path -match "[\\\\/](WindowsApps[\\\\/]Claude_[^\\\\/]+|AnthropicClaude|Programs[\\\\/]Claude|Claude[\\\\/]app-[^\\\\/]+)[\\\\/]" -and $path -notmatch "[\\\\/](cli|resources)[\\\\/]"){ "claude-desktop";break }',
-    'if($p.Name -in @("Codex.exe","ChatGPT.exe") -and $path -match "[\\\\/](WindowsApps[\\\\/]OpenAI\\.(Codex|ChatGPT)[^\\\\/]*|Programs[\\\\/](Codex|ChatGPT)|Codex[\\\\/]app-[^\\\\/]+)[\\\\/]" -and $path -notmatch "[\\\\/](resources|vendor)[\\\\/]"){ "codex-desktop";break }',
-    'if($p.Name -match "^(Google )?Antigravity( IDE| 2)?\\.exe$" -and $path -notmatch "[\\\\/](cli|resources)[\\\\/]"){ "antigravity-desktop";break }',
+    'if($p.Name -in @("Code.exe","Code - Insiders.exe","Cursor.exe")){$ide=$true}',
+    'if($p.Name -ieq "Claude.exe" -and $path -match "[\\\\/](WindowsApps[\\\\/]Claude_[^\\\\/]+|AnthropicClaude|Programs[\\\\/]Claude|Claude[\\\\/]app-[^\\\\/]+)[\\\\/]" -and $path -notmatch "[\\\\/](cli|resources)[\\\\/]"){if(!$agent -or $agent -eq "claude"){"claude-desktop";exit}}',
+    'if($p.Name -in @("Codex.exe","ChatGPT.exe") -and $path -match "[\\\\/](WindowsApps[\\\\/]OpenAI\\.(Codex|ChatGPT)[^\\\\/]*|Programs[\\\\/](Codex|ChatGPT)|Codex[\\\\/]app-[^\\\\/]+)[\\\\/]" -and $path -notmatch "[\\\\/](resources|vendor)[\\\\/]"){if(!$agent -or $agent -eq "codex"){"codex-desktop";exit}}',
+    'if($p.Name -match "^(Google )?Antigravity( IDE| 2)?\\.exe$" -and $path -notmatch "[\\\\/](cli|resources)[\\\\/]"){if(!$agent -or $agent -eq "antigravity"){"antigravity-desktop";exit}}',
+    'if(!$agent){',
+    'if($p.Name -ieq "codex.exe"){$agent="codex"}',
+    'elseif($p.Name -ieq "claude.exe" -or ($p.Name -ieq "node.exe" -and $p.CommandLine -match "claude-code[\\\\/]cli\\.js")){$agent="claude"}',
+    'elseif($p.Name -ieq "agy.exe"){$agent="antigravity"}',
+    '}',
+    'if($agent -and $p.Name -in @("pwsh.exe","powershell.exe","cmd.exe","bash.exe")){break}',
     'if($p.ParentProcessId -eq $ancestor){break}',
-    '$ancestor=$p.ParentProcessId}'].join('\n');
+    '$ancestor=$p.ParentProcessId}',
+    'if($agent){ if($ide){$agent+"-vscode"} else {$agent+"-cli"} }'].join('\n');
   try {
     const { stdout } = await exec(windowsPowerShell, ['-NoProfile', '-NonInteractive', '-Command', script],
       { windowsHide: true, timeout: 8000, maxBuffer: 1024 });
@@ -68,8 +77,10 @@ export function createDesktopPresence(options, { parent = desktopParent, discove
       if (initialized || !info || typeof info.name !== 'string') return;
       const name = info.name.toLowerCase();
       identity = parent().then(app => {
-        if (app !== 'claude-desktop' && app !== 'codex-desktop' && app !== 'antigravity-desktop') return '';
-        return (hint === app || name.includes(app.split('-')[0]) || (app === 'codex-desktop' && name.includes('chatgpt'))) ? app : '';
+        if (!/^(claude|codex|antigravity)-(desktop|cli|vscode)$/.test(app)) return '';
+        const key=app.split('-')[0];
+        return (hint === key+'-desktop' || name.includes(key) || (key === 'codex' && name.includes('chatgpt')) ||
+          (key==='antigravity' && name==='agy')) ? app : '';
       });
     },
     async initialized() {

@@ -13,7 +13,7 @@ function Get-ProductSourceHash {
         'scripts/Install.ps1', 'scripts/Uninstall.ps1', 'installer/Pack-MultiSetup.ps1',
         'installer/KnownPackageFiles.txt', 'installer/KET-NOI-MCP.txt', 'installer/KET-NOI-MCP.cmd', 'scripts/Configure-Desktop.mjs')
     foreach ($pattern in @('installer/*.manifest','scripts/Get-SupportFingerprint.ps1','src/*.csproj', 'src/Addin/*.cs', 'src/Core/*.cs',
-            'src/Loader/*.cs', 'src/McpSetup/*.cs', 'scripts/Pack-McpSetup.ps1', 'server/*.mjs', 'installer/*.cs')) {
+            'src/Loader/*.cs', 'src/McpSetup/*.cs', 'scripts/Pack-McpSetup.ps1', 'scripts/Build-McpServer.ps1', 'scripts/McpEntry.mjs', 'server/*.mjs', 'installer/*.cs')) {
         $files += @(Get-ChildItem -Path (Join-Path $root $pattern) -File | Where-Object {
             $_.FullName -ine $versionFile
         } | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') })

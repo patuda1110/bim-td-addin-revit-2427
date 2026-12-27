@@ -4,6 +4,7 @@ param(
     [ValidateSet('auto','net48','net8.0-windows','net10.0-windows')][string]$Runtime = 'auto',
     [Parameter(Mandatory=$true)][string]$Destination,
     [switch]$IncludeMcp,
+    [switch]$SharedMcpResource,
     [ValidatePattern('^[A-F0-9]{64}$')][string]$SupportSha256
 )
 $ErrorActionPreference = 'Stop'
@@ -35,7 +36,10 @@ function Get-VerifiedBinary([string]$RelativePath, [string]$ExpectedHash, [strin
 $engine = Get-VerifiedBinary ([string]$build.assemblyFile) ([string]$build.sha256) 'revisions' '^BimTd\.Revit\.R[a-f0-9]{32}$'
 $loader = Get-VerifiedBinary ([string]$build.loaderFile) ([string]$build.loaderSha256) 'loader' '^BimTd\.Loader$'
 $requiredFiles = @('scripts\Install.ps1', 'scripts\Uninstall.ps1')
-if ($IncludeMcp) { $requiredFiles += @('server\main.mjs', 'package.json', 'scripts\Configure-Desktop.mjs', 'installer\KET-NOI-MCP.cmd', 'installer\KET-NOI-MCP.txt') }
+if ($IncludeMcp) {
+    if (!(Test-Path -LiteralPath (Join-Path $root 'bimTD-MCP.exe'))) { & (Join-Path $PSScriptRoot 'Build-McpServer.ps1') }
+    $requiredFiles += 'bimTD-MCP.exe'
+}
 foreach ($file in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Package file is missing: $file" }
 }
@@ -52,20 +56,14 @@ New-Item -ItemType Directory -Path $targetScripts | Out-Null
 foreach ($name in @('Install.ps1','Uninstall.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $targetScripts
 }
-if ($IncludeMcp) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Configure-Desktop.mjs') -Destination $targetScripts
-    Copy-Item -LiteralPath (Join-Path $root 'installer\KET-NOI-MCP.txt') -Destination $destinationRoot
-    $launcher = [IO.File]::ReadAllText((Join-Path $root 'installer\KET-NOI-MCP.cmd')) -replace '\r?\n',"`r`n"
-    [IO.File]::WriteAllText((Join-Path $destinationRoot 'KET-NOI-MCP.cmd'), $launcher, [Text.UTF8Encoding]::new($false))
-    Copy-Item -LiteralPath (Join-Path $root 'server') -Destination $destinationRoot -Recurse
-    Copy-Item -LiteralPath (Join-Path $root 'package.json') -Destination $destinationRoot
-    if (Test-Path -LiteralPath (Join-Path $root 'data')) { Copy-Item -LiteralPath (Join-Path $root 'data') -Destination $destinationRoot -Recurse }
+if ($IncludeMcp -and !$SharedMcpResource) {
+    Copy-Item -LiteralPath (Join-Path $root 'bimTD-MCP.exe') -Destination $destinationRoot
 }
 $metadataFields = [ordered]@{product='BIM TD'; packageFormatVersion=1; year=$Year; runtime=$Runtime; mcpIncluded=[bool]$IncludeMcp}
 if ($SupportSha256) { $metadataFields.supportSha256 = $SupportSha256 }
 $marker = $metadataFields | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $destinationRoot 'BIMTD.package.json'), $marker, [Text.UTF8Encoding]::new($false))
-$codexOption = if ($IncludeMcp) { ' Run KET-NOI-MCP.cmd to configure Claude Desktop or Codex Desktop. See KET-NOI-MCP.txt. Standalone folder exports require Node.js >=22 on PATH when node\node.exe is absent.' } else { ' This package does not include the MCP server.' }
+$codexOption = if ($IncludeMcp) { ' Open bimTD > About > MCP Server to set up Claude, Codex or Antigravity. The server is bimTD-MCP.exe.' } else { ' This package does not include the MCP server.' }
 @"
 bimTD - Revit $Year / $Runtime
 

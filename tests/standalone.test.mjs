@@ -73,9 +73,8 @@ test('MCP-enabled export contains server assets but excludes local session state
   await run(path.join(root, 'scripts/Export-Package.ps1'), ['-Destination', destination, '-IncludeMcp']);
   const marker = JSON.parse(await readFile(path.join(destination, 'BIMTD.package.json'), 'utf8'));
   assert.equal(marker.mcpIncluded, true);
-  await access(path.join(destination, 'server/main.mjs'));
-  await access(path.join(destination, 'package.json'));
-  for (const excluded of ['runtime', 'backups', 'src', 'debug.log']) await assert.rejects(access(path.join(destination, excluded)));
+  await access(path.join(destination, 'bimTD-MCP.exe'));
+  for (const excluded of ['runtime', 'backups', 'src', 'debug.log', 'node', 'server', 'package.json', 'scripts/Configure-Desktop.mjs']) await assert.rejects(access(path.join(destination, excluded)));
 });
 
 test('export rejects old loaders and metadata paths outside the build', async t => {

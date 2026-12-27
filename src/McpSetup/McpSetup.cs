@@ -105,6 +105,43 @@ namespace BimTd.Revit
             }
         }
 
+        // Only retire exact files shipped by older standalone installers. Leave
+        // user changes, unknown files and links alone, even under the old names.
+        static bool RemoveLegacyFiles(string root)
+        {
+            if ((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0) return false;
+            var known=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("LegacyFiles"))
+            using (var reader=new StreamReader(stream))
+            {
+                string line;
+                while ((line=reader.ReadLine())!=null) known.Add(line);
+            }
+            var done=true;
+            foreach (string part in new[]{"node","server","scripts"})
+            {
+                string folder=Path.Combine(root,part);
+                if (!Directory.Exists(folder) || (File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0) continue;
+                foreach (string file in Directory.GetFiles(folder))
+                {
+                    string name=Path.GetFileName(file);
+                    if ((part=="node" && name!="node.exe" && name!="LICENSE") ||
+                        (part=="server" && !name.EndsWith(".mjs",StringComparison.OrdinalIgnoreCase)) ||
+                        (part=="scripts" && name!="Configure-Desktop.mjs")) continue;
+                    if ((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0) continue;
+                    try
+                    {
+                        string record=Digest(file).Replace("-","")+" "+part+"\\"+name;
+                        if (known.Contains(record)) File.Delete(file);
+                    }
+                    catch (IOException) { done=false; }
+                    catch (UnauthorizedAccessException) { done=false; }
+                }
+                if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            }
+            return done;
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -124,7 +161,7 @@ namespace BimTd.Revit
                 if (MessageBox.Show("Install bimTD MCP Server in\n"+root+"\n\n"+detected,Title,MessageBoxButtons.OKCancel,
                     MessageBoxIcon.Information)!=DialogResult.OK) return 0;
                 Extract(root);
-                var report=new List<string>{"MCP server installed in "+root,""};
+                var report=new List<string>{"MCP server installed at "+Path.Combine(root,"bimTD-MCP.exe"),""};
                 bool error=false;
                 foreach(var i in agents)
                 {
@@ -137,6 +174,8 @@ namespace BimTd.Revit
                     }
                     catch(Exception ex) { error=true;report.Add(Names[i]+": "+ex.Message); }
                 }
+                if (!error && agents.Length>0 && !RemoveLegacyFiles(root))
+                    report.Add("A previous server is still running. Exit desktop apps and rerun setup to finish cleanup.");
                 report.Add(agents.Length==0 ? detected :
                     "\nRevit > bimTD > About > MCP Server > Start Server. Restart the configured desktop apps, then check Connected.");
                 MessageBox.Show(String.Join("\n",report),Title,MessageBoxButtons.OK,error ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
@@ -166,6 +205,12 @@ namespace BimTd.Revit
             {
                 Extract(root);
                 Extract(root);
+                var files=Directory.GetFiles(root,"*",SearchOption.AllDirectories);
+                if (files.Length!=1 || !files[0].EndsWith("\\bimTD-MCP.exe")) throw new Exception("Expected one executable.");
+                var sample=Path.Combine(root,"server","main.mjs");
+                Directory.CreateDirectory(Path.GetDirectoryName(sample));
+                File.WriteAllText(sample,"keep modified files");
+                if (!RemoveLegacyFiles(root) || !File.Exists(sample)) throw new Exception("Unexpected cleanup.");
                 foreach (var key in Keys)
                 {
                     Directory.CreateDirectory(Path.Combine(roaming,key));

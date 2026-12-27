@@ -6,7 +6,7 @@ $projectRoot = Split-Path $root -Parent
 $support = & (Join-Path $projectRoot 'scripts\Get-SupportFingerprint.ps1')
 $productVersion = & (Join-Path $projectRoot 'scripts\Get-ProductVersion.ps1') -CheckOnly
 $exporter = Join-Path $projectRoot 'scripts\Export-Package.ps1'
-$portableNode = Join-Path $projectRoot 'PortableNode'
+$mcp = Join-Path $projectRoot 'bimTD-MCP.exe'
 $refs = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $variants = @(
@@ -26,29 +26,24 @@ $options += "/win32manifest:$(Join-Path $root 'Setup.manifest')"
 $nodeArchive = Join-Path $payloadRoot 'node.zip'
 $nodeZip = [IO.Compression.ZipFile]::Open($nodeArchive, [IO.Compression.ZipArchiveMode]::Create)
 try {
-    foreach ($file in @('node.exe','LICENSE')) {
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($nodeZip, (Join-Path $portableNode $file),
-            "node/$file", [IO.Compression.CompressionLevel]::Optimal) | Out-Null
-    }
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($nodeZip,$mcp,
+        'bimTD-MCP.exe',[IO.Compression.CompressionLevel]::Optimal) | Out-Null
 } finally { $nodeZip.Dispose() }
-$options += "/resource:$nodeArchive,BimTd.Node.WindowsX64"
+$options += "/resource:$nodeArchive,BimTd.Mcp.WindowsX64"
 foreach ($frameworkAssembly in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.IO.Compression.dll',
     'System.Xml.dll', 'System.Web.Extensions.dll', 'System.Windows.Forms.dll', 'System.Drawing.dll')) {
     $options += "/reference:$(Join-Path $refs $frameworkAssembly)"
 }
 $inventory = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($file in 'node.exe','LICENSE') {
-    [void]$inventory.Add((Get-FileHash -LiteralPath (Join-Path $portableNode $file)).Hash + " node\$file")
-}
+[void]$inventory.Add((Get-FileHash -LiteralPath $mcp).Hash + ' bimTD-MCP.exe')
 foreach ($variant in $variants) {
     $year, $runtime = $variant.Split('/')
     $payloadName = "BimTd.Revit.$year.$runtime"
     $folder = Join-Path $payloadRoot $payloadName
     $archive = "$folder.zip"
-    & $exporter -Year ([int]$year) -Runtime $runtime -Destination $folder -IncludeMcp -SupportSha256 $support
+    & $exporter -Year ([int]$year) -Runtime $runtime -Destination $folder -IncludeMcp -SharedMcpResource -SupportSha256 $support
     $info = Get-Content -Raw -LiteralPath (Join-Path $folder "bin\$year\$runtime\build-info.json") | ConvertFrom-Json
     if ($info.version -cne $productVersion) { throw "Rebuild $variant for bimTD $productVersion before packaging." }
-    Copy-Item -LiteralPath (Join-Path $root 'KET-NOI-MCP.txt') -Destination $folder
     foreach ($file in Get-ChildItem -LiteralPath $folder -File -Recurse) {
         $relative = $file.FullName.Substring($folder.Length + 1)
         [void]$inventory.Add((Get-FileHash -LiteralPath $file.FullName).Hash + ' ' + $relative)

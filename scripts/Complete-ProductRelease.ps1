@@ -49,6 +49,7 @@ try {
                 $localPython = Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.14-64\python.exe'
                 if (Test-Path -LiteralPath $localPython) { $env:PYTHON = $localPython }
             }
+            & .\scripts\Build-McpServer.ps1 -Toolchain (Join-Path $BuildTools 'SeaNode')
             & (Join-Path $nodeDir 'node.exe') --test 'tests/*.test.mjs'
             if ($LASTEXITCODE) { throw 'The product test suite failed.' }
             & .\installer\Pack-MultiSetup.ps1 -VerifiedBuildCache $Cache

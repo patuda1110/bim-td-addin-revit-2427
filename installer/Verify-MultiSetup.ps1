@@ -25,7 +25,7 @@ $cases = @(
     @(2027, 0, '', 'net10.0-windows')
 )
 $expected = @($cases | ForEach-Object { "BimTd.Revit.$($_[0]).$($_[3])" })
-$expected += 'BimTd.Node.WindowsX64'
+$expected += 'BimTd.Mcp.WindowsX64'
 $expected += 'KnownPackageFiles','CleanupWorker'
 if (Compare-Object $expected $resources) { throw 'Unexpected embedded packages.' }
 $qa = Join-Path $PSScriptRoot ('QA ' + [Guid]::NewGuid().ToString('N'))
@@ -47,15 +47,15 @@ $codexHash = (Get-FileHash -LiteralPath $codexConfig).Hash
 function Assert-ClaudeRegistration([string]$destination) {
     $config = Get-Content -LiteralPath $claudeConfig -Encoding UTF8 -Raw | ConvertFrom-Json
     $entry = $config.mcpServers.'bim-td-revit'
-    if ($entry.command -ne (Join-Path $destination 'node\node.exe') -or
-        $entry.args.Count -ne 1 -or $entry.args[0] -ne (Join-Path $destination 'server\main.mjs') -or
+    if ($entry.command -ne (Join-Path $destination 'bimTD-MCP.exe') -or
+        $entry.args.Count -ne 0 -or
         $entry.env.BIMTD_MCP_CLIENT -cne 'claude-desktop' -or $entry.env.KEEP -cne 'yes' -or
         $entry.enabled -ne $true -or $config.theme -cne 'dark' -or $config.mcpServers.other.command -cne 'keep' -or
         $config.mcpServers.other.args[0] -cne 'X') { throw 'Incorrect Claude registration or unrelated Claude settings changed.' }
 }
 
 $env:PATH = Join-Path $qa 'NoNodeOnPath'
-$nodeReference = Join-Path (Split-Path $PSScriptRoot -Parent) 'PortableNode\node.exe'
+$nodeReference = Join-Path (Split-Path $PSScriptRoot -Parent) 'bimTD-MCP.exe'
 $nodeHash = (Get-FileHash -LiteralPath $nodeReference).Hash
 $packagedSetups = [Array]::CreateInstance($setupType,4)
 $setupIndex = 0
@@ -81,16 +81,15 @@ foreach ($case in $cases) {
     if ($packageInfo.year -ne $year -or $packageInfo.runtime -ne $runtime -or !$packageInfo.mcpIncluded) {
         throw 'Package metadata mismatch.'
     }
-    $node = Join-Path $destination 'node\node.exe'
-    $server = Join-Path $destination 'server\main.mjs'
+    $node = Join-Path $destination 'bimTD-MCP.exe'
     if ((Get-FileHash -LiteralPath $node).Hash -ne $nodeHash -or
-        !(Test-Path -LiteralPath (Join-Path $destination 'node\LICENSE')) -or
-        !(Test-Path -LiteralPath (Join-Path $destination 'KET-NOI-MCP.cmd')) -or
-        !(Test-Path -LiteralPath (Join-Path $destination 'KET-NOI-MCP.txt')) -or
+        (Test-Path -LiteralPath (Join-Path $destination 'node')) -or
+        (Test-Path -LiteralPath (Join-Path $destination 'server')) -or
+        (Get-ChildItem -LiteralPath $destination -Filter '*.mjs' -File -Recurse) -or
         (Test-Path -LiteralPath (Join-Path $destination 'runtime'))) {
-        throw 'Missing MCP assets or unexpected embedded session data.'
+        throw 'Expected a self-contained MCP executable without separate scripts.'
     }
-    $start = [Diagnostics.ProcessStartInfo]::new($node, '"' + $server + '"')
+    $start = [Diagnostics.ProcessStartInfo]::new($node)
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
@@ -192,7 +191,7 @@ foreach ($case in $cases) {
         try {
             $warning = $updating.StandardError.ReadToEnd()
             $updating.WaitForExit()
-            if ($updating.ExitCode -ne 0 -or $warning -notlike '*KET-NOI-MCP.cmd*' -or
+            if ($updating.ExitCode -ne 0 -or $warning -notlike '*MCP Server*' -or
                 [IO.File]::ReadAllText($claudeConfig) -cne $brokenConfig -or
                 !(Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'BIM TD\Logs\Update.log'))) {
                 throw "Malformed Claude config blocked silent Update, changed the file or lost its warning: $warning"
@@ -203,7 +202,7 @@ foreach ($case in $cases) {
         try {
             $install.Invoke($package,[object[]]@([string]$movedFolder)) | Out-Null
             $warning = $setupType.GetProperty('CleanupWarning', $instance).GetValue($package, $null)
-            if ($warning -notlike '*Cấu hình Claude Desktop chưa hoàn tất*') { throw "Expected registration warning: $warning" }
+            if ($warning -notlike '*MCP setup needs attention*') { throw "Expected registration warning: $warning" }
             $newManifest = [xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)
             if (!$newManifest.RevitAddIns.AddIn.Assembly.StartsWith($movedFolder + '\',[StringComparison]::OrdinalIgnoreCase) -or
                 !(Test-Path -LiteralPath $node -PathType Leaf)) { throw 'Partial installation did not retain the old package.' }
@@ -216,10 +215,10 @@ foreach ($case in $cases) {
         $destination = [string]$install.Invoke($package,[object[]]@([string]$movedFolder))
         Assert-ClaudeRegistration $destination
         if ((Test-Path -LiteralPath $oldDestination) -or !(Get-ChildItem -LiteralPath $chosenFolder -Recurse -Filter $note) -or
-            !(Test-Path -LiteralPath (Join-Path $destination 'node\node.exe'))) {
+            !(Test-Path -LiteralPath (Join-Path $destination 'bimTD-MCP.exe'))) {
             throw 'Retry did not recover the old install location or preserve its user files.'
         }
-        $node = Join-Path $destination 'node\node.exe'
+        $node = Join-Path $destination 'bimTD-MCP.exe'
         $loader = ([xml](Get-Content -LiteralPath $manifest -Raw -Encoding UTF8)).RevitAddIns.AddIn.Assembly
         Write-Output 'PASS changed installation folder, failed Claude setup preserved the old package, retry completed migration'
     }
@@ -231,7 +230,7 @@ foreach ($case in $cases) {
     if ((Test-Path -LiteralPath $manifest) -or (Test-Path -LiteralPath $node) -or (Test-Path -LiteralPath $loader) -or
         !(Test-Path -LiteralPath $userFile) -or !(Test-Path -LiteralPath $other)) {throw 'Uninstall or data-preservation check failed.'}
     Write-Output "PASS uninstall Revit $year / $runtime and preserve unrelated files"
-    Write-Output "PASS $year / $runtime -> chosen folder, manifest, bundled Node, MCP handshake and 13 tools, repeat install"
+    Write-Output "PASS $year / $runtime -> chosen folder, manifest, single MCP executable, handshake and 13 tools, repeat install"
 }
 if ((Get-FileHash -LiteralPath $codexConfig).Hash -ne $codexHash) {
     throw 'Codex settings changed.'

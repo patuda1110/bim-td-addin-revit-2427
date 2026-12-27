@@ -109,25 +109,38 @@ test('checking Claude setup distinguishes missing, stale, installed and damaged 
   assert.equal(fs.readFileSync(file, 'utf8'), '{broken}');
 });
 
-test('the Windows launcher from the exported package dispatches both CHOICE values', { skip: process.platform !== 'win32' }, t => {
+test('single executable migrates both JSON clients and runs without a Node installation', { skip: process.platform !== 'win32' }, t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const destination = path.join(directory(t), 'export with spaces');
   const exported = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(root, 'scripts/Export-Package.ps1'), '-Year', '2023', '-Runtime', 'net48', '-IncludeMcp', '-Destination', destination],
     { encoding: 'utf8', windowsHide: true });
   assert.equal(exported.status, 0, exported.stderr);
-  assert.equal(fs.existsSync(path.join(destination, 'KET-NOI-MCP.txt')), true);
-  const helper = path.join(destination, 'scripts/Configure-Desktop.mjs');
-  assert.equal(fs.existsSync(helper), true);
-  fs.writeFileSync(helper, "console.log('Client=' + process.argv[2]);\n");
-  for (const [choice, client] of [['1', 'Claude'], ['2', 'Codex']]) {
-    const launched = spawnSync(process.env.ComSpec, ['/d', '/c', 'KET-NOI-MCP.cmd'], {
-      cwd: destination, input: choice + '\r\n', encoding: 'utf8', timeout: 10000, windowsHide: true,
-      env: { ...process.env, PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH },
-    });
-    assert.equal(launched.status, 0, launched.stdout + launched.stderr);
-    assert.ok(launched.stdout.includes('Client=' + client), launched.stdout);
+  const exe=path.join(destination,'bimTD-MCP.exe');
+  const env={ ...process.env, PATH:'', USERPROFILE:destination, LOCALAPPDATA:path.join(destination,'local'),
+    APPDATA:path.join(destination,'roaming'), CODEX_HOME:path.join(destination,'codex') };
+  const files=[claudeConfigPath(env), ...antigravityConfigPaths(env)];
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,JSON.stringify({mcpServers:{'bim-td-revit':{command:'node',args:['old/server/main.mjs'],env:{KEEP:'yes'}},other:{command:'keep'}}}));
   }
+  for (let i=0;i<2;i++) {
+    const migrated=spawnSync(exe,['--configure','migrate'],{cwd:path.dirname(destination),env,encoding:'utf8',windowsHide:true});
+    assert.equal(migrated.status,0,migrated.stderr);
+  }
+  for (const file of files) {
+    const config=JSON.parse(fs.readFileSync(file,'utf8')).mcpServers;
+    assert.equal(config['bim-td-revit'].command,exe);
+    assert.deepEqual(config['bim-td-revit'].args,[]);
+    assert.equal(config['bim-td-revit'].env.KEEP,'yes');
+    assert.equal(config.other.command,'keep');
+    assert.equal(fs.readdirSync(path.dirname(file)).filter(f=>f.endsWith('.bak')).length,1);
+  }
+  assert.ok(!fs.existsSync(path.join(destination,'server')));
+  const response=spawnSync(exe,[],{cwd:path.dirname(destination),env,encoding:'utf8',windowsHide:true,
+    input:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'qa'}}})+'\n'});
+  assert.equal(response.status,0,response.stderr);
+  assert.equal(JSON.parse(response.stdout).result.serverInfo.name,'bim-td-revit');
 });
 
 test('Antigravity configuration follows the user profile, keeps other MCPs and detects legacy settings',t=>{

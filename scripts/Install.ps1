@@ -59,12 +59,9 @@ $xml = @"
 [xml]$validate = $xml
 $configHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 $configPath = Join-Path $configHome 'config.toml'
-$server = Join-Path $root 'server\main.mjs'
+$server = Join-Path $root 'bimTD-MCP.exe'
 if ($ConfigureCodex) {
     if (-not (Test-Path -LiteralPath $server)) { throw 'MCP server is not included in this package. Use an MCP-enabled package to configure Codex.' }
-    $node = (Get-Command node.exe -ErrorAction Stop).Source
-    $nodeMajor = [int]((& $node --version) -replace '^v(\d+).*','$1')
-    if ($LASTEXITCODE -ne 0 -or $nodeMajor -lt 22) { throw 'Node.js >=22 is required to configure MCP.' }
     $codex = (Get-Command codex.cmd -ErrorAction Stop).Source
 }
 $oldManifest = Join-Path $addinDir 'RvtMcp.R23.addin'
@@ -76,7 +73,7 @@ if ($hasOldManifest) {
 Write-Output "Add-in : $manifest -> $loader"
 Write-Output "Engine : $dll"
 Write-Output "Tab    : bimTD | MCP | Update"
-if ($ConfigureCodex) { Write-Output "Codex  : $configPath; add bim-td-revit -> $node $server" }
+if ($ConfigureCodex) { Write-Output "Codex  : $configPath; add bim-td-revit -> $server" }
 if ($hasOldManifest) { Write-Output "Old    : disable $oldManifest (backup first)" }
 if (-not $PSCmdlet.ShouldProcess($root, "Install bimTD Revit $Year and requested Codex registration")) { return }
 
@@ -103,10 +100,10 @@ $oldDisabled = "$oldManifest.bimtd-disabled-$stamp"
 try {
     [IO.File]::WriteAllText($manifest, $xml, (New-Object Text.UTF8Encoding $false))
     if ($ConfigureCodex) {
-        & $codex mcp add bim-td-revit -- $node $server
+        & $codex mcp add bim-td-revit --env BIMTD_MCP_CLIENT=codex-desktop -- $server
         if ($LASTEXITCODE -ne 0) { throw 'Khong dang ky duoc MCP trong Codex.' }
         $registered = & $codex mcp get bim-td-revit --json | ConvertFrom-Json
-        if ($LASTEXITCODE -ne 0 -or $registered.transport.command -ne $node -or $registered.transport.args[0] -ne $server) { throw 'Codex verification failed.' }
+        if ($LASTEXITCODE -ne 0 -or $registered.transport.command -ne $server -or $registered.transport.args.Count -ne 0) { throw 'Codex verification failed.' }
         if ($ReplacePreviousBridge) {
             $entries = & $codex mcp list --json | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0) { throw 'Khong doc duoc danh muc MCP Codex.' }

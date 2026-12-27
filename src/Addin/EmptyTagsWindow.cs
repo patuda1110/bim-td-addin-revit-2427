@@ -85,7 +85,7 @@ namespace BimTd.Revit
             toolbar.Children.Add(summary);
             var projectNote = new TextBlock
             {
-                Text = "Checking all placed views may take a while.",
+                Text = "Entire Project may take a while. Use Current Sheet for a faster scan.",
                 Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontSize = 12,
                 TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
                 Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center

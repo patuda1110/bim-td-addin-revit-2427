@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 const [name,argsFile]=process.argv.slice(2);
 if(!name){console.error('Cần tên công cụ và đường dẫn JSON tham số (nếu có).');process.exit(2);}
 const args=argsFile?JSON.parse((await readFile(argsFile,'utf8')).replace(/^\uFEFF/,'')):{};
-const child=spawn(process.execPath,[fileURLToPath(new URL('../server/main.mjs',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','inherit']});
+const child=spawn(fileURLToPath(new URL('../bimTD-MCP.exe',import.meta.url)),[],{windowsHide:true,stdio:['pipe','pipe','inherit']});
 let id=0,buffer='';const pending=new Map();
 child.stdout.on('data',b=>{buffer+=b;let n;while((n=buffer.indexOf('\n'))>=0){const r=JSON.parse(buffer.slice(0,n));buffer=buffer.slice(n+1);pending.get(r.id)?.(r);pending.delete(r.id);}});
 function request(method,params){return new Promise((resolve,reject)=>{const current=++id;const timer=setTimeout(()=>reject(Error('Hết hạn chờ MCP; với thao tác ghi cần đọc lại trạng thái trước khi gửi lại.')),35000);pending.set(current,r=>{clearTimeout(timer);r.error?reject(Error(r.error.message)):resolve(r.result);});child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:current,method,params})+'\n');});}

@@ -36,13 +36,14 @@ namespace BimTd.Revit
         LegacyDialogTitles dialogTitles;
         IntPtr mainWindow;
         UIControlledApplication application;
+        internal McpServerWindow ClientWindow;
         string packageRoot;
         bool mcpIncluded;
         internal async System.Threading.Tasks.Task SetUpDesktop(string client)
         {
             if (!McpIncluded) throw new InvalidOperationException(McpUnavailableMessage);
             await System.Threading.Tasks.Task.Run(() => DesktopMcpSetup.Configure(packageRoot, client));
-            try { if (!IsRunning) Toggle(); }
+            try { if (Host!=null && !IsRunning) Toggle(); }
             catch (Exception ex) { throw new InvalidOperationException("Desktop configured. Revit could not start the MCP server. " + ex.Message); }
         }
 
@@ -74,7 +75,10 @@ namespace BimTd.Revit
             tabName = ribbonTabName;
             application = app;
             packageRoot = Path.GetFullPath(root);
-            mcpIncluded = File.Exists(Path.Combine(root, "server", "main.mjs"));
+            var standalone=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"bimTD","MCP");
+            if (!File.Exists(Path.Combine(packageRoot,"bimTD-MCP.exe")) && File.Exists(Path.Combine(standalone,"bimTD-MCP.exe")))
+                packageRoot=standalone;
+            mcpIncluded = File.Exists(Path.Combine(packageRoot,"bimTD-MCP.exe")) || File.Exists(Path.Combine(root,"server","main.mjs"));
             try
             {
                 Dispatcher = new RevitDispatcher(); Dispatcher.Initialize();
@@ -116,6 +120,7 @@ namespace BimTd.Revit
         }
         public void Stop()
         {
+            if (ClientWindow!=null) ClientWindow.CloseForShutdown();
             TDSheetSchedule.Stop();
             ClashReviewSession.Stop();
             SelectElementsCommand.Stop();
