@@ -148,7 +148,7 @@ namespace BimTd.Revit
         void ProfileBar()
         {
             var brand=Drawing("M16,26 H2 V2 H17 L24,9 V14 M16,2 V10 H24 M7,14 H13 M10,21 H26 M21,16 L26,21 L21,26",26,26,Orange);
-            var name=Label("TDSheet");
+            var name=Label(TDExportLabels.Name);
             name.FontSize=20;
             name.FontWeight=FontWeights.SemiBold;
             name.Margin=new Thickness(8,0,0,0);

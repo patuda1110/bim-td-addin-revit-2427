@@ -141,7 +141,7 @@ namespace BimTd.Revit
                     value=Enum.GetName(prop.PropertyType,n)??value;
                 result.Values[field.Name]=value;
             }
-            if(result.Get("IFCVersion")=="")throw new InvalidDataException("Choose an Autodesk IFC setup or TDSheet IFC settings.");
+            if(result.Get("IFCVersion")=="")throw new InvalidDataException("Choose an Autodesk IFC setup or " + TDExportLabels.Name + " IFC settings.");
             return result;
         }
         static Dictionary<ElementId,string> Links(View view)
@@ -294,7 +294,7 @@ namespace BimTd.Revit
             // Revit's IFC metadata helpers own transactions. Keep their changes local to the export.
             var cfg=p.IfcOptions;
             bool keep=cfg.Has("StoreIFCGUID");
-            using(var group=new TransactionGroup(doc,"TDSheet IFC export"))
+            using(var group=new TransactionGroup(doc,TDExportLabels.Name + " IFC export"))
             using(var o=new IFCExportOptions())
             {
                 group.Start();

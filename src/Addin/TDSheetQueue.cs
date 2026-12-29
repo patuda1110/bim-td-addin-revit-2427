@@ -15,7 +15,7 @@ namespace BimTd.Revit
         {
             bool html=profile.AutoReport=="HTML report";
             if(!html && profile.AutoReport!="CSV report") return;
-            string name="TDSheet-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+(html?".html":".csv");
+            string name=TDExportLabels.Name + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+(html?".html":".csv");
             string file=Path.Combine(profile.Folder,name);
             if (File.Exists(file)) throw new IOException("Report already exists.");
             Write(jobs,file,html,profile.Columns);
@@ -24,7 +24,7 @@ namespace BimTd.Revit
         {
             using (var file=new StreamWriter(path,false,new System.Text.UTF8Encoding(true)))
             {
-                if(html)file.WriteLine("<!doctype html><meta charset=utf-8><title>TDSheet</title><style>body{font:14px Segoe UI,sans-serif}table{border-collapse:collapse}td{padding:6px;border:1px solid #ddd}tr:first-child{background:#ffe4d2;font-weight:bold}</style><h1>TDSheet</h1><table>");
+                if(html)file.WriteLine("<!doctype html><meta charset=utf-8><title>" + TDExportLabels.Name + "</title><style>body{font:14px Segoe UI,sans-serif}table{border-collapse:collapse}td{padding:6px;border:1px solid #ddd}tr:first-child{background:#ffe4d2;font-weight:bold}</style><h1>" + TDExportLabels.Name + "</h1><table>");
                 Action<string[]> line=values=>{
                     if(html)file.WriteLine("<tr>"+String.Concat(values.Select(s=>"<td>"+System.Net.WebUtility.HtmlEncode(s)+"</td>"))+"</tr>");
                     else file.WriteLine(String.Join(",",values.Select(s=>"\""+("=+-@\t\r".Contains(s.TrimStart().FirstOrDefault())?"'":"")+s.Replace("\"","\"\"")+"\"")));

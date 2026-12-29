@@ -8,6 +8,16 @@ using System.Text.RegularExpressions;
 
 namespace BimTd.Revit
 {
+    internal static class TDExportLabels
+    {
+#if TDSHEET_STANDALONE
+        internal const string Name = "TDSheet";
+#else
+        internal const string Name = "TD Exporter";
+#endif
+        internal static readonly string Ribbon = Name.Replace(' ', '\n');
+    }
+
     public sealed class TDProfile
     {
         public string Prefix="", Suffix="";
@@ -51,14 +61,14 @@ namespace BimTd.Revit
                 var p = (TDProfile)new DataContractJsonSerializer(typeof(TDProfile)).ReadObject(input);
                 if (p == null || p.Formats == null || p.Pattern == null || p.Columns == null || p.Selection == null ||
                     p.Overrides == null || p.Overrides.Length % 2 != 0 || p.Subfolder == null || p.Bundle == null)
-                    throw new InvalidDataException("Choose a TDSheet profile.");
+                    throw new InvalidDataException("Choose a " + TDExportLabels.Name + " profile.");
                 // Older profiles shared a single combine rule across PDF, DWF and HTML.
                 if (String.IsNullOrEmpty(p.PdfPrinter)) p.PdfPrinter="Revit Native";
                 p.IfcOptions=p.IfcOptions??new TDIfcConfig();
                 p.XmlFields=p.XmlFields??new string[0];
                 p.Weekdays=p.Weekdays??new string[0];
                 p.PaperRules=p.PaperRules??new string[0];
-                if (p.PaperRules.Length%3!=0 || p.XmlFields.Length%3!=0) throw new InvalidDataException("Invalid TDSheet field list.");
+                if (p.PaperRules.Length%3!=0 || p.XmlFields.Length%3!=0) throw new InvalidDataException("Invalid " + TDExportLabels.Name + " field list.");
                 if (p.NwcFactor==null) { p.NwcFactor="1"; p.NwcCad=p.NwcIds=p.NwcLevels=p.NwcRoomData=p.NwcMaterials=p.NwcUrls=true; p.DwfProperties=p.Properties; }
                 return p;
             }

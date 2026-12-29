@@ -110,7 +110,7 @@ namespace BimTd.Revit
         }
         void ImportIfc()
         {
-            var openFile=new OpenFileDialog { Filter="TDSheet or Autodesk IFC settings|*.json" };
+            var openFile=new OpenFileDialog { Filter=TDExportLabels.Name + " or Autodesk IFC settings|*.json" };
             if(openFile.ShowDialog(this)!=true) return;
             using(var stream=File.OpenRead(openFile.FileName))
             {
@@ -122,7 +122,7 @@ namespace BimTd.Revit
         }
         void ExportIfc()
         {
-            var save=new SaveFileDialog { Filter="TDSheet or Autodesk IFC settings|*.json",FileName="TDSheet-IFC.json" };
+            var save=new SaveFileDialog { Filter=TDExportLabels.Name + " or Autodesk IFC settings|*.json",FileName=TDExportLabels.Name + "-IFC.json" };
             if(save.ShowDialog(this)==true)
                 using(var stream=File.Create(save.FileName)) new DataContractJsonSerializer(typeof(TDIfcConfig)).WriteObject(stream,IfcValues());
         }
@@ -188,7 +188,7 @@ namespace BimTd.Revit
                 IfcFlag("UseOnlyTriangulation","Keep tessellation as triangulation"),
                 IfcFlag("UseTypeNameOnlyForIfcType","Use type name only for IFC type"),
                 IfcFlag("UseVisibleRevitNameAsEntityName","Use visible Revit name as IFC entity name")));
-            c.Children.Add(PdfBox("TDSheet IFC settings",Line(ActionButton("Import...",ImportIfc),ActionButton("Export...",ExportIfc))));
+            c.Children.Add(PdfBox(TDExportLabels.Name + " IFC settings",Line(ActionButton("Import...",ImportIfc),ActionButton("Export...",ExportIfc))));
             ifcSetup.SelectionChanged+=delegate
             {
                 if (!loading) LoadIfc(ifcSetup.SelectedIndex<=0 ? new TDIfcConfig() : data.IfcSetups[(string)ifcSetup.SelectedItem]);

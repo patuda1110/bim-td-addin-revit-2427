@@ -90,7 +90,12 @@ class RibbonAlignmentTests
         }
         Check(ReferenceEquals(panels[0], familyPanel) && ReferenceEquals(panels[4], annotationPanel),
             "Annotation panel order restores on engine shutdown");
-        var sheetPanel = Make(Button(), Button());
+        var exporter = Button();
+        exporter.Id = "CustomCtrl_%CustomCtrl_%bimTD%Sheet%BimTd.TDSheet";
+        exporter.Text = "TD\nExporter";
+        exporter.ShowText = false;
+        exporter.Orientation = Orientation.Horizontal;
+        var sheetPanel = Make(Button(), Button(), Button(), exporter);
         sheetPanel.Source.Title = "Sheet";
         panels.Add(sheetPanel);
         using (var alignment = new RibbonColumnAlignment())
@@ -103,6 +108,8 @@ class RibbonAlignmentTests
             alignment.Apply(panelRoot);
             Check(panels.Count == 6 && ReferenceEquals(panels[0], sheetPanel) && ReferenceEquals(panels[1], annotationPanel),
                 "Sheet and Annotation retain their positions when reapplied");
+            Check(exporter.ShowText && exporter.Orientation == Orientation.Vertical && exporter.Text == "TD\nExporter",
+                "TD Exporter keeps its two-line caption below the icon after reapplying the ribbon");
         }
         Check(ReferenceEquals(panels[0], familyPanel) && ReferenceEquals(panels[4], annotationPanel)
             && ReferenceEquals(panels[5], sheetPanel), "Sheet and Annotation positions restore on engine shutdown");

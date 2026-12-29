@@ -258,6 +258,11 @@ partial class TDSheetTests
             {
                 w.Show(); Layout(w);
                 var grid=Descendants<DataGrid>(w).First();
+                Check(TDExportLabels.Ribbon=="TD\nExporter","Two-line TD Exporter button");
+                Check(w.Title=="bimTD - TD Exporter","Exporter window title");
+                Check(Descendants<TextBlock>(w).Any(t=>t.IsVisible && t.Text=="TD Exporter"),"Exporter heading");
+                foreach(var term in new[] { "TD Exporter", "TDExporter", "TDSheet", "TD Sheet" })
+                    Check(HelpCatalog.Find(term).First().Name=="TD Exporter","Quick Search: "+term);
                 Check(grid.Items.Count==256,"Row count");
                 if (args.Length>1) Capture(w,args[1]);
                 Click(w,"Custom file name");

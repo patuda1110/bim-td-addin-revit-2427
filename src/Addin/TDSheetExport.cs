@@ -29,7 +29,7 @@ namespace BimTd.Revit
 #if TDSHEET_STANDALONE
                 new TaskDialog(TDSheetWindow.Caption) { TitleAutoPrefix=false, MainInstruction=e.Message }.Show();
 #else
-                ButtonDialog.Show("TDSheet",e.Message);
+                ButtonDialog.Show(TDExportLabels.Name,e.Message);
 #endif
                 return Result.Cancelled;
             }
@@ -90,7 +90,7 @@ namespace BimTd.Revit
                 if (selection.Size==0) throw new InvalidOperationException("Select sheets or views first.");
                 var manager = doc.PrintManager;
                 manager.PrintRange = PrintRange.Select;
-                using (var t = new Transaction(doc,"Save TDSheet view/sheet set"))
+                using (var t = new Transaction(doc,"Save " + TDExportLabels.Name + " view/sheet set"))
                 {
                     t.Start();
                     var settings = manager.ViewSheetSetting;
@@ -317,7 +317,7 @@ namespace BimTd.Revit
                 o.CropBoxVisible = !p.HideCrop;
                 o.ExportTexture=p.Textures;
                 o.ExportingAreas=p.Areas;
-                using (var transaction=new Transaction(doc,"TDSheet DWF export"))
+                using (var transaction=new Transaction(doc,TDExportLabels.Name + " DWF export"))
                 {
                     transaction.Start();
                     try { return format=="DWF" ? doc.Export(folder,name,set,o) : doc.Export(folder,name,set,(DWFXExportOptions)o); }

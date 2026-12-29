@@ -32,7 +32,7 @@ namespace BimTd.Revit
                     "1. Click + View, choose a source, and enter how many views to add.\n" +
                     "2. Enter names and duplication modes. Use Prefix, Suffix and Update Name to name a range in the group.\n" +
                     "3. Check Place on Sheet for rows you want to place, select the sheets, and click Create.");
-                AddButton("BimTd.TDSheet", "TDSheet", typeof(TDSheetCommand), typeof(SheetToolAvailability),
+                AddButton("BimTd.TDSheet", TDExportLabels.Ribbon, typeof(TDSheetCommand), typeof(SheetToolAvailability),
                     Icon(ExportOutline,16), Icon(ExportOutline,32), "Export sheets and views to multiple formats.",
                     "Choose sheets and views, select formats, then review file names and click Create.");
                 ShowPanel();

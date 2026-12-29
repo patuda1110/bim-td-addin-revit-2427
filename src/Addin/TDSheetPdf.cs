@@ -165,7 +165,7 @@ namespace BimTd.Revit
             string originalName=previous.PrinterName;
             // Revit only honors the selected paper and ordered view set after saving temporary settings.
             // Always undo these changes and restore the global printer, including after a failed submission.
-            using (var group=new TransactionGroup(doc,"TDSheet temporary print settings"))
+            using (var group=new TransactionGroup(doc,TDExportLabels.Name + " temporary print settings"))
             {
                 group.Start();
                 try
@@ -177,8 +177,8 @@ namespace BimTd.Revit
                     m.PrintRange=PrintRange.Select;
                     m.CombinedFile=true;
                     m.Apply();
-                    string temp="TDSheet "+Guid.NewGuid().ToString("N");
-                    using (var t=new Transaction(doc,"TDSheet print job"))
+                    string temp=TDExportLabels.Name + " " + Guid.NewGuid().ToString("N");
+                    using (var t=new Transaction(doc,TDExportLabels.Name + " print job"))
                     {
                         t.Start();
                         var setup=m.PrintSetup;

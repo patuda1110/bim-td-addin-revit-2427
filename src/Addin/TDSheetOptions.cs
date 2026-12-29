@@ -195,7 +195,7 @@ namespace BimTd.Revit
                     data.Schedule(settings,first,new[]{0,60,1440,10080}[repeat.SelectedIndex]);
                     due.Text=data.Due();
                 }),ActionButton("Stop schedule",delegate { data.Schedule(null,DateTime.MinValue,0); due.Text=""; }),due);
-                var scheduleBox=Details("Scheduling assistant",new StackPanel { Children={scheduling,days,Hint("Keep the project active in Revit and close TDSheet. Jobs run when Revit is idle.")} });
+                var scheduleBox=Details("Scheduling assistant",new StackPanel { Children={scheduling,days,Hint("Keep the project active in Revit and close " + TDExportLabels.Name + ". Jobs run when Revit is idle.")} });
                 scheduleBox.Expanded+=delegate
                 {
                     ((Expander)paperTools).IsExpanded=false;
@@ -330,18 +330,18 @@ namespace BimTd.Revit
         }
         void ImportProfile()
         {
-            var d=new OpenFileDialog { Filter="TDSheet profile|*.json" };
+            var d=new OpenFileDialog { Filter=TDExportLabels.Name + " profile|*.json" };
             if (d.ShowDialog(this)==true) { Apply(TDProfile.Read(d.FileName)); profiles.Text=Path.GetFileNameWithoutExtension(d.FileName); }
         }
         void ExportProfile()
         {
-            var d=new SaveFileDialog { Filter="TDSheet profile|*.json",FileName="TDSheet.json" };
+            var d=new SaveFileDialog { Filter=TDExportLabels.Name + " profile|*.json",FileName=TDExportLabels.Name + ".json" };
             if (d.ShowDialog(this)==true) Settings().Save(d.FileName);
         }
         void SaveReport()
         {
             if (jobs==null || jobs.Count==0) return;
-            var d=new SaveFileDialog { Filter="CSV report|*.csv",FileName="TDSheet-report.csv" };
+            var d=new SaveFileDialog { Filter="CSV report|*.csv",FileName=TDExportLabels.Name + "-report.csv" };
             if (d.ShowDialog(this)!=true) return;
             TDReport.Write(jobs,d.FileName,false,extra.ToArray());
         }

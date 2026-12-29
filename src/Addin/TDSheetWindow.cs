@@ -65,9 +65,9 @@ namespace BimTd.Revit
     internal sealed partial class TDSheetWindow : RevitToolWindow
     {
 #if TDSHEET_STANDALONE
-        internal const string Caption = "TDSheet - Batch Export";
+        internal const string Caption = TDExportLabels.Name + " - Batch Export";
 #else
-        internal const string Caption = "bimTD - TDSheet";
+        internal const string Caption = "bimTD - " + TDExportLabels.Name;
 #endif
         readonly TDData data;
         readonly TabControl pages = new TabControl();

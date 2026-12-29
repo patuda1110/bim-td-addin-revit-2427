@@ -28,27 +28,27 @@ Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấ
 
 <details>
 
-<summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TDSheet</summary>
+<summary><strong>Sheet</strong> · Modify Sheets, Fast Sheets, Fast Views, TD Exporter</summary>
 
-**TDSheet** · **Selection** chỉ liệt kê sheet của dự án đang mở. Mở **Columns** khi cần xem **Size** hoặc **Revision**. TDSheet kiểm tra khả năng in khi xuất. Chọn **Views** để tải view của chính dự án đó. Profile cũ và lịch xuất bỏ qua sheet và view liên kết. Muốn xuất bản vẽ của file liên kết, hãy mở file đó làm dự án chính rồi chạy TDSheet.
+**TD Exporter** · **Selection** chỉ liệt kê sheet của dự án đang mở. Mở **Columns** khi cần xem **Size** hoặc **Revision**. TD Exporter kiểm tra khả năng in khi xuất. Chọn **Views** để tải view của chính dự án đó. Profile cũ và lịch xuất bỏ qua sheet và view liên kết. Muốn xuất bản vẽ của file liên kết, hãy mở file đó làm dự án chính rồi chạy TD Exporter.
 
 Lọc theo **View/Sheet Set**. Bấm **Custom file name** ngay trên tiêu đề cột để đặt tên theo tham số, thêm tiền tố và hậu tố. Bấm đúp vào một ô để sửa riêng.
 
-![Chọn bản vẽ trong TDSheet](docs/ui/tdsheet.png)
+![Chọn bản vẽ trong TD Exporter](docs/ui/tdsheet.png)
 
 <details>
 <summary>Chọn định dạng và xem danh sách file trước khi xuất</summary>
 
 Trong **Format**, tích các định dạng cần xuất. Bấm biểu tượng file để xem thiết lập của từng định dạng. Bạn có thể mở thiết lập DWG trong khi vẫn giữ PDF đã chọn.
 
-**PDF** · Trong **Printer**, chọn **Revit Native** để xuất trực tiếp hoặc **PDF24** để xử lý file bằng PDF24 Creator trên máy. Khi có cả hai, PDF24 là lựa chọn mặc định cho phiên mới. TDSheet không cài thêm máy in.
+**PDF** · Trong **Printer**, chọn **Revit Native** để xuất trực tiếp hoặc **PDF24** để xử lý file bằng PDF24 Creator trên máy. Khi có cả hai, PDF24 là lựa chọn mặc định cho phiên mới. TD Exporter không cài thêm máy in.
 
-- Để tự lưu, bỏ tích **Open PDF24 Assistant**. TDSheet tạo các trang bằng Revit, sau đó dùng PDF24 Creator để tạo PDF cuối.
+- Để tự lưu, bỏ tích **Open PDF24 Assistant**. TD Exporter tạo các trang bằng Revit, sau đó dùng PDF24 Creator để tạo PDF cuối.
 - Để in qua máy in PDF24 của Windows, tích **Open PDF24 Assistant** và bấm **Print**. Hoàn tất lưu trong ứng dụng PDF24. Cách này cần dự án cho phép chỉnh sửa, cùng khổ và hướng giấy trong mỗi lệnh in. Không dùng khi đặt lịch.
 - Trong **File**, chọn xuất riêng, gộp một file hoặc gộp theo tham số. Chọn **Custom file name** và **Page order** để đặt tên và sắp xếp trang. Đặt khổ giấy và chiều giấy trong **Format** hoặc **Create**.
 - Với **Revit Native**, có thể chọn **Export setup** nếu dự án đã lưu thiết lập PDF. Chọn **In-session** để tự chỉnh lại.
 
-![Các tùy chọn PDF trong TDSheet](docs/ui/tdsheet-format.png)
+![Các tùy chọn PDF trong TD Exporter](docs/ui/tdsheet-format.png)
 
 **Các định dạng khác**
 
@@ -62,16 +62,16 @@ Trong **Format**, tích các định dạng cần xuất. Bấm biểu tượng 
 | IMG, HTML | Chọn loại ảnh, kích thước hoặc mức zoom, hướng và độ phân giải. File HTML nhúng ảnh PNG. |
 | XML | Chọn tài liệu hoặc đoạn XML. Bật **Choose elements** để chọn tham số, đổi tên thẻ, thêm nội dung và sắp xếp thứ tự. |
 
-![Thiết lập IFC trong TDSheet](docs/ui/tdsheet-ifc.png)
+![Thiết lập IFC trong TD Exporter](docs/ui/tdsheet-ifc.png)
 
 Trong **Create**, chọn thư mục và kiểm tra hàng đợi theo dự án. Chọn nhiều dòng rồi mở **Set paper size and orientation** để đặt khổ và hướng riêng cho PDF, DWF và DWFx. Bật **Show excluded items** để xem lý do bỏ qua. Ô tìm kiếm chỉ lọc phần xem trước. Lệnh **Create** chạy tất cả các file có trạng thái **Ready**.
 
 - **Same folder** lưu chung. **Split by format** tách thư mục theo định dạng. **Folder options** cho phép chia tiếp theo tham số hoặc bỏ qua file đã có.
 - **Combine** gộp DWF, DWFx và HTML. Tuỳ chọn gộp PDF ở tab **Format**.
 - Chọn báo cáo CSV hoặc HTML để lưu kết quả kèm các cột tham số đã thêm trong **Selection**.
-- **Scheduling assistant** chạy khi dự án đang được kích hoạt và Revit rảnh trong cùng phiên. Chọn ngày, giờ và các thứ khi lặp hàng tuần. Đóng TDSheet trước giờ hẹn và giữ máy thức. Dùng chế độ tự lưu.
+- **Scheduling assistant** chạy khi dự án đang được kích hoạt và Revit rảnh trong cùng phiên. Chọn ngày, giờ và các thứ khi lặp hàng tuần. Đóng TD Exporter trước giờ hẹn và giữ máy thức. Dùng chế độ tự lưu.
 
-![Xem trước hàng đợi TDSheet](docs/ui/tdsheet-create.png)
+![Xem trước hàng đợi TD Exporter](docs/ui/tdsheet-create.png)
 
 </details>
 
