@@ -92,7 +92,15 @@ namespace BimTd.Revit
             Background=Brushes.White, RowHeight=28,ColumnHeaderHeight=30 };
         readonly TextBlock info=new TextBlock { Foreground=Brushes.Chocolate, TextWrapping=TextWrapping.Wrap,Visibility=Visibility.Collapsed };
         readonly TextBlock count=new TextBlock { VerticalAlignment=VerticalAlignment.Center };
-        readonly Button accept=ButtonFor("Use Sheets"), save=ButtonFor("Save Set"), load=ButtonFor("Load Set");
+        readonly Button accept=ButtonFor("Use Sheets"), load=ButtonFor("Load Set");
+        readonly Button save;
+        internal bool Accepted { get; private set; }
+        internal Action<Action> Dispatch = operation => operation();
+        void AcceptSelection()
+        {
+            Accepted=true;
+            Close();
+        }
         bool batch;
         int included;
         internal string[] SelectedIds { get {return rows.Where(r=>r.Included).Select(r=>r.Id).ToArray();} }
@@ -184,6 +192,9 @@ namespace BimTd.Revit
             root.Children.Add(top);
             bool saving=action==TagSetAction.Save;
             bool loading=action==TagSetAction.Load;
+            save=RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph,"Set","Add set","Save checked sheets.",saving);
+            save.Margin=new Thickness(6,0,0,0);
+            save.Height=28;
             top.Children.Add(new TextBlock{Text=saving ? "Save sheet set" : loading ? "Load sheet set" : "Choose sheets",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)});
             if (!saving) top.Children.Add(loading ? Line("Saved sets",sets) : Line("Saved sets",sets,load));
             if (!loading) top.Children.Add(saving ? Line("Set name",name,destination) : Line("Set name",name,destination,save));
@@ -200,7 +211,12 @@ namespace BimTd.Revit
             top.Children.Add(info);
             var bottom=new DockPanel { Margin=new Thickness(0,10,0,0) };
             DockPanel.SetDock(bottom,Dock.Bottom); root.Children.Add(bottom);
-            var cancel=ButtonFor("Cancel"); cancel.IsCancel=true;
+            var cancel=ButtonFor("Cancel");
+            cancel.Click+=delegate { Close(); };
+            PreviewKeyDown+=(sender,e)=>{
+                if (e.Key==System.Windows.Input.Key.Escape && !sets.IsDropDownOpen && !destination.IsDropDownOpen)
+                { e.Handled=true; Close(); }
+            };
             var primary=saving ? save : accept;
             primary.Background=new SolidColorBrush(System.Windows.Media.Color.FromRgb(198,90,17));
             primary.Foreground=Brushes.White;
@@ -239,7 +255,7 @@ namespace BimTd.Revit
                 load.IsEnabled=sets.SelectedItem!=null;
                 if (loading) LoadSelected();
             };
-            save.Click+=delegate
+            Action saveSelection=delegate
             {
                 try
                 {
@@ -253,15 +269,14 @@ namespace BimTd.Revit
                     }
                     else
                     {
-                        if (store.Load().ContainsKey(key) && MessageBox.Show(this,"Replace the saved sheet set \""+key+"\"?",Title,
-                            MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
+                        if (store.Load().ContainsKey(key) && !ButtonDialog.Confirm(this,"Replace the saved sheet set \""+key+"\"?")) return;
                         store.Save(key,selected);
                     }
                     string entry=(project ? "Revit / " : "My sets / ")+key;
                     if (saving)
                     {
                         SavedAs=entry;
-                        DialogResult=true;
+                        AcceptSelection();
                         return;
                     }
                     RefreshSets(entry);
@@ -269,14 +284,15 @@ namespace BimTd.Revit
                 }
                 catch(Exception ex) {Notify(ex.Message);}
             };
+            save.Click+=delegate { Dispatch(saveSelection); };
             load.Click+=delegate {LoadSelected();};
-            accept.Click+=delegate {DialogResult=true;};
+            accept.Click+=delegate {Dispatch(AcceptSelection);};
             filter(); UpdateCount();
             if (!saving) RefreshSets(null);
             if (loading && choices.Count==0)
             {
                 accept.IsEnabled=grid.IsEnabled=search.IsEnabled=select.IsEnabled=clear.IsEnabled=false;
-                if (info.Visibility!=Visibility.Visible) Notify("No saved sets yet. Use Save Set in Tags Check to create one.");
+                if (info.Visibility!=Visibility.Visible) Notify("No saved sets yet. Use + Set in Tags Check to create one.");
             }
         }
 
@@ -317,7 +333,7 @@ namespace BimTd.Revit
             count.Text=included+" of "+rows.Count+" sheets selected";
             Notify("");
         }
-        void Notify(string message)
+        internal void Notify(string message)
         {
             info.Text=message;
             info.Visibility=String.IsNullOrEmpty(message)?Visibility.Collapsed:Visibility.Visible;

@@ -10,6 +10,12 @@ internal sealed class SetupWindow : Form
     static readonly Color Accent = Color.FromArgb(198, 90, 17);
     readonly CheckBox[] versions;
     readonly TextBox folder = new TextBox();
+    // Visible acknowledgement for the interactive installer, not a secret or an update credential.
+    const string InstallationCode = "hellotuandat";
+    readonly TextBox password = new TextBox { UseSystemPasswordChar = true, AccessibleName = "Mật khẩu cài đặt",
+        Anchor = AnchorStyles.Left | AnchorStyles.Right };
+    readonly Button reveal = new Button { Text = "Hiện", MinimumSize = new Size(83, 26), AccessibleName = "Hiện mật khẩu" };
+    readonly Label passwordHint = new Label { AutoSize = true, ForeColor = Accent, Margin = new Padding(3, 0, 3, 12) };
     readonly Button install = new Button { Text = "Install", AutoSize = true, MinimumSize = new Size(100, 30),
         FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White, UseVisualStyleBackColor = false };
     readonly Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, MinimumSize = new Size(83, 30) };
@@ -32,7 +38,7 @@ internal sealed class SetupWindow : Form
         BackColor = Color.FromArgb(246, 247, 249);
 
         var layout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(18, 14, 18, 13), ColumnCount = 2, RowCount = 7 };
+            Padding = new Padding(18, 14, 18, 13), ColumnCount = 2, RowCount = 10 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var heading = new Label { Text = "Cài bimTD", Font = new Font(Font.FontFamily, 15f, FontStyle.Bold),
@@ -87,6 +93,22 @@ internal sealed class SetupWindow : Form
         layout.Controls.Add(hint, 0, 5);
         layout.SetColumnSpan(hint, 2);
 
+        layout.Controls.Add(new Label { Text = "Mật khẩu cài đặt", Font = new Font(Font, FontStyle.Bold), AutoSize = true }, 0, 6);
+        layout.Controls.Add(password, 0, 7);
+        layout.Controls.Add(reveal, 1, 7);
+        layout.Controls.Add(passwordHint, 0, 8);
+        layout.SetColumnSpan(passwordHint, 2);
+        ShowHint(false);
+        password.TextChanged += delegate { ShowHint(false); };
+        reveal.Click += delegate {
+            int start = password.SelectionStart, length = password.SelectionLength;
+            password.UseSystemPasswordChar = !password.UseSystemPasswordChar;
+            reveal.Text = password.UseSystemPasswordChar ? "Hiện" : "Ẩn";
+            reveal.AccessibleName = reveal.Text + " mật khẩu";
+            password.Focus();
+            password.Select(start, length);
+        };
+
         var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoSize = true, Margin = Padding.Empty };
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -94,7 +116,7 @@ internal sealed class SetupWindow : Form
         footer.Controls.Add(status, 0, 0);
         footer.Controls.Add(install, 1, 0);
         footer.Controls.Add(cancel, 2, 0);
-        layout.Controls.Add(footer, 0, 6);
+        layout.Controls.Add(footer, 0, 9);
         layout.SetColumnSpan(footer, 2);
         Controls.Add(layout);
         AcceptButton = install;
@@ -126,10 +148,25 @@ internal sealed class SetupWindow : Form
             if (picker.ShowDialog(this) == DialogResult.OK) folder.Text = picker.SelectedPath;
     }
 
+    void ShowHint(bool invalid)
+    {
+        passwordHint.Text = (invalid ? "Mật khẩu chưa đúng. Nhập lại   " : "Mật khẩu   ") + InstallationCode;
+        passwordHint.ForeColor = invalid ? Color.Firebrick : Accent;
+    }
+
+    bool ValidatePassword()
+    {
+        if (String.Equals(password.Text, InstallationCode, StringComparison.Ordinal)) return true;
+        ShowHint(true);
+        password.Focus();
+        password.SelectAll();
+        return false;
+    }
+
     async void Install(object sender, EventArgs args)
     {
         var packages = Selection();
-        if (busy || packages.Length == 0) return;
+        if (busy || packages.Length == 0 || !ValidatePassword()) return;
         var path = Environment.ExpandEnvironmentVariables(folder.Text.Trim());
         if (path.Length < 3 || !Char.IsLetter(path[0]) || path[1] != ':' || (path[2] != '\\' && path[2] != '/'))
         {
@@ -138,7 +175,7 @@ internal sealed class SetupWindow : Form
         }
         busy = true;
         foreach (var item in versions) item.Enabled = false;
-        all.Enabled = folder.Enabled = browse.Enabled = cancel.Enabled = install.Enabled = false;
+        password.Enabled = reveal.Enabled = all.Enabled = folder.Enabled = browse.Enabled = cancel.Enabled = install.Enabled = false;
         UseWaitCursor = true;
         BtdSetup.InstallResult[] results;
         try
@@ -156,7 +193,7 @@ internal sealed class SetupWindow : Form
             busy = false;
             UseWaitCursor = false;
             foreach (var item in versions) item.Enabled = true;
-            all.Enabled = folder.Enabled = browse.Enabled = cancel.Enabled = true;
+            password.Enabled = reveal.Enabled = all.Enabled = folder.Enabled = browse.Enabled = cancel.Enabled = true;
             RefreshSelection();
         }
 

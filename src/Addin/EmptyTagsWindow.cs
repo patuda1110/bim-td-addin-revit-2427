@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -15,7 +17,7 @@ namespace BimTd.Revit
         readonly DataGrid table;
         readonly ComboBox scope = AnnotationScanControls.ScopePicker(true);
         readonly Button choose = ActionButton("Choose Sheets...");
-        readonly Button saveSet = ActionButton("Save Set");
+        readonly Button saveSet = RevitButtonLayout.IconAction(RevitButtonLayout.AddGlyph, "Set", "Add set", "Save a sheet set.");
         readonly Button loadSet = ActionButton("Load Set");
         int sheetCount;
         readonly Button scanButton = AnnotationScanControls.ScanButton();
@@ -27,8 +29,12 @@ namespace BimTd.Revit
             VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         readonly Button openView = ActionButton("Go to View");
         readonly Button openSheet = ActionButton("Go to Sheet");
-        readonly Button delete = ActionButton("Delete Selected");
-        int unreadable;
+        readonly Button delete = RevitButtonLayout.IconAction(RevitButtonLayout.DeleteGlyph, null, "Delete", "Delete selected tags.");
+        readonly Button reload = RevitButtonLayout.IconAction(Geometry.Parse("M12,6 A5.2,5.2 0 1 0 11.6,10 M12,2 V6 H8"),
+            null, "Reload", "Recheck only listed tags. To find new issues, use Scan.");
+        readonly ObservableCollection<EmptyTagFinding> results = new ObservableCollection<EmptyTagFinding>();
+        readonly Dictionary<long,EmptyTagFinding> listed = new Dictionary<long,EmptyTagFinding>();
+        readonly Dictionary<long,EmptyTagFinding> deletedTags = new Dictionary<long,EmptyTagFinding>();
         string scanWarning;
         bool busy;
 
@@ -36,7 +42,8 @@ namespace BimTd.Revit
         internal EmptyTagFinding SelectedFinding { get { return table.SelectedItems.Count==1 ? table.SelectedItem as EmptyTagFinding : null; } }
 
         internal EmptyTagsWindow(Action<AnnotationScanScope> scan, Action<EmptyTagFinding, EmptyTagSheet> navigate,
-            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets, Action<string> copyId = null, Action<EmptyTagFinding[]> deleteTags = null)
+            Action<EmptyTagFinding> trackSelection, Action<TagSetAction> chooseSheets, Action<string> copyId = null, Action<EmptyTagFinding[]> deleteTags = null,
+            Action reloadTags = null, Func<bool> confirmProject = null)
         {
             table = CreateTable(copyId ?? CopyId);
             Title = "bimTD - Tags Check";
@@ -58,6 +65,11 @@ namespace BimTd.Revit
 
             var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             var toolbar = new DockPanel();
+            var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            tools.Children.Add(delete);
+            tools.Children.Add(reload);
+            tools.Children.Add(summary);
+            reload.Click += delegate { if (!busy && reloadTags != null) reloadTags(); };
             summary.Text = "Tags Check";
             summary.VerticalAlignment = VerticalAlignment.Center;
             var scanControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
@@ -74,24 +86,23 @@ namespace BimTd.Revit
             foreach (var button in new[]{saveSet,loadSet})
             {
                 button.Margin=new Thickness(8,0,0,0);
-                button.MinWidth=75;
-                button.Padding=new Thickness(10,6,10,6);
+                button.MinWidth=0;
+                if (button==loadSet) button.Padding=new Thickness(9,6,9,6);
                 scanControls.Children.Add(button);
             }
             scanControls.Children.Add(scanButton);
             DockPanel.SetDock(scanControls, Dock.Right);
             toolbar.Children.Add(scanControls);
-            DockPanel.SetDock(summary, Dock.Left);
-            toolbar.Children.Add(summary);
+            toolbar.Children.Add(tools);
             var projectNote = new TextBlock
             {
                 Text = "Entire Project may take a while. Use Current Sheet for a faster scan.",
                 Foreground = new SolidColorBrush(Color.FromRgb(198, 90, 17)), FontSize = 12,
-                TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
-                Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+                TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed,
+                Margin = new Thickness(0, 5, 0, 0), VerticalAlignment = VerticalAlignment.Center
             };
-            toolbar.Children.Add(projectNote);
             header.Children.Add(toolbar);
+            header.Children.Add(projectNote);
             header.Children.Add(status);
             layout.Children.Add(header);
 
@@ -117,13 +128,11 @@ namespace BimTd.Revit
             openView.ToolTip = "Locate the tag in its source view without changing the crop.";
             navigation.Children.Add(openView);
             navigation.Children.Add(openSheet);
-            delete.Margin=new Thickness(8,0,0,0);
             delete.ToolTip="Delete the selected tags only. Use Ctrl or Shift to select multiple rows.";
             delete.Click+=(sender,args)=> {
                 var rows=table.SelectedItems.Cast<EmptyTagFinding>().ToArray();
                 if (!busy && rows.Length>0 && deleteTags!=null) deleteTags(rows);
             };
-            navigation.Children.Add(delete);
             actions.Children.Add(navigation);
             Grid.SetRow(actions, 2);
             layout.Children.Add(actions);
@@ -135,7 +144,7 @@ namespace BimTd.Revit
                 Close();
             };
             table.SelectionChanged += (sender, args) => UpdateActions();
-            RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding), openView, openSheet, delete);
+            RevitTableLayout.EnableClickAwaySelection(this, table, () => trackSelection(SelectedFinding), openView, openSheet, delete, reload);
             scope.SelectionChanged+=(sender,args)=>
             {
                 var selectedScope=(AnnotationScanScope)scope.SelectedIndex;
@@ -145,7 +154,11 @@ namespace BimTd.Revit
                 ResetResults();
                 if (useSet && sheetCount==0) chooseSheets(TagSetAction.Choose);
             };
-            scanButton.Click += (sender, args) => scan((AnnotationScanScope)scope.SelectedIndex);
+            scanButton.Click += delegate
+            {
+                var target = (AnnotationScanScope)scope.SelectedIndex;
+                if (AnnotationScanControls.ConfirmScope(this, target, confirmProject)) scan(target);
+            };
             openView.Click += (sender, args) =>
             {
                 var finding = SelectedFinding;
@@ -159,6 +172,9 @@ namespace BimTd.Revit
         void ResetResults()
         {
             table.ItemsSource=null;
+            results.Clear();
+            listed.Clear();
+            deletedTags.Clear();
             scanWarning=null;
             SetError(null);
             empty.Visibility=Visibility.Visible;
@@ -186,26 +202,82 @@ namespace BimTd.Revit
 
         internal void ShowResults(EmptyTagScan result)
         {
-            unreadable=result.UnreadableTagCount;
-            int count = result.Findings.Count;
-            for (int i = 0; i < count; i++) result.Findings[i].Number = i + 1;
-            summary.Text = "Tag issues: " + count.ToString("N0");
             scanWarning = result.UnreadableTagCount > 0
                 ? string.Format("Revit could not read {0:N0} {1}.", result.UnreadableTagCount,
                     result.UnreadableTagCount == 1 ? "tag" : "tags") : "";
             SetError(null);
             emptyText.Text = result.UnreadableTagCount>0 ? "No other issues found. Review the warning above." : "No tag issues found.";
-            empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            table.ItemsSource = result.Findings;
+            table.ItemsSource = null;
+            results.Clear();
+            listed.Clear();
+            deletedTags.Clear();
+            foreach (var row in result.Findings)
+            {
+                row.ScanPosition=results.Count+1;
+                results.Add(row);
+                listed.Add(row.ElementId,row);
+            }
+            UpdateCount();
+            table.ItemsSource = results;
             RevitTableLayout.ClearSelection(table);
-            UpdateActions();
         }
+
+        internal bool HasScan { get { return listed.Count>0 || deletedTags.Count>0; } }
+        internal long[] DeletedIds() { return deletedTags.Keys.ToArray(); }
 
         internal void RemoveResults(EmptyTagFinding[] removed)
         {
-            var deleted=new System.Collections.Generic.HashSet<EmptyTagFinding>(removed);
-            var remaining=table.ItemsSource.Cast<EmptyTagFinding>().Where(row=>!deleted.Contains(row)).ToList();
-            ShowResults(new EmptyTagScan(remaining,unreadable));
+            SyncDeletions(removed.Select(row=>row.ElementId), Enumerable.Empty<long>(), null);
+        }
+
+        internal void SyncDeletions(IEnumerable<long> removed, IEnumerable<long> added, Func<EmptyTagFinding,bool> sameTag)
+        {
+            bool changed=false;
+            EmptyTagFinding row;
+            foreach (long id in removed)
+            {
+                if (!listed.TryGetValue(id,out row)) continue;
+                listed.Remove(id);
+                deletedTags[id]=row;
+                results.Remove(row);
+                changed=true;
+            }
+            // Undo can restore a listed tag. Never introduce an unrelated new annotation.
+            foreach (long id in added)
+            {
+                if (!deletedTags.TryGetValue(id,out row) || !sameTag(row)) continue;
+                deletedTags.Remove(id);
+                listed[id]=row;
+                int pos=0;
+                while (pos<results.Count && results[pos].ScanPosition<row.ScanPosition) pos++;
+                results.Insert(pos,row);
+                changed=true;
+            }
+            if (changed) UpdateCount();
+        }
+
+        internal void ReloadListed(Func<EmptyTagFinding,bool> stillAnIssue)
+        {
+            try
+            {
+                for (int i=results.Count-1;i>=0;i--)
+                {
+                    var row=results[i];
+                    if (stillAnIssue(row)) continue;
+                    listed.Remove(row.ElementId);
+                    results.RemoveAt(i);
+                }
+            }
+            finally { UpdateCount(); }
+            SetError(null);
+        }
+
+        void UpdateCount()
+        {
+            for (int i=0;i<results.Count;i++) results[i].Number=i+1;
+            summary.Text="Tag issues: "+results.Count.ToString("N0");
+            empty.Visibility=results.Count==0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateActions();
         }
 
         internal void SetBusy(bool value)
@@ -234,7 +306,7 @@ namespace BimTd.Revit
         {
             var finding = SelectedFinding;
             delete.IsEnabled=!busy && table.SelectedItems.Count>0;
-            delete.Content=table.SelectedItems.Count>0 ? "Delete Selected ("+table.SelectedItems.Count+")" : "Delete Selected";
+            reload.IsEnabled=!busy && results.Count>0;
             var canOpenSheet = finding != null && finding.Sheets.Any(sheet => sheet.Id != ActiveViewId);
             openView.IsEnabled = !busy && finding != null && finding.CanOpenSource;
             openSheet.IsEnabled = !busy && canOpenSheet;

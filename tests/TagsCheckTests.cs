@@ -21,7 +21,9 @@ partial class TDSheetTests
                 .SetValue(entry,index.ToString(),null);
             return entry;
         }).ToList();
-        var w=new AnnotationOverlapWindow(choices,(scope,pairs)=>{},(result,sheet)=>{},row=>{},store)
+        int confirmations=0;
+        int scans=0;
+        var w=new AnnotationOverlapWindow(choices,(scope,pairs)=>scans++,(result,sheet)=>{},row=>{},store,()=>{confirmations++;return false;})
             {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000,ShowActivated=false};
         try
         {
@@ -43,6 +45,8 @@ partial class TDSheetTests
             if (images!=null) Capture(w,Path.Combine(images,"annotation-overlaps.png"));
             scopePicker.SelectedIndex=0;w.Width=680;Layout(w);
             Check(Descendants<TextBlock>(w).Any(t=>t.Text.Contains("For faster scans") && t.IsVisible),"Scope warning");
+            Named<Button>(w,"Scan").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(scans==0 && confirmations==1,"Cancel project overlaps scan");
             store.Save("Missing",new[]{"0","9999"});
             nameBox.Text="Missing";click("Load Pair Set");
             nameBox.Text="Kept";click("Save Pair Set");
@@ -69,7 +73,10 @@ partial class TDSheetTests
     {
         AnnotationScanScope? requested=null;
         EmptyTagFinding[] deleted=null;
-        var window=new EmptyTagsWindow(scope=>requested=scope,(row,sheet)=>{},row=>{},action=>{},null,rows=>deleted=rows)
+        bool allow=false;
+        int reloads=0,scans=0;
+        var window=new EmptyTagsWindow(scope=>{requested=scope;scans++;},(row,sheet)=>{},row=>{},action=>{},null,rows=>deleted=rows,
+            ()=>reloads++,()=>allow)
             {WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000,ShowActivated=false};
         try
         {
@@ -77,21 +84,32 @@ partial class TDSheetTests
             var picker=Named<ComboBox>(window,"Scan scope");
             var scan=Named<Button>(window,"Scan");
             Func<bool> warning=()=>Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text=="Entire Project may take a while. Use Current Sheet for a faster scan.");
-            Check(!requested.HasValue && warning() && scan.IsEnabled,"Warn about Entire Project without starting a scan");
+            Check(!requested.HasValue && !warning() && scan.IsEnabled && picker.SelectedIndex==(int)AnnotationScanScope.CurrentSheet,
+                "Current Sheet default without auto scan");
+            Check(!Named<Button>(window,"Reload").IsEnabled && Named<Button>(window,"Add set").IsEnabled,"Initial toolbar");
             scan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(requested==AnnotationScanScope.EntireProject,"Default scan is Entire Project");
+            Check(requested==AnnotationScanScope.CurrentSheet,"No confirmation for sheet");
             picker.SelectedIndex=(int)AnnotationScanScope.CurrentView; Layout(window);
             Check(!warning(),"No project warning for Current View");
             picker.SelectedIndex=(int)AnnotationScanScope.CurrentSheet; Layout(window);
             Check(!warning(),"No project warning on Current Sheet");
             picker.SelectedIndex=(int)AnnotationScanScope.EntireProject; Layout(window);
             Check(warning() && scan.IsEnabled,"Return to Entire Project restores the warning");
+            scan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(scans==1,"Cancel project scan");
+            allow=true;
+            scan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(scans==2 && requested==AnnotationScanScope.EntireProject,"Confirmed project scan");
             window.SetError("Test error");
             Check(warning(),"Scope tip remains alongside scan errors");
             picker.SelectedIndex=(int)AnnotationScanScope.CurrentSheet; Layout(window);
             Check(!warning(),"No warning for a single sheet");
             window.SetSheetCount(1); Layout(window);
             Check(!warning() && scan.IsEnabled,"No warning for a sheet set");
+            window.Width=window.MinWidth;Layout(window);
+            Check(scan.TranslatePoint(new Point(scan.ActualWidth,0),window).X<=window.ActualWidth,
+                "Sheet set toolbar fits the minimum window");
+            window.Width=995;Layout(window);
 
             // Supply a result without constructing Revit model elements in a standalone WPF test.
             var rowData=(EmptyTagFinding)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(EmptyTagFinding));
@@ -117,16 +135,33 @@ partial class TDSheetTests
             Check(window.SelectedFinding==null && !grid.CurrentCell.IsValid,"Blank space clears the selection");
             var sample=new[]{ExampleTag(403308,"Blank","Inside"),ExampleTag(403309,"Check leader - outside host","Outside"),
                 ExampleTag(403311,"Varies - different","Not cropped")};
-            picker.SelectedIndex=(int)AnnotationScanScope.EntireProject;
+            picker.SelectedIndex=(int)AnnotationScanScope.CurrentSheet;
             window.ShowResults(new EmptyTagScan(sample,0));Layout(window);
             grid.SelectedItems.Add(sample[0]);grid.SelectedItems.Add(sample[2]);Layout(window);
             Check(window.SelectedFinding==null && grid.SelectedItems.Count==2,"Multi selection disables single-tag navigation");
+            var deleteButton=Named<Button>(window,"Delete");
+            var reloadButton=Named<Button>(window,"Reload");
+            Check(deleteButton.TranslatePoint(new Point(),window).X<reloadButton.TranslatePoint(new Point(),window).X,
+                "Delete before Reload");
             if(images!=null)Capture(window,Path.Combine(images,"empty-tags.png"));
-            Descendants<Button>(window).Single(b=>Equals(b.Content,"Delete Selected (2)")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var source=grid.ItemsSource;
+            Named<Button>(window,"Reload").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(reloads==1 && scans==2,"Reload never calls Scan");
+            window.SyncDeletions(new long[]{12,403309},new long[0],null);
+            Check(grid.ItemsSource==source && grid.Items.Count==2 && grid.SelectedItems.Count==2 && sample[2].Number==2,
+                "Native deletion preserves list, selection and numbering");
+            window.SyncDeletions(new long[0],new long[]{403309},r=>false);
+            Check(grid.Items.Count==2,"Do not restore a recycled ID");
+            window.SyncDeletions(new long[0],new long[]{403309},r=>true);
+            Check(grid.Items[1]==sample[1] && grid.Items.Count==3,"Undo restores original position");
+            Named<Button>(window,"Delete").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(deleted.Length==2 && grid.Items.Count==3,"Delete waits for a committed result");
             window.RemoveResults(deleted);Layout(window);
             Check(grid.Items.Count==1 && grid.Items[0]==sample[1] && sample[1].Number==1,"Refresh only deleted results");
-            window.RemoveResults(new[]{sample[1]});
+            window.RemoveResults(deleted);
+            int checkedRows=0;
+            window.ReloadListed(item=>{checkedRows++;return false;});
+            Check(checkedRows==1 && scans==2 && !Named<Button>(window,"Reload").IsEnabled,"Reload checks only remaining rows");
             Check(grid.Items.Count==0 && requested==AnnotationScanScope.EntireProject,"Empty without a new scan");
         }
         finally { window.Close(); }
@@ -144,24 +179,20 @@ partial class TDSheetTests
         {
             var save=new TagSheetPicker(sheets(),project,new TagSheetSetStore(path),TagSetAction.Save,
                 (key,ids)=>project.Add(key,ids)){WindowStartupLocation=WindowStartupLocation.Manual,Left=-10000,Top=-10000};
-            Exception failure=null;
-            save.ContentRendered+=delegate
-            {
-                try
-                {
-                    var button=Descendants<Button>(save).Single(b=>Equals(b.Content,"Save Set"));
-                    Check(!button.IsEnabled,"Empty set name");
-                    Descendants<TextBox>(save).First(b=>b.IsVisible).Text="QA 01";
-                    Named<ComboBox>(save,"Save location").SelectedIndex=shared ? 1 : 0;
-                    save.UpdateLayout();
-                    if(shared && images!=null) Capture(save,Path.Combine(images,"tags-save-set.png"));
-                    Check(button.IsEnabled,"Set name and checked sheets");
-                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(save.DialogResult==true,"Save and return to Tags Check");
-                }
-                catch(Exception ex){failure=ex;save.Close();}
-            };
-            Check(save.ShowDialog()==true && failure==null,"Save dialog "+failure);
+            Action queued=null;
+            save.Dispatch=op=>queued=op;
+            save.Show(); Layout(save);
+            var button=Named<Button>(save,"Add set");
+            Check(!button.IsEnabled,"Empty set name");
+            Descendants<TextBox>(save).First(b=>b.IsVisible).Text="QA 01";
+            Named<ComboBox>(save,"Save location").SelectedIndex=shared ? 1 : 0;
+            save.UpdateLayout();
+            if(shared && images!=null) Capture(save,Path.Combine(images,"tags-save-set.png"));
+            Check(button.IsEnabled,"Set name and checked sheets");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!save.Accepted && queued!=null && save.IsVisible,"Wait for Revit event before saving");
+            queued();
+            Check(save.Accepted && !save.IsVisible,"Modeless save and return to Tags Check");
             Check(save.SavedAs==(shared?"Revit / ":"My sets / ")+"QA 01","Correct storage target");
             Check(project.Count==(shared?1:0),"Only write to project when requested");
         }
@@ -242,7 +273,7 @@ partial class TDSheetTests
                 Capture(picker,Path.Combine(images,"tags-sheet-set.png"));
                 rows[1].Included=false; Layout(picker);
             }
-            boxes[0].Text="Đợt 1";click("Save Set");
+            boxes[0].Text="Đợt 1";Named<Button>(picker,"Add set").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(picker);
             Check(store.Load()["Đợt 1"].SequenceEqual(new[]{"s1","s3"}),"Save by UniqueId");
             click("Clear"); Check(picker.SelectedIds.Length==0,"Clear");
             rows[0].Number="Renumbered"; click("Load Set");
@@ -270,6 +301,6 @@ partial class TDSheetTests
         CheckPairSets(dir,images);
         CheckTagNavigation(images);
         CheckSetActions(dir,images);
-        Console.WriteLine("PASS Tags Check scan defaults, project warning, navigation selection, annotation crop edges and margins, labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
+        Console.WriteLine("PASS Tags Check confirmation, native deletion and undo, in-place reload, modeless sheet sets, scan defaults, project warning, navigation selection, annotation crop edges and margins, labels, material hosts, leaders, varies, sheet selection, resizing, saved sets and renumbering.");
     }
 }

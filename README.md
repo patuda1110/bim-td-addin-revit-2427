@@ -1,8 +1,12 @@
 # bimTD for Autodesk Revit
 
-**Kết nối Claude Desktop, Codex Desktop hoặc Antigravity** · Bộ cài bimTD đã kèm **bimTD-MCP.exe**. Để thiết lập riêng, chạy **bimTD-MCP-Setup.exe** để tự tìm và cấu hình các ứng dụng trên máy. Bạn cũng có thể chọn **Set Up** cho từng ứng dụng trong **bimTD → About → MCP Server**. Thoát hẳn rồi mở lại ứng dụng vừa cấu hình. Trong Revit, bấm ▶ nếu server chưa chạy. Kiểm tra dòng **Connected** của ứng dụng đang dùng và hỏi “Dự án Revit nào đang mở?”.
+**[Tải bimTD cho Revit 2024–2027 (.exe)](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe)** · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf)
 
-[Bộ cài bimTD mới nhất cho Revit 2024–2027](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Bộ cài MCP riêng](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-MCP-Setup.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](docs/Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf) · [Các phiên bản đã phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
+**Cài mới hoặc cài đè** · Tải một file EXE ở trên. Bộ cài đã có MCP và cho phép chọn nhiều phiên bản Revit cùng lúc. Mật khẩu hiện ngay dưới ô nhập.
+
+**Đã có bimTD** · Mở Revit, chọn **bimTD → About → Update** để nhận bản mới nhất cho phiên bản Revit đang dùng.
+
+[Bộ cài MCP riêng](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-MCP-Setup.exe) · [Tải công cụ gỡ cài đặt](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/uninstall.exe) · [Lịch sử phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
 bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
 
@@ -10,8 +14,9 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 
 ## Cài đặt và cập nhật
 
-1. Đóng Revit và thoát các ứng dụng AI. Chạy `bimTD-Revit-2024-2027.exe`, tích một hoặc nhiều năm Revit rồi bấm **Install** một lần. Bộ cài chỉ liệt kê phiên bản tương thích đã có trên máy. Bạn có thể bấm **Chọn tất cả**.
+1. Đóng Revit và thoát các ứng dụng AI. Chạy `bimTD-Revit-2024-2027.exe` rồi tích một hoặc nhiều năm Revit. Bộ cài chỉ liệt kê phiên bản tương thích đã có trên máy. Bạn có thể bấm **Chọn tất cả**.
    - Chọn một thư mục gốc hoặc giữ mặc định. Bộ cài tự tạo từng thư mục con, ví dụ `Revit 2024` và `Revit 2026`.
+   - Nhập mật khẩu màu cam ngay dưới ô **Mật khẩu cài đặt**. Bấm **Hiện** để kiểm tra, **Ẩn** để che phần đã gõ, rồi chọn **Install**.
    - **Cài đè** sẽ thay bản bimTD cũ của năm đã chọn. Bạn không cần gỡ trước hay tìm lại thư mục cũ. Năm không tích vẫn giữ nguyên.
    - Khi cài nhiều năm, các phiên bản dùng chung máy chủ MCP tại `%LOCALAPPDATA%\bimTD\MCP\bimTD-MCP.exe`. Nếu một năm gặp lỗi, xem thông báo và thử lại riêng năm đó.
 
@@ -20,7 +25,9 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 2. Trong Revit, mở **bimTD → About → Information** để xem phiên bản hiện tại. Bạn có thể tiếp tục làm việc khi có thông báo về bản mới.
 3. Khi muốn cập nhật riêng phiên bản Revit đang mở, chọn **bimTD → About → Update**. Nếu bộ cài yêu cầu, mở lại Revit và ứng dụng AI. Máy đang dùng giao diện cũ có thể hiển thị **Check for Updates**. Máy chỉ có **Reload** có thể chạy bộ cài mới một lần để nhận giao diện cập nhật.
 
-Để gỡ, đóng Revit, chạy `uninstall.exe`, chọn năm Revit rồi bấm **Uninstall → Yes**.
+**Gỡ cài đặt** · Đóng Revit, tải và chạy [uninstall.exe](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/uninstall.exe), chọn năm Revit rồi bấm **Uninstall → Yes**.
+
+**Kết nối Claude, Codex hoặc Antigravity** · Trong **bimTD → About → MCP Server**, chọn **Set Up** cạnh ứng dụng cần dùng nếu chưa hiện **Installed**. Thoát hẳn rồi mở lại ứng dụng đó. Bấm ▶ nếu server chưa chạy. Khi thấy **Connected**, hỏi “Dự án Revit nào đang mở?” để kiểm tra kết nối. Bộ cài MCP riêng dùng khi bạn cần thiết lập lại trên máy đã có bimTD.
 
 ## Giao diện các công cụ
 
@@ -105,7 +112,10 @@ Bấm **Show Title Block** để xem tên family và type khung tên trên từn
 
 <summary><strong>Annotation</strong> · Tags Check, Annotation Overlaps, Auto Tag Elevation</summary>
 
-**Tags Check** mở ở chế độ **Entire Project**. Chọn **Current Sheet** để kiểm tra nhanh hơn. Công cụ chỉ kiểm tra tag, Material Tag và keynote trong các view đã đặt trên sheet. Dùng **Ctrl** hoặc **Shift** để chọn nhiều dòng, bấm **Delete Selected** rồi xác nhận. Các tag đã xóa sẽ biến mất khỏi bảng ngay, không cần quét lại.
+**Tags Check** mở ở chế độ **Current Sheet**. Mở một sheet rồi bấm **Scan**. Nếu chọn **Entire Project**, bạn cần xác nhận trước khi quét. Công cụ chỉ kiểm tra tag, Material Tag và keynote trong các view đã đặt trên sheet.
+
+- **Delete** · Giữ **Ctrl** hoặc **Shift** để chọn nhiều dòng rồi bấm biểu tượng thùng rác và xác nhận. Khi xóa tag trực tiếp trong Revit, dòng tương ứng cũng tự biến mất.
+- **Reload** · Bấm mũi tên tròn cạnh thùng rác để kiểm tra lại các dòng còn trong bảng. Dùng **Scan** khi cần tìm lỗi mới hoặc đọc lại nhãn vật liệu mà Revit chỉ hiển thị trên bản vẽ.
 
 Tag có nhiều nhãn đầy đủ giá trị sẽ không bị báo thiếu chỉ vì số dòng chữ khác nhau. Cột **Issue** cho biết lý do cần kiểm tra.
 
@@ -121,18 +131,18 @@ Chọn một dòng rồi bấm **Go to View** hoặc **Go to Sheet**. Dòng đan
 
 ![Giao diện Tags Check](docs/ui/empty-tags.png)
 
-**Save Set** nằm ngay trên thanh công cụ. Nhập tên bộ, chọn nơi lưu, tích các bản vẽ rồi bấm **Save Set**. Dùng Ctrl hoặc Shift để chọn nhiều dòng rồi tích một ô. Tags Check chuyển sang **Sheet Set** và sẵn sàng quét.
+**+ Set** mở bảng tạo bộ bản vẽ. Nhập tên, chọn nơi lưu, tích các bản vẽ rồi bấm **+ Set**. Bạn vẫn có thể thao tác trong Revit khi đang chọn sheet hoặc mở **Load Set**. Dùng Ctrl hoặc Shift để chọn nhiều dòng rồi tích một ô. Tags Check chuyển sang **Sheet Set** và sẵn sàng quét.
 
 - **This computer** lưu bộ cá nhân trên máy theo dự án. Bạn có thể cập nhật bộ cũ sau khi xác nhận.
 - **Revit project** tạo bộ View/Sheet Set trong dự án. Đặt tên mới để giữ nguyên các bộ đã có. Lưu hoặc đồng bộ dự án để đồng nghiệp cùng dùng.
 
 ![Lưu bộ bản vẽ trong Tags Check](docs/ui/tags-save-set.png)
 
-Bấm **Load Set**, chọn bộ cá nhân hoặc bộ Revit, kiểm tra các sheet đã tích rồi chọn **Use Sheets → Scan**. Để thay đổi phạm vi quét, bấm **Sheets**. Nếu Revit không trả đủ dữ liệu nhãn, hãy kiểm tra các dòng có chữ **verify** trong view.
+Bấm **Load Set**, chọn bộ cá nhân hoặc bộ Revit, kiểm tra các sheet đã tích rồi chọn **Use Sheets → Scan**. Để thay đổi phạm vi quét, bấm **Sheets**. Bạn có thể điều chỉnh lựa chọn trước khi quét.
 
 ![Chọn bộ bản vẽ để quét tag](docs/ui/tags-sheet-set.png)
 
-**Annotation Overlaps** · Mặc định chọn **Current Sheet**. Chọn **Current View** nếu chỉ kiểm tra một view. **Entire Project** có thể mất nhiều thời gian. Dùng **Save Pair Set** và **Load Pair Set** để lưu và nạp lại các cặp loại chú thích trên máy. Bấm **Scan** để tìm các chú thích chồng lên nhau.
+**Annotation Overlaps** · Mặc định chọn **Current Sheet**. Chọn **Current View** nếu chỉ kiểm tra một view. **Entire Project** có thể mất nhiều thời gian. Khi bấm **Scan**, chọn **Yes** để tiếp tục hoặc **No** để quay lại. Dùng **Save Pair Set** và **Load Pair Set** để lưu và nạp lại các cặp loại chú thích trên máy. Bấm **Scan** để tìm các chú thích chồng lên nhau.
 
 ![Giao diện Annotation Overlaps](docs/ui/annotation-overlaps.png)
 

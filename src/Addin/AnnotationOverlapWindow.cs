@@ -51,7 +51,7 @@ namespace BimTd.Revit
 
         internal AnnotationOverlapWindow(IList<AnnotationOverlapType> annotationTypes,
             Action<AnnotationScanScope, AnnotationOverlapPairs> scan, Action<AnnotationOverlapFinding, bool> go,
-            Action<AnnotationOverlapFinding> trackSelection, TagSheetSetStore store=null)
+            Action<AnnotationOverlapFinding> trackSelection, TagSheetSetStore store=null, Func<bool> confirmProject=null)
         {
             navigate = go;
             pairStore=store ?? new TagSheetSetStore(System.IO.Path.Combine(
@@ -93,7 +93,6 @@ namespace BimTd.Revit
             AutomationProperties.SetName(addPair, "Add annotation pair");
             addPair.Click += (sender, args) => AddPair(null);
             scanControls.Children.Add(addPair);
-            scope.SelectedIndex=(int)AnnotationScanScope.CurrentSheet;
             var presets=new StackPanel { Orientation=Orientation.Horizontal, VerticalAlignment=VerticalAlignment.Center };
             presets.Children.Add(new TextBlock {Text="Pair set", VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,6,0)});
             AutomationProperties.SetName(pairName,"Pair set name");
@@ -147,6 +146,8 @@ namespace BimTd.Revit
 
             scanButton.Click += (sender, args) =>
             {
+                var target=(AnnotationScanScope)scope.SelectedIndex;
+                if (!AnnotationScanControls.ConfirmScope(this,target,confirmProject)) return;
                 var pairs = new AnnotationOverlapPairs();
                 foreach (var row in pairRows.Children.OfType<OverlapPairRow>())
                 {
@@ -155,7 +156,7 @@ namespace BimTd.Revit
                     if (first == null || second == null) return;
                     pairs.Add(first.Value, second.Value);
                 }
-                scan((AnnotationScanScope)scope.SelectedIndex, pairs);
+                scan(target,pairs);
             };
             openSheet.Click += (sender, args) => Navigate(true);
             openView.Click += (sender, args) => Navigate(false);

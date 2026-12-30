@@ -276,6 +276,23 @@ try {
         throw 'Expected the two non-adjacent years.'
     }
     [Windows.Forms.Application]::DoEvents()
+    $password = $windowType.GetField('password',$instance).GetValue($window)
+    $reveal = $windowType.GetField('reveal',$instance).GetValue($window)
+    $hint = $windowType.GetField('passwordHint',$instance).GetValue($window)
+    $validate = $windowType.GetMethod('ValidatePassword',$instance)
+    if (!$password.UseSystemPasswordChar -or !$hint.Visible -or $hint.Top -lt $password.Bottom -or
+        !$hint.Text.EndsWith('hellotuandat') -or $validate.Invoke($window,$null)) { throw 'Password prompt failed.' }
+    $password.Text = 'HelloTuandat'
+    $button.PerformClick()
+    if (!$window.Visible -or $hint.ForeColor -ne [Drawing.Color]::Firebrick -or !$button.Enabled) { throw 'Incorrect password accepted.' }
+    $password.Text = 'hellotuandat'
+    $reveal.PerformClick()
+    if ($password.UseSystemPasswordChar -or !$validate.Invoke($window,$null)) { throw 'Show or validate password failed.' }
+    $reveal.PerformClick()
+    if (!$password.UseSystemPasswordChar -or $password.Text -cne 'hellotuandat') { throw 'Mask password failed.' }
+    $password.Clear()
+    $folder.Focus()
+    Write-Output 'PASS interactive installation password, hint, blocked invalid input, reveal and mask'
     $folder.Text = 'D:\bimTD'
     $bitmap = New-Object Drawing.Bitmap($window.Width, $window.Height)
     try {

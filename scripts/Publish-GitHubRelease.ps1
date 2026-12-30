@@ -212,7 +212,7 @@ function New-ChannelCommit([string]$Commit) {
         if ($key -ceq 'bimTD-Revit-2024-2027.exe') {
             $name = "$BootstrapSha256.exe"
             $file = $BootstrapInstaller
-        } elseif ($key -ceq 'bimTD-MCP-Setup.exe') {
+        } elseif ($key -ceq 'bimTD-MCP-Setup.exe' -or $key -ceq 'uninstall.exe') {
             $name=$key
             $file=Join-Path (Split-Path $BootstrapInstaller) $key
         } elseif ($key -ceq 'latest.json' -or $key.EndsWith('.dll')) {

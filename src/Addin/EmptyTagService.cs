@@ -176,6 +176,34 @@ namespace BimTd.Revit
             if (sheets!=null) row.Sheets.UnionWith(sheets);
         }
 
+        // No tag collection, view export or document regeneration on Reload.
+        internal static bool RefreshListed(Document document, EmptyTagFinding row, TagAnnotationCrop crops)
+        {
+            var tag=document.GetElement(row.TagId);
+            if (tag==null || tag.UniqueId!=row.TagUniqueId) return false;
+            var view=document.GetElement(row.ViewId) as View;
+            var independent=tag as IndependentTag;
+            var spatial=tag as SpatialElementTag;
+            if (view==null || (independent==null && spatial==null)) return false;
+            try
+            {
+                bool orphaned=independent!=null ? independent.IsOrphaned : spatial.IsOrphaned;
+                string text=orphaned ? null : independent!=null ? independent.TagText : spatial.TagText;
+                string reason;
+                if (row.Kind=="Material Tag" && !orphaned)
+                {
+                    reason=MaterialTagCheck.Inspect(independent,text,null);
+                    // Only Scan can read rendered labels. Keep ambiguous issues until then.
+                    if (String.IsNullOrWhiteSpace(text) && reason==null) reason=row.Reason;
+                }
+                else reason=Classify(orphaned,text);
+                if (reason==null) return false;
+                row.Refresh(reason,view.Name,crops.Classify(view,tag));
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { return true; }
+            return true;
+        }
+
         internal static string Classify(bool orphaned,string text)
         {
             if (orphaned) return "Missing host";
@@ -207,7 +235,7 @@ namespace BimTd.Revit
         public int UnreadableTagCount { get; private set; }
     }
 
-    internal sealed class EmptyTagFinding
+    internal sealed class EmptyTagFinding : System.ComponentModel.INotifyPropertyChanged
     {
         internal EmptyTagFinding(ElementId tagId, string kind, string category, string reason, View view, string annotationCrop)
         {
@@ -225,7 +253,25 @@ namespace BimTd.Revit
 
         internal string TagUniqueId { get; set; }
         public ElementId TagId { get; private set; }
-        public int Number { get; internal set; }
+        internal int ScanPosition { get; set; }
+        int number;
+        public int Number
+        {
+            get { return number; }
+            internal set { if (number!=value) { number=value; Changed("Number"); } }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        void Changed(string name)
+        {
+            var handler=PropertyChanged;
+            if (handler!=null) handler(this,new System.ComponentModel.PropertyChangedEventArgs(name));
+        }
+        internal void Refresh(string reason,string view,string crop)
+        {
+            if (reason!=Reason) { Reason=reason; Changed("Reason"); }
+            if (view!=SourceView) { SourceView=view; Changed("SourceView"); }
+            if (crop!=AnnotationCrop) { AnnotationCrop=crop; Changed("AnnotationCrop"); }
+        }
         public long ElementId { get; private set; }
         public string Kind { get; private set; }
         public string Category { get; private set; }

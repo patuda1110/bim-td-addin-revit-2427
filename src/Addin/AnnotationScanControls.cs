@@ -53,11 +53,19 @@ namespace BimTd.Revit
             {
                 ItemsSource = allowSheetSets ? new[] { "Entire Project", "Current View", "Current Sheet", "Sheet Set" }
                     : new[] { "Entire Project", "Current View", "Current Sheet" },
-                SelectedIndex = 0, MinWidth = 126, Padding = new Thickness(6, 3, 6, 3),
+                SelectedIndex = (int)AnnotationScanScope.CurrentSheet, MinWidth = 126, Padding = new Thickness(6, 3, 6, 3),
                 VerticalContentAlignment = VerticalAlignment.Center
             };
             AutomationProperties.SetName(picker, "Scan scope");
             return picker;
+        }
+
+        internal static bool ConfirmScope(Window owner, AnnotationScanScope scope, Func<bool> confirm = null)
+        {
+            if (scope != AnnotationScanScope.EntireProject) return true;
+            if (confirm != null) return confirm();
+            return ButtonDialog.Confirm(owner, "Are you sure you want to scan the entire project?\n\n"
+                + "Large projects can take a while. Choose Current Sheet or Current View for a faster scan.");
         }
 
         internal static Button ScanButton()

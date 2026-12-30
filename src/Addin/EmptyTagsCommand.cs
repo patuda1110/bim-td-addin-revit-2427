@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows.Interop;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
 
 namespace BimTd.Revit
@@ -41,6 +42,7 @@ namespace BimTd.Revit
         EmptyTagFinding trackedFinding;
         string[] sheetIds=new string[0];
         bool closed;
+        TagSheetPicker picker;
 
         EmptyTagsSession(UIApplication app, Document document)
         {
@@ -50,7 +52,11 @@ namespace BimTd.Revit
                     ? EmptyTagService.ScanSheets(document,sheetIds)
                     : EmptyTagService.Scan(document,new AnnotationScanTarget(ui.ActiveGraphicalView ?? ui.ActiveView,scope)))),
                 (finding, sheet) => Queue(ui => Navigate(ui, finding, sheet)), TrackSelection,
-                action => Queue(ui => ChooseSheets(action)), null, rows => Queue(ui => DeleteTags(rows)));
+                action => Queue(ui => ChooseSheets(action)), null, rows => Queue(ui => DeleteTags(rows)),
+                () => Queue(ui => {
+                    var crops=new TagAnnotationCrop();
+                    window.ReloadListed(row=>EmptyTagService.RefreshListed(document,row,crops));
+                }));
             new WindowInteropHelper(window).Owner = app.MainWindowHandle;
             externalEvent = ExternalEvent.Create(this);
             window.Closed += (sender, args) => Dispose();
@@ -105,13 +111,43 @@ namespace BimTd.Revit
 
         void ChooseSheets(TagSetAction action)
         {
-            var picker=TagSheetPicker.FromDocument(document,sheetIds,action);
-            picker.Owner=window;
-            if (picker.ShowDialog()!=true) return;
-            var selected=picker.SelectedIds;
-            bool same=sheetIds.SequenceEqual(selected);
-            sheetIds=selected;
-            window.SetSheetCount(sheetIds.Length,picker.SavedAs,same);
+            if (picker!=null)
+            {
+                picker.WindowState=System.Windows.WindowState.Normal;
+                picker.Activate();
+                return;
+            }
+            var current=TagSheetPicker.FromDocument(document,sheetIds,action);
+            current.Owner=window;
+            current.Dispatch=operation=>Queue(ui=>{ if (current==picker) operation(); });
+            current.Closed+=delegate
+            {
+                picker=null;
+                if (closed || !current.Accepted) return;
+                var selected=current.SelectedIds;
+                bool same=sheetIds.SequenceEqual(selected);
+                sheetIds=selected;
+                window.SetSheetCount(sheetIds.Length,current.SavedAs,same);
+            };
+            current.Show();
+            picker=current;
+        }
+
+        internal static void DocumentChanged(DocumentChangedEventArgs args)
+        {
+            var session=active;
+            if (session==null || session.closed || !session.window.HasScan) return;
+            var doc=args.GetDocument();
+            if (!session.document.Equals(doc)) return;
+            var deleted=args.GetDeletedElementIds();
+            // A group rollback can restore the tags without reporting added IDs.
+            // Only reconsider the scan's deleted rows for undo/redo or rollback.
+            var restored=args.Operation==UndoOperation.TransactionCommitted ? new long[0] : session.window.DeletedIds();
+            if (deleted.Count==0 && restored.Length==0) return;
+            session.window.SyncDeletions(deleted.Select(id=>RevitDispatcher.Id(id)),restored,row=>{
+                var tag=doc.GetElement(row.TagId);
+                return tag!=null && tag.UniqueId==row.TagUniqueId;
+            });
         }
 
         internal static void Open(UIApplication app, Document document)
@@ -144,6 +180,7 @@ namespace BimTd.Revit
             pending = operation;
             window.SetError(null);
             window.SetBusy(true);
+            if (picker!=null) picker.IsEnabled=false;
             try
             {
                 if (TryRaise()) return;
@@ -152,6 +189,7 @@ namespace BimTd.Revit
             catch (Exception error) { window.SetError(error.Message); }
             pending = null;
             window.SetBusy(false);
+            if (picker!=null) picker.IsEnabled=true;
         }
 
         bool TryRaise()
@@ -173,7 +211,12 @@ namespace BimTd.Revit
                 var ui = app.ActiveUIDocument;
                 if (ui == null || !document.Equals(ui.Document))
                 {
-                    if (operation != null) window.SetError("Activate " + document.Title + " in Revit to continue.");
+                    if (operation != null)
+                    {
+                        string message="Activate " + document.Title + " in Revit to continue.";
+                        window.SetError(message);
+                        if (picker!=null) picker.Notify(message);
+                    }
                     return;
                 }
                 // Clear the previous Revit highlight independently of the selected result row.
@@ -192,6 +235,7 @@ namespace BimTd.Revit
             {
                 pending = null;
                 if (!closed && operation != null) window.SetBusy(false);
+                if (!closed && picker!=null) picker.IsEnabled=true;
             }
         }
 
@@ -218,7 +262,7 @@ namespace BimTd.Revit
             var target = document.GetElement(sheet == null ? finding.ViewId : sheet.Id) as View;
             var tag = document.GetElement(finding.TagId);
             if (target == null || tag == null)
-                throw new InvalidOperationException("This result has changed. Click Scan to refresh the list.");
+                throw new InvalidOperationException("This result has changed. Click Reload to refresh the list.");
 
             if (ui.ActiveView == null || ui.ActiveView.Id != target.Id) ui.ActiveView = target;
             UpdateActiveView(ui.ActiveView);
@@ -240,6 +284,7 @@ namespace BimTd.Revit
         {
             if (closed) return;
             closed = true;
+            if (picker!=null && picker.IsVisible) picker.Close();
             pending = null;
             trackedFinding = null;
             if (ReferenceEquals(active, this)) active = null;

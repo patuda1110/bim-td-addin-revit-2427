@@ -250,7 +250,10 @@ namespace BimTd.Revit
         void OnDocumentClosing(object sender, Autodesk.Revit.DB.Events.DocumentClosingEventArgs args)
         { SelectElementsCommand.CloseDocument(args.Document); FloorPlanActions.Forget(args.Document); }
         void OnDocumentChanged(object sender, Autodesk.Revit.DB.Events.DocumentChangedEventArgs args)
-        { SelectElementsCommand.DocumentChanged(args.GetDocument()); }
+        {
+            SelectElementsCommand.DocumentChanged(args.GetDocument());
+            EmptyTagsSession.DocumentChanged(args);
+        }
         void OnDocumentClosed(object sender, Autodesk.Revit.DB.Events.DocumentClosedEventArgs args) { EmptyTagsSession.CloseIfDocumentClosed(); }
         void OnViewActivated(object sender, ViewActivatedEventArgs args)
         {
