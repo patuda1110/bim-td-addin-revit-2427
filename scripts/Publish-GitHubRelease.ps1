@@ -322,7 +322,6 @@ if ($PSCmdlet.ParameterSetName -eq 'Release') {
         $guideCommit = git -C $SourceCheckout rev-parse --verify HEAD
         if ($LASTEXITCODE -or $guideCommit -cnotmatch '^[0-9a-f]{40}$') { throw 'Không xác định được commit của hướng dẫn PDF.' }
         $assets[$guideName] = Read-ReleaseDocument $guideCommit $guideName '%PDF-'
-        $assets['Ket-noi-Claude.cmd'] = Read-ReleaseDocument $guideCommit 'Ket-noi-Claude.cmd' '@echo off'
     }
     $indexHash = $assets['latest.json'].Digest
     $tag = 'bimtd-' + $indexHash.ToLowerInvariant()
@@ -371,8 +370,20 @@ try {
     Write-Host ('Tệp công khai: ' + ($assets.Keys -join ', '))
     $githubRelease = Find-Release
     if (!$githubRelease) {
+        $download = "$repoUrl/releases/download/$tag"
+        $releaseBody = @(
+            "**[Tải bimTD cho Revit 2024–2027 (.exe)]($download/bimTD-Revit-2024-2027.exe)** · [Hướng dẫn cài đặt (PDF)]($download/$guideName)"
+            ""
+            "Đóng Revit, chạy bộ cài và tích các năm cần cài mới hoặc cài đè. Nhập mật khẩu ghi dưới ô nhập. Bấm biểu tượng mắt để xem hoặc ẩn mật khẩu rồi bấm **Install**."
+            ""
+            "Đã có bimTD? Mở **bimTD → About → Update** trong Revit để cập nhật."
+            ""
+            "Bộ cài đã có MCP. Vào **bimTD → About → MCP Server**, chọn **Set Up** cho ứng dụng AI, bật server và mở lại ứng dụng."
+            ""
+            "[Xem các công cụ]($repoUrl/tree/$commit/docs/ui) · [Cài riêng MCP]($download/bimTD-MCP-Setup.exe) · [Gỡ cài đặt]($download/uninstall.exe) · [Mã nguồn]($repoUrl/tree/$commit)"
+        ) -join [Environment]::NewLine
         try {
-            $githubRelease = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body="Cài bimTD và MCP bằng bimTD-Revit-2024-2027.exe. Chạy Ket-noi-Claude.cmd để kết nối Claude Desktop. Gỡ bằng uninstall.exe. Hướng dẫn: $guideName. Mã nguồn: $commit"; draft=$true; prerelease=$false }
+            $githubRelease = Invoke-GitHub POST "$repoApi/releases" @{ tag_name=$tag; target_commitish=$commit; name=$releaseName; body=$releaseBody; draft=$true; prerelease=$false }
         } catch { throw "$($_.Exception.Message) Kho cần có ít nhất một commit, ví dụ README trên nhánh mặc định." }
     }
     if ($githubRelease.tag_name -cne $tag -or $githubRelease.prerelease -or [long]$githubRelease.id -lt 1) { throw 'Thông tin bản phát hành trên GitHub không khớp.' }

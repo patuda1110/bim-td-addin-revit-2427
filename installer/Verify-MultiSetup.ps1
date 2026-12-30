@@ -285,11 +285,17 @@ try {
     $password.Text = 'HelloTuandat'
     $button.PerformClick()
     if (!$window.Visible -or $hint.ForeColor -ne [Drawing.Color]::Firebrick -or !$button.Enabled) { throw 'Incorrect password accepted.' }
+    if ($reveal.Text -or $reveal.AccessibleName -cne 'Hiện mật khẩu' -or $reveal.Left -le $password.Right -or
+        $reveal.Width -gt 2 * $reveal.Height) { throw 'Expected a compact eye next to the password.' }
     $password.Text = 'hellotuandat'
+    $password.Select(3,4)
     $reveal.PerformClick()
+    if ($reveal.Text -or $reveal.AccessibleName -cne 'Ẩn mật khẩu' -or $password.SelectionStart -ne 3 -or
+        $password.SelectionLength -ne 4) { throw 'The eye must keep the selection and expose its next action.' }
     if ($password.UseSystemPasswordChar -or !$validate.Invoke($window,$null)) { throw 'Show or validate password failed.' }
     $reveal.PerformClick()
     if (!$password.UseSystemPasswordChar -or $password.Text -cne 'hellotuandat') { throw 'Mask password failed.' }
+    if ($reveal.Text -or $reveal.AccessibleName -cne 'Hiện mật khẩu') { throw 'Unexpected masked button.' }
     $password.Clear()
     $folder.Focus()
     Write-Output 'PASS interactive installation password, hint, blocked invalid input, reveal and mask'

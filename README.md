@@ -8,7 +8,9 @@
 
 [Bộ cài MCP riêng](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-MCP-Setup.exe) · [Tải công cụ gỡ cài đặt](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/uninstall.exe) · [Lịch sử phát hành](https://github.com/patuda1110/bim-td-addin-revit-2427/releases)
 
-bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
+**[Xem ảnh và cách dùng 17 lệnh trên ribbon](docs/ui/README.md)** · [Bản phát hành mới nhất](https://github.com/patuda1110/bim-td-addin-revit-2427/releases/latest)
+
+bimTD bổ sung 17 lệnh cho Autodesk Revit. **Sheet** tạo, chỉnh sửa và xuất hàng loạt sheet và view. **Annotation** kiểm tra chú thích và ghi cao độ. **Family**, **Selection** và **Detection** hỗ trợ quản lý family, lọc đối tượng và rà soát va chạm.
 
 ![Các nút trên ribbon bimTD trong Revit](docs/ui/ribbon.png)
 
@@ -16,7 +18,7 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 
 1. Đóng Revit và thoát các ứng dụng AI. Chạy `bimTD-Revit-2024-2027.exe` rồi tích một hoặc nhiều năm Revit. Bộ cài chỉ liệt kê phiên bản tương thích đã có trên máy. Bạn có thể bấm **Chọn tất cả**.
    - Chọn một thư mục gốc hoặc giữ mặc định. Bộ cài tự tạo từng thư mục con, ví dụ `Revit 2024` và `Revit 2026`.
-   - Nhập mật khẩu màu cam ngay dưới ô **Mật khẩu cài đặt**. Bấm **Hiện** để kiểm tra, **Ẩn** để che phần đã gõ, rồi chọn **Install**.
+   - Nhập mật khẩu màu cam ngay dưới ô **Mật khẩu cài đặt**. Bấm biểu tượng mắt để kiểm tra, bấm mắt gạch chéo để ẩn phần đã gõ, rồi chọn **Install**.
    - **Cài đè** sẽ thay bản bimTD cũ của năm đã chọn. Bạn không cần gỡ trước hay tìm lại thư mục cũ. Năm không tích vẫn giữ nguyên.
    - Khi cài nhiều năm, các phiên bản dùng chung máy chủ MCP tại `%LOCALAPPDATA%\bimTD\MCP\bimTD-MCP.exe`. Nếu một năm gặp lỗi, xem thông báo và thử lại riêng năm đó.
 
@@ -30,6 +32,8 @@ bimTD bổ sung 16 lệnh cho Autodesk Revit. **Sheet** tạo hàng loạt sheet
 **Kết nối Claude, Codex hoặc Antigravity** · Trong **bimTD → About → MCP Server**, chọn **Set Up** cạnh ứng dụng cần dùng nếu chưa hiện **Installed**. Thoát hẳn rồi mở lại ứng dụng đó. Bấm ▶ nếu server chưa chạy. Khi thấy **Connected**, hỏi “Dự án Revit nào đang mở?” để kiểm tra kết nối. Bộ cài MCP riêng dùng khi bạn cần thiết lập lại trên máy đã có bimTD.
 
 ## Giao diện các công cụ
+
+Mở từng nhóm bên dưới để xem ảnh và các bước thao tác. Ribbon được chụp trong Revit. Các bảng dùng dữ liệu mẫu để minh họa. Ảnh Update minh họa quá trình nâng từ 0.3.73 lên 0.3.74.
 
 Mở tên nhóm bên dưới để xem ảnh từng lệnh. Bạn có thể bấm vào ảnh để xem kích thước gốc. Ảnh các nhóm nút và thanh trạng thái được chụp trong Revit. Các cửa sổ công cụ được chụp từ giao diện WPF của bimTD với dữ liệu và số phiên bản minh họa.
 
@@ -140,6 +144,8 @@ Chọn một dòng rồi bấm **Go to View** hoặc **Go to Sheet**. Dòng đan
 
 Bấm **Load Set**, chọn bộ cá nhân hoặc bộ Revit, kiểm tra các sheet đã tích rồi chọn **Use Sheets → Scan**. Để thay đổi phạm vi quét, bấm **Sheets**. Bạn có thể điều chỉnh lựa chọn trước khi quét.
 
+![Chọn một bộ bản vẽ đã lưu bằng Load Set](docs/ui/tags-load-set.png)
+
 ![Chọn bộ bản vẽ để quét tag](docs/ui/tags-sheet-set.png)
 
 **Annotation Overlaps** · Mặc định chọn **Current Sheet**. Chọn **Current View** nếu chỉ kiểm tra một view. **Entire Project** có thể mất nhiều thời gian. Khi bấm **Scan**, chọn **Yes** để tiếp tục hoặc **No** để quay lại. Dùng **Save Pair Set** và **Load Pair Set** để lưu và nạp lại các cặp loại chú thích trên máy. Bấm **Scan** để tìm các chú thích chồng lên nhau.
@@ -181,6 +187,14 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 - **Worksets** dành cho dự án đã bật Worksharing. Chọn phạm vi, lọc theo category hoặc quy tắc, chọn workset rồi kiểm tra số đối tượng trước khi **Apply**. **Manage Workset** mở công cụ gốc của Revit. Bấm **Refresh** sau khi thay đổi workset. Có thể lưu và mở quy tắc dạng JSON của bimTD.
 - **Health** kiểm tra từng family loadable có thể chỉnh sửa. Bấm **Run Health Check** rồi chọn trạng thái để đọc cảnh báo. **Cancel** giữ kết quả đã kiểm tra. Dùng **Export to Excel** để lưu báo cáo. Hãy lưu dự án trước khi chạy trên Revit 2027.
 
+| Xuất family ra thư viện | Nạp family từ thư viện |
+| --- | --- |
+| ![Tab Export](docs/ui/families-export.png) | ![Tab Import](docs/ui/families-import.png) |
+
+| Quản lý workset | Kiểm tra family |
+| --- | --- |
+| ![Tab Worksets](docs/ui/families-worksets.png) | ![Tab Health](docs/ui/families-health.png) |
+
 </details>
 
 <details>
@@ -189,11 +203,15 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 
 **Elements** · Chọn Category rồi thêm điều kiện theo thuộc tính của đối tượng đã đặt. Mỗi thuộc tính chỉ cần chọn một lần trong bộ lọc. Bảng Available hiển thị Category, Name và Element ID. Với Section Box, Name hiển thị tên view 3D chứa hộp khi Revit cung cấp liên kết. Chọn một hàng để định vị đối tượng trong mô hình. Chạy lại bộ lọc đã lưu trong view hiện tại hoặc toàn mô hình.
 
-![Giao diện Elements](docs/ui/elements.png)
+![Các bộ lọc đã lưu trong Elements](docs/ui/elements-browser.png)
+
+![Chỉnh điều kiện lọc đối tượng](docs/ui/elements.png)
 
 **Pattern** · Tra cứu kiểu nét, mẫu nét, mẫu tô và vật liệu. Cột **Status** cho biết mục nào đang dùng. Bạn có thể chọn tất cả các dòng đang hiển thị hoặc bỏ chọn. Nếu có mục đang dùng trong nhóm cần xóa, bimTD sẽ báo và giữ lại cả nhóm. Chọn nhiều mục để đổi tên hàng loạt hoặc chọn một vật liệu để sửa **Identity Data**.
 
-![Giao diện Pattern](docs/ui/pattern.png)
+![Trạng thái sử dụng trong Pattern](docs/ui/pattern.png)
+
+![Xem trước khi đổi tên nhiều mục](docs/ui/pattern-rename.png)
 
 </details>
 
@@ -216,6 +234,8 @@ Chọn **Family Name** hoặc **Type Name** rồi dùng **Find Next**, **Find Al
 ![Giao diện Quick Search](docs/ui/quick-search.png)
 
 Trong **Quick Search**, bấm **New Feedback**, nhập góp ý rồi bấm **Send Feedback**. Góp ý được lưu trên máy này. Bấm **Open Feedback Folder** để xem lại. Mật khẩu được che khi mở hộp thoại. Bấm biểu tượng mắt để xem hoặc ẩn nội dung đang nhập. Nếu nhập sai, hãy nhập lại từ đầu.
+
+![Gửi góp ý trong Quick Search](docs/ui/feedback.png)
 
 ![Hộp thoại mở thư mục Feedback với nút hiện mật khẩu](docs/ui/feedback-password.png)
 
@@ -267,6 +287,6 @@ Khi mã sản phẩm thay đổi, chạy `scripts/Get-ProductVersion.ps1` rồi 
 
 Sau mỗi cập nhật tính năng, chạy `scripts/Complete-ProductRelease.ps1 -CommitUpdate` từ commit trên `main`. Lệnh build, kiểm thử và ký gói rồi đẩy mã nguồn cùng bản build lên hai nhánh `main` và `commit-builds` trong cùng một lần. Chỉ tạo GitHub Release khi chủ dự án yêu cầu **Release**.
 
-Máy công ty đã dùng bộ cài từ phiên bản 0.3.25 chỉ cần bấm **bimTD → About → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn cần chạy bộ cài mới một lần cho mỗi năm Revit đang sử dụng.
+Máy công ty đã dùng bộ cài từ phiên bản 0.3.25 chỉ cần bấm **bimTD → About → Update**. Nút tải bản build đã kiểm thử của commit mới nhất có thay đổi sản phẩm. Nếu bản cập nhật thay cả loader hoặc MCP, hãy mở lại Revit và Claude Desktop khi thấy thông báo. Máy dùng bản cũ hơn có thể chạy bộ cài mới một lần và tích tất cả các năm Revit đang sử dụng.
 
 Máy phát hành dùng `%LOCALAPPDATA%\BIM TD\BuildTools` cho các thư mục `References\<năm>`, `NuGetCache` và `PortableNode`. Có thể truyền đường dẫn khác bằng `-BuildTools`. Bộ cài và chữ ký đã kiểm tra được lưu theo commit để tiếp tục khi kết nối mạng trở lại.

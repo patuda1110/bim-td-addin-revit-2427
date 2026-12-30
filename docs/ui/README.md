@@ -1,26 +1,66 @@
-# Công cụ trên tab bimTD
+# 17 công cụ trong tab bimTD
 
-![Các nhóm Sheet, Annotation, Family, Selection, Detection và các nút MCP trên ribbon bimTD](ribbon.png)
+[Hướng dẫn sử dụng](../../README.md) · [Tải bộ cài](https://raw.githubusercontent.com/patuda1110/bim-td-addin-revit-2427/commit-builds/bimTD-Revit-2024-2027.exe) · [Hướng dẫn cài đặt và kết nối MCP (PDF)](../Huong-dan-cai-bimTD-va-ket-noi-MCP.pdf)
 
-Chọn tên công cụ để xem ảnh ở kích thước gốc. Ảnh phía trên cho thấy các nhóm nút trên ribbon. Ảnh này và thanh trạng thái MCP được chụp trong Revit. Các cửa sổ công cụ được chụp từ giao diện WPF của bimTD với dữ liệu và số phiên bản minh họa.
+![Ribbon bimTD với 17 lệnh trong 7 nhóm](ribbon.png)
 
-| Nhóm | Công cụ | Cách dùng |
+Các nút dưới đây theo thứ tự từ trái sang phải trên ribbon. Bấm tên công cụ để xem ảnh chính hoặc chọn từng thao tác để xem cửa sổ tương ứng. Ảnh ribbon được chụp trong Revit. Các bảng minh họa dùng dữ liệu mẫu.
+
+## Sheet
+
+| Công cụ | Thao tác | Ảnh chi tiết |
 | --- | --- | --- |
-| Sheet | [Fast Sheets](fast-sheets.png) | Nhập hoặc dán tên và số hiệu sheet, chọn khung tên rồi xem trước danh sách để tạo nhiều sheet cùng lúc. |
-| Sheet | Modify Sheets · [Export](modify-sheets.png) / [Modify Sheet](rename-sheets.png) | Chọn và kéo cột Preview, thêm cấp nhóm rồi xuất Excel. Thêm từng tham số để đối chiếu Current và New, chỉnh sửa hàng loạt hoặc bỏ cột bằng nút thùng rác. |
-| Sheet | [Fast Views](fast-views.png) | Chọn view nguồn, đặt tên các bản sao và chọn chế độ nhân bản. Gõ tên để tìm Scope Box hoặc giá trị parameter. Khi bật **Place on Sheet**, mỗi viewport được đặt ở tâm khung tên. Nếu chọn cùng một sheet cho nhiều view, các viewport sẽ chồng lên nhau tại tâm đó. |
-| Annotation | [Tags Check](empty-tags.png) | Mặc định chọn Entire Project. Chọn Current Sheet để quét nhanh hơn. Công cụ chỉ kiểm tra tag, Material Tag và keynote trong các view đã đặt trên sheet. Dùng **Ctrl** hoặc **Shift** để chọn nhiều dòng, bấm **Delete Selected** rồi xác nhận. Các tag đã xóa sẽ biến mất khỏi bảng ngay, không cần quét lại. Nhãn trống hoặc hiện `?` được ghi là **Blank**. Material Tag hiện `<varies>` do nhiều đối tượng khác vật liệu được ghi là **Varies - different**. Tag đủ giá trị không bị báo thiếu vì có nhiều nhãn. Xem Annotation Crop và nhấn Ctrl+C trong ô Element ID để sao chép mã tag. Dùng [Save Set](tags-save-set.png) để lưu bộ sheet trên máy hoặc trong dự án và Load Set để nạp lại. |
-| Annotation | [Annotation Overlaps](annotation-overlaps.png) | Mặc định chọn **Current Sheet**. Chọn **Current View** nếu chỉ kiểm tra một view. **Entire Project** có thể mất nhiều thời gian. Dùng **Save Pair Set** và **Load Pair Set** để lưu và nạp lại các cặp loại chú thích trên máy. Bấm **Scan** để tìm các chú thích chồng lên nhau. |
-| Annotation | [Auto Tag Elevation](auto-tag-elevation.png) | Chọn kiểu ghi cao độ cho sàn và trần, phía đặt nhãn và khoảng cách. Đánh dấu các view cần ghi rồi bấm **Apply**. |
-| Family | [Convert In-Place](convert-in-place.png) | Chuyển đối tượng Model In-Place đã chọn thành family có thể nạp lại. Đặt tên và chọn Category, rồi đánh dấu **Duplicate** nếu muốn giữ bản gốc. |
-| Family | [Create Families](create-families.png) | Tạo nhiều tệp RFA theo danh sách. Khai báo Category, kích thước, tham số và thư mục lưu cho các family cần tạo. |
-| Family | [Modify Families](modify-families.png) | Tìm family theo tên, đổi tên hoặc Category rồi xem các thay đổi trong **Preview** trước khi áp dụng. |
-| Selection | [Elements](elements.png) | Chọn Category rồi thêm điều kiện theo thuộc tính của đối tượng đã đặt. Chạy lại bộ lọc đã lưu trong view hiện tại hoặc toàn mô hình. |
-| Selection | [Pattern](pattern.png) | Tra cứu kiểu nét, mẫu nét, mẫu tô và vật liệu. Cột **Status** cho biết mục nào đang dùng. Bạn có thể chọn tất cả các dòng đang hiển thị hoặc bỏ chọn. Nếu có mục đang dùng trong nhóm cần xóa, bimTD sẽ báo và giữ lại cả nhóm. Chọn nhiều mục để đổi tên hàng loạt hoặc chọn một vật liệu để sửa **Identity Data**. |
-| Detection | [Model Clash](model-clash.png) | Chọn Scope Box hoặc toàn dự án và đặt dung sai. Bấm **Scan**, chọn cặp va chạm rồi dùng **Show Pair** để tìm hai đối tượng. |
-| Help | [Quick Search](quick-search.png) | Nhập câu hỏi bằng tiếng Việt hoặc tiếng Anh để tìm đúng nút trên ribbon và đọc hướng dẫn sử dụng. |
-| About | [MCP Server](mcp-server.png) | Bật server bằng ▶ và kiểm tra kết nối của từng ứng dụng Claude Desktop, Codex Desktop hoặc Antigravity. **Installed** cho biết đã có cấu hình. **Connected** cho biết ứng dụng đang kết nối. Bên dưới là loại phiên Desktop, CLI hoặc VS Code. Mở File locations để xem đường dẫn bimTD-MCP.exe. |
-| About | [Update](update.png) | Kiểm tra và nạp bản cập nhật tương thích với phiên bản Revit đang dùng. Hộp thoại cho biết tiến trình và kết quả. |
-| About | [Information](information.png) | Xem phiên bản đang chạy. Khi có bản mới, hộp thoại chỉ cách mở bimTD → About → Update. |
+| [Modify Sheets](modify-sheets-actions.png) | Xuất danh sách bản vẽ hoặc chọn tham số để sửa hàng loạt. | [Xuất Excel](modify-sheets.png) · [Chọn tham số](modify-sheet-start.png) · [So sánh giá trị](rename-sheets.png) · [Đổi khung tên](modify-title-block.png) |
+| [Fast Sheets](fast-sheets.png) | Dán tên, số hiệu và chọn khung tên cho nhiều sheet. | Xem **Preview** trước khi tạo. |
+| [Fast Views](fast-views.png) | Chọn view gốc, đặt tên bản sao và chọn sheet đích. | Tích **Place on Sheet** để chọn sheet. |
+| [TD Exporter](tdsheet.png) | Chọn bản vẽ, định dạng và nơi lưu file. | [In PDF](tdsheet-format.png) · [Thiết lập IFC](tdsheet-ifc.png) · [Hàng đợi xuất file](tdsheet-create.png) |
 
-[Thông báo của Update khi đã nạp xong](update-success.png).
+## Annotation
+
+| Công cụ | Cách dùng |
+| --- | --- |
+| [Tags Check](empty-tags.png) | Mở sheet rồi bấm **Scan**. Có thể [tạo bộ bản vẽ](tags-save-set.png), [mở bộ đã lưu](tags-load-set.png) và [quét theo bộ](tags-sheet-set.png). |
+| [Annotation Overlaps](annotation-overlaps.png) | Chọn phạm vi và cặp loại chú thích cần kiểm tra. Bấm **Scan** để tìm các vị trí chồng chữ. |
+| [Auto Tag Elevation](auto-tag-elevation.png) | Chọn kiểu cao độ trần và sàn, phía đặt nhãn và các view cần ghi cao độ. |
+
+## Family
+
+| Công cụ | Cách dùng |
+| --- | --- |
+| [Convert In-Place](convert-in-place.png) | Chọn Model In-Place và kiểm tra thông tin trước khi chuyển thành family. |
+| [Create Families](create-families.png) | Khai báo kích thước, tham số và thư mục đích để tạo file RFA. |
+| [Modify Families](modify-families.png) | Chọn phạm vi và nhóm đối tượng. Xem cách [chọn nhóm](modify-family-group.png) và [đổi tên](modify-family-rename.png). |
+
+**Năm tab của Modify Families** · [Export](families-export.png) · [Import](families-import.png) · [Edit](modify-families.png) · [Worksets](families-worksets.png) · [Health](families-health.png)
+
+## Selection
+
+| Công cụ | Cách dùng |
+| --- | --- |
+| [Elements](elements-browser.png) | Chạy bộ lọc đã lưu hoặc [chọn Category và đặt điều kiện](elements.png). Chọn hàng kết quả để định vị đối tượng. |
+| [Pattern](pattern.png) | Xem trạng thái sử dụng của nét, mẫu tô và vật liệu. [Xem trước tên mới](pattern-rename.png) trước khi bấm **Apply**. |
+
+## Detection và Help
+
+| Công cụ | Cách dùng |
+| --- | --- |
+| [Model Clash](model-clash.png) | Đặt phạm vi và dung sai, bấm **Scan** để tìm va chạm. |
+| [Quick Search](quick-search.png) | Tìm lệnh theo câu hỏi, [gửi góp ý](feedback.png) hoặc [mở thư mục góp ý](feedback-password.png). |
+
+## About
+
+| Công cụ | Cách dùng |
+| --- | --- |
+| [MCP Server](mcp-server.png) | Bấm **Set Up** cho ứng dụng cần kết nối. Dùng [nút tam giác hoặc hình vuông](mcp-server-icons.png) để bật hoặc dừng server. **Connected** cho biết ứng dụng đã kết nối. |
+| [Update](update.png) | Cập nhật năm Revit đang dùng. Kiểm tra [thông báo sau khi cập nhật](update-success.png). |
+| [Information](information.png) | Xem phiên bản hiện tại và thông báo khi có bản mới. |
+
+Ảnh dưới minh họa trạng thái trước khi cập nhật từ 0.3.73 lên 0.3.74.
+
+![Trạng thái MCP và phiên bản Revit, bimTD](mcp-connection.png)
+
+## Cài đặt
+
+Chọn một hoặc nhiều phiên bản Revit. Nhập mật khẩu được ghi dưới ô nhập. Bấm biểu tượng mắt để xem hoặc ẩn nội dung đang gõ rồi bấm **Install**.
+
+![Bộ cài có nút mắt và ô chọn phiên bản Revit](setup-multiple-years.png)

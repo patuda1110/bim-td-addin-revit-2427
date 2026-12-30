@@ -14,7 +14,8 @@ internal sealed class SetupWindow : Form
     const string InstallationCode = "hellotuandat";
     readonly TextBox password = new TextBox { UseSystemPasswordChar = true, AccessibleName = "Mật khẩu cài đặt",
         Anchor = AnchorStyles.Left | AnchorStyles.Right };
-    readonly Button reveal = new Button { Text = "Hiện", MinimumSize = new Size(83, 26), AccessibleName = "Hiện mật khẩu" };
+    readonly Button reveal = new Button { Size = new Size(36, 26), AccessibleName = "Hiện mật khẩu" };
+    readonly ToolTip revealTip = new ToolTip();
     readonly Label passwordHint = new Label { AutoSize = true, ForeColor = Accent, Margin = new Padding(3, 0, 3, 12) };
     readonly Button install = new Button { Text = "Install", AutoSize = true, MinimumSize = new Size(100, 30),
         FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White, UseVisualStyleBackColor = false };
@@ -94,8 +95,16 @@ internal sealed class SetupWindow : Form
         layout.SetColumnSpan(hint, 2);
 
         layout.Controls.Add(new Label { Text = "Mật khẩu cài đặt", Font = new Font(Font, FontStyle.Bold), AutoSize = true }, 0, 6);
-        layout.Controls.Add(password, 0, 7);
-        layout.Controls.Add(reveal, 1, 7);
+        var entry = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Margin = Padding.Empty, Dock = DockStyle.Fill };
+        entry.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        entry.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        entry.Controls.Add(password, 0, 0);
+        entry.Controls.Add(reveal, 1, 0);
+        layout.Controls.Add(entry, 0, 7);
+        layout.SetColumnSpan(entry, 2);
+        reveal.Paint += DrawEye;
+        revealTip.SetToolTip(reveal, reveal.AccessibleName);
+        Disposed += delegate { revealTip.Dispose(); };
         layout.Controls.Add(passwordHint, 0, 8);
         layout.SetColumnSpan(passwordHint, 2);
         ShowHint(false);
@@ -103,8 +112,9 @@ internal sealed class SetupWindow : Form
         reveal.Click += delegate {
             int start = password.SelectionStart, length = password.SelectionLength;
             password.UseSystemPasswordChar = !password.UseSystemPasswordChar;
-            reveal.Text = password.UseSystemPasswordChar ? "Hiện" : "Ẩn";
-            reveal.AccessibleName = reveal.Text + " mật khẩu";
+            reveal.AccessibleName = password.UseSystemPasswordChar ? "Hiện mật khẩu" : "Ẩn mật khẩu";
+            revealTip.SetToolTip(reveal, reveal.AccessibleName);
+            reveal.Invalidate();
             password.Focus();
             password.Select(start, length);
         };
@@ -146,6 +156,34 @@ internal sealed class SetupWindow : Form
         using (var picker = new FolderBrowserDialog { Description = "Chọn thư mục gốc cho các phiên bản Revit",
             SelectedPath = Directory.Exists(folder.Text) ? folder.Text : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) })
             if (picker.ShowDialog(this) == DialogResult.OK) folder.Text = picker.SelectedPath;
+    }
+
+    void DrawEye(object sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var state = g.Save();
+        try
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float scale = Math.Min(reveal.ClientSize.Width / 30f, reveal.ClientSize.Height / 26f);
+            g.TranslateTransform(reveal.ClientSize.Width / 2f, reveal.ClientSize.Height / 2f);
+            g.ScaleTransform(scale, scale);
+            var color = reveal.Enabled ? Accent : SystemColors.GrayText;
+            using (var outline = new Pen(color, 1.6f))
+            using (var pupil = new SolidBrush(color))
+            {
+                outline.StartCap = outline.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawBezier(outline, -9, 0, -4, -7, 4, -7, 9, 0);
+                g.DrawBezier(outline, -9, 0, -4, 7, 4, 7, 9, 0);
+                g.FillEllipse(pupil, -2.6f, -2.6f, 5.2f, 5.2f);
+                if (!password.UseSystemPasswordChar)
+                {
+                    using (var gap = new Pen(reveal.BackColor, 3.6f)) g.DrawLine(gap, -7, -7, 7, 7);
+                    g.DrawLine(outline, -7, -7, 7, 7);
+                }
+            }
+        }
+        finally { g.Restore(state); }
     }
 
     void ShowHint(bool invalid)
